@@ -14,11 +14,6 @@ interface AccountBarProps {
   userName?: string;
   /** Your picture (Settings → Profile); unset shows your initial. */
   userAvatar?: Avatar;
-  providerLabel?: string;
-  /** The active model, short form ("Llama 3.3 70B"). */
-  modelLabel?: string;
-  /** The provider runs on this machine: the dot is green (cloud: blue). */
-  providerLocal?: boolean;
   appVersion?: string;
   onOpenSettings: () => void;
 }
@@ -43,11 +38,11 @@ function openExternal(url: string) {
 }
 
 /**
- * Sidebar footer: one card with who's using Marven and the provider and model
- * that are active, with a gear: it opens a short menu (Settings, Language,
- * help) with the release notes, privacy policy and source links underneath.
+ * Sidebar footer: a flat row with your picture and name, which opens a short
+ * menu (Profile, Settings, Language, help, with the release notes, privacy
+ * policy and source links underneath), and a gear that opens Settings directly.
  */
-export function AccountBar({ userName, userAvatar, providerLabel, modelLabel, providerLocal, appVersion, onOpenSettings }: AccountBarProps) {
+export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }: AccountBarProps) {
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [settingsKey, setSettingsKey] = useState("");
@@ -55,7 +50,6 @@ export function AccountBar({ userName, userAvatar, providerLabel, modelLabel, pr
   const { t } = useT();
 
   const name = userName?.trim() || t("account.you");
-  const using = [providerLabel, modelLabel].filter(Boolean).join(" · ");
 
   useEffect(() => {
     if (!open) return;
@@ -145,33 +139,31 @@ export function AccountBar({ userName, userAvatar, providerLabel, modelLabel, pr
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={using ? `${name} · ${using}` : name}
-        className={`flex w-full items-center gap-2.5 rounded-[10px] border px-2 py-[7px] text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]/50 ${
-          open
-            ? "border-[var(--m-border)] bg-[var(--m-surface-3)]"
-            : "border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] hover:border-[var(--m-border)] hover:bg-[var(--m-surface-3)]"
-        }`}
-      >
-        <ProfileAvatar avatar={userAvatar} name={name} size={30} />
-        <span className="flex min-w-0 flex-1 flex-col gap-px">
-          <span className="truncate text-[13.5px] font-medium leading-tight text-[var(--m-text)]">{name}</span>
-          {using && (
-            <span className="flex min-w-0 items-center gap-[5px] text-[11.5px] leading-tight text-[var(--m-text-muted)]">
-              <span
-                aria-hidden
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${providerLocal ? "bg-[var(--m-local)]" : "bg-[var(--m-cloud)]"}`}
-              />
-              <span className="truncate">{using}</span>
-            </span>
-          )}
-        </span>
-        <GearIcon className={`h-4 w-4 shrink-0 transition-colors ${open ? "text-[var(--m-text)]" : "text-[var(--m-text-muted)]"}`} />
-      </button>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`${name} · ${t("account.menu")}`}
+          title={name}
+          className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-[5px] text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]/50 ${
+            open ? "bg-[var(--m-surface-3)]" : "hover:bg-[var(--m-surface-3)]"
+          }`}
+        >
+          <ProfileAvatar avatar={userAvatar} name={name} size={24} />
+          <span className="truncate text-[13px] font-medium text-[var(--m-text)]">{name}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setOpen(false); onOpenSettings(); }}
+          aria-label={t("common.settings")}
+          title={t("common.settings")}
+          className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg text-[var(--m-text-muted)] outline-none transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]/50"
+        >
+          <GearIcon className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

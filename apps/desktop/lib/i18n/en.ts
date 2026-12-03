@@ -60,6 +60,7 @@ const en = {
     privacyPolicy: "Privacy policy",
     sourceCode: "Source code",
     profile: "Profile",
+    menu: "Account menu",
   },
   glitch: {
     report: "Report a glitch",
