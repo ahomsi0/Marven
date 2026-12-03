@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { findWake } from "@/lib/voice/wake";
+import { wakeSegmentAction, WAKE_OVERLAP_MS } from "@/lib/voice/segments";
 import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
 
 export type VoiceState = "idle" | "wake-listening" | "command-listening";
@@ -10,7 +11,6 @@ export type SttProvider = "groq" | "local";
 // Wake-phrase matching lives in lib/voice/wake.ts (findWake).
 
 const SPEECH_THRESHOLD = 0.006; // RMS above = speaking
-const SPEECH_END_MS    = 600;   // ms of silence that ends an utterance
 const CMD_SILENCE_MS   = 2000;  // ms of silence that ends command recording
 const CMD_MAX_MS       = 12000; // hard stop if the mic opens and no clear end arrives
 // The mic level is sampled on a timer, not requestAnimationFrame: rAF stops
@@ -148,9 +148,13 @@ export function useVoice(
   const wakeAudioRef   = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Float32Array } | null>(null);
   const wakeSilStart   = useRef<number>(0);
   const wakeSpeaking   = useRef(false);
-  const wakeChecking   = useRef(false);
   const wakeMime       = useRef<string>("");
-  const wakeChunks     = useRef<Blob[]>([]);
+  const wakeSoundStart = useRef<number>(0);
+  // Each start of the listener is a session; work queued by an older one is ignored.
+  const wakeSessionRef = useRef(0);
+  // Recorders kept running past a cut, and the timers that stop them.
+  const wakeOldRecsRef = useRef<Set<MediaRecorder>>(new Set());
+  const wakeRollTimersRef = useRef<Set<number>>(new Set());
 
   // ── Command state ─────────────────────────────────────────────────────────
   const cmdActiveRef   = useRef(false);
@@ -174,11 +178,13 @@ export function useVoice(
     }
     if (wakeRecRef.current?.state !== "inactive") try { wakeRecRef.current?.stop(); } catch { /**/ }
     wakeRecRef.current = null;
+    wakeRollTimersRef.current.forEach(t => window.clearTimeout(t));
+    wakeRollTimersRef.current.clear();
+    wakeOldRecsRef.current.forEach(mr => { if (mr.state !== "inactive") try { mr.stop(); } catch { /**/ } });
+    wakeOldRecsRef.current.clear();
     wakeStreamRef.current?.getTracks().forEach(t => t.stop());
     wakeStreamRef.current = null;
-    wakeChunks.current = [];
     wakeSpeaking.current = false;
-    wakeChecking.current = false;
     wakeSilStart.current = 0;
   }, []);
 
@@ -202,9 +208,7 @@ export function useVoice(
     if (wakeActiveRef.current) return;
     wakeActiveRef.current = true;
     wakeSpeaking.current  = false;
-    wakeChecking.current  = false;
     wakeSilStart.current  = 0;
-    wakeChunks.current    = [];
 
     navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
       if (!wakeActiveRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -220,19 +224,86 @@ export function useVoice(
       const buf = new Float32Array(analyser.fftSize);
       wakeAudioRef.current = { ctx, analyser, buf };
 
-      // ── Start the initial utterance recorder ───────────────────────────────
-      function startRec() {
-        if (!wakeActiveRef.current) return;
+      // ── Pieces of audio to transcribe ──────────────────────────────────────
+      // One recorder per piece, each with its own chunks. A piece ends at a
+      // pause, or is cut after WAKE_SEGMENT_MS of constant sound with the old
+      // recorder running WAKE_OVERLAP_MS past the cut (lib/voice/segments.ts).
+      const session = ++wakeSessionRef.current;
+      type Piece = { mr: MediaRecorder; chunks: Blob[] };
+      function startPiece(): Piece {
         const mime = wakeMime.current;
         const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-        wakeRecRef.current = mr;
-        wakeChunks.current = [];
-        mr.ondataavailable = e => { if (e.data.size > 0) wakeChunks.current.push(e.data); };
+        const piece: Piece = { mr, chunks: [] };
+        mr.ondataavailable = e => { if (e.data.size > 0) piece.chunks.push(e.data); };
         mr.start(100);
+        wakeRecRef.current = mr;
+        return piece;
       }
-      startRec();
+      // stop() flushes a final dataavailable before 'stop', so the piece's
+      // chunks are complete in onstop: a whole, valid WebM recording.
+      function finishPiece(piece: Piece) {
+        piece.mr.onstop = () => {
+          wakeOldRecsRef.current.delete(piece.mr);
+          const blob = new Blob(piece.chunks, { type: wakeMime.current || "audio/webm" });
+          console.log("[wake] blob", blob.size, "bytes,", piece.chunks.length, "chunks");
+          queueWakeCheck(blob);
+        };
+        try { piece.mr.stop(); } catch { /* already stopped */ }
+      }
 
-      // ── RAF VAD loop ───────────────────────────────────────────────────────
+      // Pieces are transcribed one at a time, in order. If transcription falls
+      // behind (a slow model with constant sound), extra pieces are dropped
+      // rather than piling up minutes of delay.
+      let queue: Promise<void> = Promise.resolve();
+      let pending = 0;
+      const MAX_PENDING = 2;
+      function queueWakeCheck(blob: Blob) {
+        if (wakeSessionRef.current !== session) return;
+        if (pending >= MAX_PENDING) { console.warn("[wake] transcription is behind; skipping a piece"); return; }
+        pending++;
+        queue = queue.then(() => checkWake(blob)).catch(() => {}).finally(() => { pending--; });
+      }
+
+      async function checkWake(blob: Blob) {
+        if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
+        const customPhrase = customWakePhraseRef.current.trim();
+        // Whisper/Groq uses `prompt` as a vocabulary / style prior. Listing
+        // the user's custom wake here caused false tokens (e.g. hearing
+        // "doby" after "Hey Marven") when only the default wake was spoken.
+        // Custom phrases are still detected via `findWake` on the
+        // unbiased transcript.
+        const wakePrompt = "Hey Marven, Hey Marvin";
+        const { text, error } = await transcribeBlob(blob, wakePrompt, sttProviderRef.current, localModelRef.current);
+        if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
+        if (error) {
+          console.error("[wake] transcribe error:", error);
+          setVoiceError(error);
+          return;
+        }
+        console.log("[wake] whisper →", JSON.stringify(text));
+
+        const wake = findWake(text, customPhrase);
+        if (!wake) return;
+        const rest = wake.command;
+        const wakeLabel = wake.custom ? customPhrase : "Hey Marven";
+        setLastHeard(rest.length > 0 ? `${wakeLabel} · ${rest}` : wakeLabel);
+        stopWakeListener();
+        onWakeRef.current?.();
+        if (rest.length > 1) {
+          const now = Date.now();
+          if (now - lastCommandTimeRef.current >= 2500) {
+            lastCommandTimeRef.current = now;
+            onCommandRef.current(rest);
+          }
+          setTimeout(() => { if (wakeEnabledRef.current) startWakeListener(); }, 500);
+        } else {
+          startCommandCapture();
+        }
+      }
+
+      let current = startPiece();
+
+      // ── VAD loop ──────────────────────────────────────────────────────────
       const tick = () => {
         if (!wakeActiveRef.current) return;
 
@@ -241,87 +312,35 @@ export function useVoice(
         const now = Date.now();
 
         if (rms > SPEECH_THRESHOLD) {
+          if (!wakeSpeaking.current) wakeSoundStart.current = now;
           wakeSpeaking.current = true;
           wakeSilStart.current = 0;
-        } else if (wakeSpeaking.current) {
-          if (!wakeSilStart.current) wakeSilStart.current = now;
+        } else if (wakeSpeaking.current && !wakeSilStart.current) {
+          wakeSilStart.current = now;
+        }
 
-          if (now - wakeSilStart.current >= SPEECH_END_MS && !wakeChecking.current) {
-            wakeSpeaking.current = false;
-            wakeSilStart.current = 0;
-            wakeChecking.current = true;
-
-            // Stop current recorder — onstop gives us a complete valid WebM
-            const mr = wakeRecRef.current;
-            if (!mr || mr.state === "inactive") {
-              wakeChecking.current = false;
-              wakeTickRef.current = scheduleTick(tick);
-              return;
-            }
-
-            const capturedChunks = wakeChunks.current;
-            const capturedMime   = wakeMime.current || "audio/webm";
-            wakeChunks.current   = [];
-            wakeRecRef.current   = null;
-
-            mr.onstop = () => {
-              // stop() flushes one final dataavailable BEFORE firing stop —
-              // that tail chunk lands in the fresh wakeChunks array we just
-              // swapped in. Include it, otherwise the last ~100ms of speech
-              // is discarded from every utterance (and startRec() below
-              // would reset the array, losing it for good).
-              const tail = wakeChunks.current;
-              wakeChunks.current = [];
-              const allChunks = tail.length > 0 ? [...capturedChunks, ...tail] : capturedChunks;
-              // Build the blob from a completed recording — guaranteed valid WebM
-              const blob = new Blob(allChunks, { type: capturedMime });
-              console.log("[wake] blob", blob.size, "bytes,", allChunks.length, "chunks");
-
-              // Start the next recorder immediately so we never miss audio
-              startRec();
-
-              const customPhrase = customWakePhraseRef.current.trim();
-              // Whisper/Groq uses `prompt` as a vocabulary / style prior. Listing
-              // the user's custom wake here caused false tokens (e.g. hearing
-              // "doby" after "Hey Marven") when only the default wake was spoken.
-              // Custom phrases are still detected via `findWake` on the
-              // unbiased transcript.
-              const wakePrompt = "Hey Marven, Hey Marvin";
-              transcribeBlob(blob, wakePrompt, sttProviderRef.current, localModelRef.current)
-                .then(({ text, error }) => {
-                  if (!wakeActiveRef.current) return;
-                  wakeChecking.current = false;
-                  if (error) {
-                    console.error("[wake] transcribe error:", error);
-                    setVoiceError(error);
-                    return;
-                  }
-                  console.log("[wake] whisper →", JSON.stringify(text));
-
-                  const wake = findWake(text, customPhrase);
-                  if (wake) {
-                    const rest = wake.command;
-                    const wakeLabel = wake.custom ? customPhrase : "Hey Marven";
-                    setLastHeard(rest.length > 0 ? `${wakeLabel} · ${rest}` : wakeLabel);
-                    stopWakeListener();
-                    onWakeRef.current?.();
-                    if (rest.length > 1) {
-                      const now = Date.now();
-                      if (now - lastCommandTimeRef.current >= 2500) {
-                        lastCommandTimeRef.current = now;
-                        onCommandRef.current(rest);
-                      }
-                      setTimeout(() => { if (wakeEnabledRef.current) startWakeListener(); }, 500);
-                    } else {
-                      startCommandCapture();
-                    }
-                  }
-                })
-                .catch(() => { if (wakeActiveRef.current) wakeChecking.current = false; });
-            };
-
-            try { mr.stop(); } catch { wakeChecking.current = false; startRec(); }
-          }
+        const action = wakeSegmentAction({
+          speaking: wakeSpeaking.current,
+          silenceMs: wakeSilStart.current ? now - wakeSilStart.current : 0,
+          soundMs: wakeSpeaking.current ? now - wakeSoundStart.current : 0,
+        });
+        if (action === "end") {
+          // Start the next piece first so no audio is missed.
+          const done = current;
+          wakeSpeaking.current = false;
+          wakeSilStart.current = 0;
+          current = startPiece();
+          finishPiece(done);
+        } else if (action === "roll") {
+          const old = current;
+          current = startPiece();
+          wakeSoundStart.current = now;
+          wakeOldRecsRef.current.add(old.mr);
+          const timer = window.setTimeout(() => {
+            wakeRollTimersRef.current.delete(timer);
+            finishPiece(old);
+          }, WAKE_OVERLAP_MS);
+          wakeRollTimersRef.current.add(timer);
         }
 
         wakeTickRef.current = scheduleTick(tick);
