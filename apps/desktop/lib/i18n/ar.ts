@@ -62,6 +62,7 @@ const ar: Shape<typeof en> = {
     privacyPolicy: "سياسة الخصوصية",
     sourceCode: "الشيفرة المصدرية",
     profile: "الملف الشخصي",
+    menu: "قائمة الحساب",
   },
   glitch: {
     report: "الإبلاغ عن خلل",
