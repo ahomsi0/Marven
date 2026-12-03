@@ -529,6 +529,16 @@ const ar: Shape<typeof en> = {
   whatsNew: {
     title: "الجديد في الإصدار {{version}}",
   },
+  notch: {
+    listening: "أستمع",
+    transcribing: "فهمت…",
+    thinking: "أفكّر…",
+    speaking: "أتحدث",
+    reply: "مارفن",
+    error: "تعذّر إكمال ذلك",
+    open: "افتح مارفن",
+    stop: "أوقف الكلام",
+  },
 };
 
 export default ar;

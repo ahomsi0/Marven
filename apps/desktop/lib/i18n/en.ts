@@ -523,6 +523,16 @@ const en = {
   whatsNew: {
     title: "What's new in v{{version}}",
   },
+  notch: {
+    listening: "Listening",
+    transcribing: "Got it…",
+    thinking: "Thinking…",
+    speaking: "Speaking",
+    reply: "Marven",
+    error: "Couldn't finish that",
+    open: "Open Marven",
+    stop: "Stop speaking",
+  },
 };
 
 export default en;

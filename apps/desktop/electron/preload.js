@@ -53,6 +53,15 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     remove: (modelId) => ipcRenderer.invoke('stt-native:remove', modelId),
     onProgress: subscribe('stt-native:progress'),
   },
+  // ── Notch indicator (macOS) ────────────────────────────────────────────────
+  notch: {
+    /** { state, text }: shown in the notch while this window is out of sight. */
+    update: (status) => ipcRenderer.send('notch:update', status),
+    /** The notch's stop button was clicked. */
+    onStop: subscribe('notch-stop'),
+  },
+  /** Keep timers running while minimized so the wake word keeps listening. */
+  setBackgroundListening: (on) => ipcRenderer.send('voice:set-background-listening', !!on),
   // ── Mini Me ────────────────────────────────────────────────────────────────
   // Main window side: status, wake-word hand-over, threads and settings requests.
   companionStatus: () => ipcRenderer.invoke('companion-status'),

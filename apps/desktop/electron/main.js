@@ -13,6 +13,7 @@ const { API_TOKEN_HEADER, createApiToken, createRequestHeaderHandler } = require
 const { withAppCsp } = require('./appCsp');
 const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
+const { createNotch } = require('./notch');
 const projectServer = require('./projectServer');
 const linuxDisplay = require('./linuxDisplay');
 const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
@@ -599,6 +600,32 @@ const nativeStt = createNativeStt({
 });
 nativeStt.registerIpc(ipcMain);
 
+// Notch indicator (macOS): voice progress while the main window is out of sight.
+function fromMainFrame(event) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
+  return !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+}
+const notch = createNotch({
+  appPort: APP_PORT,
+  getMainWindow: () => mainWindow,
+  onOpen: () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  },
+  onStop: () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('notch-stop');
+  },
+});
+notch.registerIpc(ipcMain);
+ipcMain.on('notch:update', (event, status) => {
+  if (fromMainFrame(event)) notch.update(status);
+});
+ipcMain.on('voice:set-background-listening', (event, on) => {
+  if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);
+});
+
 ipcMain.handle('get-version', () => app.getVersion());
 // Recent log lines for the "Report a problem" preview. Only Marven's own
 // window (main frame) may read them; lines are redacted again on the way out.
@@ -708,6 +735,7 @@ function createWindow() {
 
   if (!APP_ICON.isEmpty()) windowOptions.icon = APP_ICON;
   mainWindow = new BrowserWindow(windowOptions);
+  notch.watchMainWindow(mainWindow);
   inAppBrowser.attachWindow(mainWindow);
 
   // Renderer warnings/errors go into the same log buffer as the main process.
@@ -1231,6 +1259,7 @@ app.on('before-quit', () => {
   // hook is registered by the in-process Next server (packaged builds only).
   try { if (typeof globalThis.__marvenKillAgentProcesses === 'function') globalThis.__marvenKillAgentProcesses(); } catch {}
   try { nativeStt.dispose(); } catch {}
+  try { notch.dispose(); } catch {}
   // Language servers are separate processes; don't leave them running.
   try { lspManager.dispose(); } catch (err) {
     console.error('[Marven] LSP shutdown failed:', err && err.message);

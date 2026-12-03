@@ -17,6 +17,13 @@ const SPEECH_THRESHOLD = 0.006; // RMS above = speaking
 const SPEECH_END_MS    = 600;   // ms of silence that ends an utterance
 const CMD_SILENCE_MS   = 2000;  // ms of silence that ends command recording
 const CMD_MAX_MS       = 12000; // hard stop if the mic opens and no clear end arrives
+// The mic level is sampled on a timer, not requestAnimationFrame: rAF stops
+// while the window is minimized or hidden, and Marven has to keep hearing
+// "Hey Marven" then (main keeps this window's timers unthrottled while the
+// wake word is on).
+const VAD_TICK_MS      = 40;
+const scheduleTick = (fn: () => void) => window.setTimeout(fn, VAD_TICK_MS);
+const cancelTick = (id: number) => window.clearTimeout(id);
 
 function hasWakeWord(t: string) { return WAKE_WORD_REGEX.test(t); }
 function stripWakeWord(t: string) {
@@ -117,6 +124,8 @@ export function useVoice(
   const [wakeEnabled, setWakeEnabled] = useState(false);
   const [voiceError, setVoiceError]   = useState<string | null>(null);
   const [lastHeard, setLastHeard]     = useState<string>("");
+  // True while a spoken command is being turned into text (after the mic closes).
+  const [transcribing, setTranscribing] = useState(false);
   // Mirror of sttProviderRef.current as React state so consumers (e.g. the
   // InputBar badge) re-render when the user flips the setting.
   const [sttProvider, setSttProvider] = useState<SttProvider>("local");
@@ -162,7 +171,7 @@ export function useVoice(
   const wakeActiveRef  = useRef(false);
   const wakeStreamRef  = useRef<MediaStream | null>(null);
   const wakeRecRef     = useRef<MediaRecorder | null>(null);  // current utterance recorder
-  const wakeRafRef     = useRef<number>(0);
+  const wakeTickRef     = useRef<number>(0);
   const wakeAudioRef   = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Float32Array } | null>(null);
   const wakeSilStart   = useRef<number>(0);
   const wakeSpeaking   = useRef(false);
@@ -175,7 +184,7 @@ export function useVoice(
   const cmdStreamRef   = useRef<MediaStream | null>(null);
   const cmdRecRef      = useRef<MediaRecorder | null>(null);
   const cmdChunksRef   = useRef<Blob[]>([]);
-  const cmdRafRef      = useRef<number>(0);
+  const cmdTickRef      = useRef<number>(0);
   const cmdAudioRef    = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Float32Array } | null>(null);
   const cmdSilStart    = useRef<number>(0);
   const cmdSpeaking    = useRef(false);
@@ -185,7 +194,7 @@ export function useVoice(
   // ── Stop wake ──────────────────────────────────────────────────────────────
   const stopWakeListener = useCallback(() => {
     wakeActiveRef.current = false;
-    cancelAnimationFrame(wakeRafRef.current);
+    cancelTick(wakeTickRef.current);
     if (wakeAudioRef.current) {
       try { wakeAudioRef.current.ctx.close(); } catch { /**/ }
       wakeAudioRef.current = null;
@@ -203,7 +212,7 @@ export function useVoice(
   // ── Stop command ───────────────────────────────────────────────────────────
   const stopCommandCapture = useCallback(() => {
     cmdActiveRef.current = false;
-    cancelAnimationFrame(cmdRafRef.current);
+    cancelTick(cmdTickRef.current);
     if (cmdAudioRef.current) {
       try { cmdAudioRef.current.ctx.close(); } catch { /**/ }
       cmdAudioRef.current = null;
@@ -273,7 +282,7 @@ export function useVoice(
             const mr = wakeRecRef.current;
             if (!mr || mr.state === "inactive") {
               wakeChecking.current = false;
-              wakeRafRef.current = requestAnimationFrame(tick);
+              wakeTickRef.current = scheduleTick(tick);
               return;
             }
 
@@ -343,9 +352,9 @@ export function useVoice(
           }
         }
 
-        wakeRafRef.current = requestAnimationFrame(tick);
+        wakeTickRef.current = scheduleTick(tick);
       };
-      wakeRafRef.current = requestAnimationFrame(tick);
+      wakeTickRef.current = scheduleTick(tick);
 
     }).catch(err => {
       wakeActiveRef.current = false;
@@ -383,7 +392,7 @@ export function useVoice(
       mr.ondataavailable = e => { if (e.data.size > 0) cmdChunksRef.current.push(e.data); };
 
       mr.onstop = async () => {
-        cancelAnimationFrame(cmdRafRef.current);
+        cancelTick(cmdTickRef.current);
         if (cmdAudioRef.current) { try { cmdAudioRef.current.ctx.close(); } catch { /**/ } cmdAudioRef.current = null; }
         // Only stop the stream if we own it (not borrowed from wake listener)
         if (!existingStream) stream.getTracks().forEach(t => t.stop());
@@ -393,7 +402,9 @@ export function useVoice(
         cmdChunksRef.current = [];
         onInterimRef.current?.("");
 
-        const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current);
+        setTranscribing(true);
+        const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current)
+          .finally(() => setTranscribing(false));
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();
         const customPhraseCmd = customWakePhraseRef.current.trim();
@@ -442,9 +453,9 @@ export function useVoice(
             return;
           }
         }
-        cmdRafRef.current = requestAnimationFrame(cmdTick);
+        cmdTickRef.current = scheduleTick(cmdTick);
       };
-      cmdRafRef.current = requestAnimationFrame(cmdTick);
+      cmdTickRef.current = scheduleTick(cmdTick);
 
     }).catch(err => {
       cmdActiveRef.current = false;
@@ -494,5 +505,5 @@ export function useVoice(
     wakeEnabledRef.current = false; stopWakeListener(); stopCommandCapture();
   }, [stopWakeListener, stopCommandCapture]);
 
-  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, sttProvider, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
+  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
 }

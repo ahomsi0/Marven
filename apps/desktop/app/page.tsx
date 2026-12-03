@@ -27,6 +27,7 @@ import type {
 } from "@/types";
 import type { UserProfile } from "@/lib/userProfile";
 import { useVoice } from "@/hooks/useVoice";
+import { useNotchStatus } from "@/hooks/useNotchStatus";
 import { useAgentStream } from "@/hooks/useAgentStream";
 import { speak, stopSpeaking } from "@/lib/speak";
 import { getRequireWriteApproval, getPlanMode, setPlanMode } from "@/lib/agentSettings";
@@ -1546,6 +1547,7 @@ export default function Home() {
     wakeEnabled,
     voiceError,
     lastHeard,
+    transcribing,
     sttProvider,
     toggleWakeWord,
     startManualListen,
@@ -1566,6 +1568,43 @@ export default function Home() {
       }
     },
   );
+
+  // ── Notch: voice progress while Marven's window is out of sight ──────────
+  // Main shows it in the notch (electron/notch.js) only while this window
+  // isn't focused; here we just report what's happening.
+  const lastAssistant = (() => {
+    const list: ReadonlyArray<{ id: string; role: string; content: string }> =
+      activeMode === "agent" ? agentStreamMessages : activeConversation?.messages ?? [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === "assistant") return { id: list[i].id, content: list[i].content };
+    }
+    return null;
+  })();
+  const { markVoiceCommand } = useNotchStatus(
+    {
+      listening: voiceState === "command-listening",
+      transcribing,
+      busy: activeMode === "agent" ? agentStreamIsRunning : isLoading,
+      speaking: isSpeakingNow,
+      lastAssistant,
+    },
+    {
+      voiceError,
+      onStop: () => {
+        speechRunRef.current += 1;
+        stopSpeaking();
+        setIsSpeakingNow(false);
+        resumeWakeWord();
+      },
+    },
+  );
+
+  // While "Hey Marven" is on, keep this window's timers running when it's
+  // minimized or hidden, so the wake listener keeps hearing.
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).marvenElectron?.setBackgroundListening?.(wakeEnabled);
+  }, [wakeEnabled]);
 
   // ── Menubar helper: auto-trigger listening when opened via ?listen=1 ────────
   useEffect(() => {
@@ -2322,8 +2361,10 @@ export default function Home() {
   sendVoiceCommandRef.current = (text: string) => {
     if (!text) return;
     if (activeMode === "agent" && !agentStreamIsRunning) {
+      markVoiceCommand(text);
       agentStreamSend(text);
     } else if (activeMode === "chat" && !isLoading) {
+      markVoiceCommand(text);
       sendMessage(text);
     }
   };
