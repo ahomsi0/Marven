@@ -28,6 +28,7 @@ import type {
 import type { UserProfile } from "@/lib/userProfile";
 import { useVoice } from "@/hooks/useVoice";
 import { useNotchStatus } from "@/hooks/useNotchStatus";
+import { getWakeWordOn, setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { useAgentStream } from "@/hooks/useAgentStream";
 import { speak, stopSpeaking } from "@/lib/speak";
 import { getRequireWriteApproval, getPlanMode, setPlanMode } from "@/lib/agentSettings";
@@ -1656,6 +1657,27 @@ export default function Home() {
     });
   }, []);
 
+  // Turn "Hey Marven" back on at launch if it was left on, unless Mini Me
+  // is listening (then the main window takes over once Mini Me goes away).
+  useEffect(() => {
+    if (!getWakeWordOn()) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const electron = (window as any).marvenElectron;
+    const companionListens: Promise<boolean> = electron?.companionStatus
+      ? electron.companionStatus().then(
+          (st: { visible?: boolean; wakeWord?: boolean }) => !!st?.visible && !!st?.wakeWord,
+          () => false,
+        )
+      : Promise.resolve(false);
+    let cancelled = false;
+    void companionListens.then((miniMeListens) => {
+      if (cancelled) return;
+      if (miniMeListens) restoreWakeRef.current = true;
+      else if (!wakeEnabledNowRef.current) toggleWakeWordRef.current();
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const electron = (window as any).marvenElectron;
@@ -1885,6 +1907,8 @@ export default function Home() {
       addMessageToConversation(convId, createMessage("assistant", i18n.t("companion.wakeInMiniMe")));
       return;
     }
+    // Remembered, so "Hey Marven" is still on after Marven restarts.
+    setWakeWordOn(!wakeEnabledNowRef.current);
     toggleWakeWord();
   }
 

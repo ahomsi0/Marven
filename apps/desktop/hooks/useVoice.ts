@@ -1,17 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { findWake } from "@/lib/voice/wake";
 import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
 
 export type VoiceState = "idle" | "wake-listening" | "command-listening";
 export type SttProvider = "groq" | "local";
 
-// Wake match — must be at the START of the transcription AND must include
-// the "hey/ok/okay" prefix. Making the prefix required (was optional) cuts
-// almost all false-wakes: Whisper-tiny tends to hallucinate "Marvin" from
-// silence or ambient noise, which used to be enough on its own to fire.
-const WAKE_WORD_REGEX =
-  /^\s*[,.!?]*\s*(?:hey|ok|okay)\s*[,.]?\s*(?:marv|merv)(?:en|in|yn|on|an)?\b/i;
+// Wake-phrase matching lives in lib/voice/wake.ts (findWake).
 
 const SPEECH_THRESHOLD = 0.006; // RMS above = speaking
 const SPEECH_END_MS    = 600;   // ms of silence that ends an utterance
@@ -24,29 +20,6 @@ const CMD_MAX_MS       = 12000; // hard stop if the mic opens and no clear end a
 const VAD_TICK_MS      = 40;
 const scheduleTick = (fn: () => void) => window.setTimeout(fn, VAD_TICK_MS);
 const cancelTick = (id: number) => window.clearTimeout(id);
-
-function hasWakeWord(t: string) { return WAKE_WORD_REGEX.test(t); }
-function stripWakeWord(t: string) {
-  return t.replace(WAKE_WORD_REGEX, "").replace(/^[\s,.:;!?-]+/, "").trim();
-}
-
-// Build a regex that matches a custom phrase at the start of a transcription,
-// tolerating punctuation/spaces that Whisper sometimes injects between words.
-function buildCustomWakeRegex(phrase: string): RegExp {
-  const escaped = phrase
-    .trim()
-    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&") // escape regex specials
-    .split(/\s+/)                              // split into words
-    .join("[\\s,.:;!?]*");                     // allow punctuation between words
-  return new RegExp(`^\\s*[,.!?]*\\s*${escaped}`, "i");
-}
-function matchesCustomWake(text: string, phrase: string): boolean {
-  if (!phrase) return false;
-  return buildCustomWakeRegex(phrase).test(text.trim());
-}
-function stripCustomWake(text: string, phrase: string): string {
-  return text.trim().replace(buildCustomWakeRegex(phrase), "").replace(/^[\s,.:;!?-]+/, "").trim();
-}
 
 function preferredMime() {
   for (const m of ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm", ""])
@@ -311,7 +284,7 @@ export function useVoice(
               // Whisper/Groq uses `prompt` as a vocabulary / style prior. Listing
               // the user's custom wake here caused false tokens (e.g. hearing
               // "doby" after "Hey Marven") when only the default wake was spoken.
-              // Custom phrases are still detected via `matchesCustomWake` on the
+              // Custom phrases are still detected via `findWake` on the
               // unbiased transcript.
               const wakePrompt = "Hey Marven, Hey Marvin";
               transcribeBlob(blob, wakePrompt, sttProviderRef.current, localModelRef.current)
@@ -325,11 +298,10 @@ export function useVoice(
                   }
                   console.log("[wake] whisper →", JSON.stringify(text));
 
-                  const isCustomWake = matchesCustomWake(text, customPhrase);
-                  const isWake = hasWakeWord(text) || isCustomWake;
-                  if (isWake) {
-                    const rest = isCustomWake ? stripCustomWake(text, customPhrase) : stripWakeWord(text);
-                    const wakeLabel = isCustomWake ? customPhrase : "Hey Marven";
+                  const wake = findWake(text, customPhrase);
+                  if (wake) {
+                    const rest = wake.command;
+                    const wakeLabel = wake.custom ? customPhrase : "Hey Marven";
                     setLastHeard(rest.length > 0 ? `${wakeLabel} · ${rest}` : wakeLabel);
                     stopWakeListener();
                     onWakeRef.current?.();
@@ -408,9 +380,8 @@ export function useVoice(
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();
         const customPhraseCmd = customWakePhraseRef.current.trim();
-        let cmd = matchesCustomWake(clean, customPhraseCmd)
-          ? stripCustomWake(clean, customPhraseCmd)
-          : hasWakeWord(clean) ? stripWakeWord(clean) : clean;
+        const wakeInCmd = findWake(clean, customPhraseCmd);
+        const cmd = wakeInCmd ? wakeInCmd.command : clean;
         if (cmd.length > 1) {
           setLastHeard(cmd);
           const now = Date.now();
