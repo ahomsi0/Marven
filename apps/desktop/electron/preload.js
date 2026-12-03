@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Subscribe to a main → renderer channel; returns an unsubscribe function.
+const subscribe = (channel) => (cb) => {
+  const handler = (_e, data) => cb(data);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
+
 contextBridge.exposeInMainWorld('marvenElectron', {
   onTriggerVoice: (cb) => {
     const handler = () => cb();
@@ -16,6 +23,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   getRecentLogs: () => ipcRenderer.invoke('get-recent-logs'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   openExternal: (url, browser) => ipcRenderer.invoke('open-external', url, browser),
+  openFolderInBrowser: (root, relPath) => ipcRenderer.invoke('open-folder-in-browser', root, relPath),
   getVersion: () => ipcRenderer.invoke('get-version'),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
@@ -32,6 +40,38 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     ipcRenderer.on('update-status', handler);
     return () => ipcRenderer.removeListener('update-status', handler);
   },
+  // ── Native speech-to-text (transcribe.cpp in a utility process) ─────────────
+  stt: {
+    status: () => ipcRenderer.invoke('stt-native:status'),
+    /** pcm: 16 kHz mono Float32Array. Resolves { text, ms }. */
+    transcribe: (modelId, pcm, vocabulary) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary),
+    /** Load a downloaded model ahead of the first utterance. */
+    warm: (modelId) => ipcRenderer.invoke('stt-native:warm', modelId),
+    /** Resolves { ok, cancelled?, error? } when the download ends. */
+    download: (modelId) => ipcRenderer.invoke('stt-native:download', modelId),
+    cancelDownload: () => ipcRenderer.invoke('stt-native:cancel-download'),
+    remove: (modelId) => ipcRenderer.invoke('stt-native:remove', modelId),
+    onProgress: subscribe('stt-native:progress'),
+  },
+  // ── Notch indicator (macOS) ────────────────────────────────────────────────
+  notch: {
+    /** { state, text }: shown in the notch while this window is out of sight. */
+    update: (status) => ipcRenderer.send('notch:update', status),
+    /** The notch's stop button was clicked. */
+    onStop: subscribe('notch-stop'),
+  },
+  /** Keep timers running while minimized so the wake word keeps listening. */
+  setBackgroundListening: (on) => ipcRenderer.send('voice:set-background-listening', !!on),
+  // ── Mini Me ────────────────────────────────────────────────────────────────
+  // Main window side: status, wake-word hand-over, threads and settings requests.
+  companionStatus: () => ipcRenderer.invoke('companion-status'),
+  // Linux: Settings → Mini Me's "Restart now" (main only acts while Mini Me waits for XWayland).
+  relaunchForMiniMe: () => ipcRenderer.invoke('mini-me:relaunch-xwayland'),
+  onCompanionVisibility: subscribe('companion-visibility'),
+  onCompanionOpenThread: subscribe('companion-open-thread'),
+  // The answer to a companion-open-thread hand-off: { id, ok, reason? }.
+  ackCompanionOpenThread: (ack) => ipcRenderer.send('companion-open-thread:ack', ack),
+  onCompanionOpenSettings: subscribe('companion-open-settings'),
 
   // ── Interactive terminal (node-pty) ────────────────────────────────────────
   // Renderer: TerminalView calls these to drive a real shell PTY. The id is a

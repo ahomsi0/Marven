@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { blobToFloat32Mono16k, getLocalSttPipeline, setLocalSttModel, type LocalSttModel } from "@/lib/localStt";
+import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
 
 export type VoiceState = "idle" | "wake-listening" | "command-listening";
 export type SttProvider = "groq" | "local";
@@ -17,6 +17,13 @@ const SPEECH_THRESHOLD = 0.006; // RMS above = speaking
 const SPEECH_END_MS    = 600;   // ms of silence that ends an utterance
 const CMD_SILENCE_MS   = 2000;  // ms of silence that ends command recording
 const CMD_MAX_MS       = 12000; // hard stop if the mic opens and no clear end arrives
+// The mic level is sampled on a timer, not requestAnimationFrame: rAF stops
+// while the window is minimized or hidden, and Marven has to keep hearing
+// "Hey Marven" then (main keeps this window's timers unthrottled while the
+// wake word is on).
+const VAD_TICK_MS      = 40;
+const scheduleTick = (fn: () => void) => window.setTimeout(fn, VAD_TICK_MS);
+const cancelTick = (id: number) => window.clearTimeout(id);
 
 function hasWakeWord(t: string) { return WAKE_WORD_REGEX.test(t); }
 function stripWakeWord(t: string) {
@@ -51,6 +58,7 @@ async function transcribeBlob(
   blob: Blob,
   prompt?: string,
   provider: SttProvider = "groq",
+  localModel: LocalSttModel = DEFAULT_LOCAL_STT_MODEL,
 ): Promise<{ text: string; error?: string }> {
   // ~1 KB is roughly half a second of Opus audio. Below that Groq's STT often
   // rejects the upload with "could not process file - is it a valid media
@@ -60,14 +68,17 @@ async function transcribeBlob(
     return { text: "" };
   }
 
-  // ── Local Whisper via transformers.js (WASM, fully offline after first model
-  //    download). Falls back to the Groq path on unexpected failure so the user
-  //    still has a chance to hear a response. ──
+  // ── Local: the native engine (transcribe.cpp) when its model is downloaded,
+  //    else in-browser Whisper. Fully offline either way. ──
   if (provider === "local") {
     try {
       const audio = await blobToFloat32Mono16k(blob);
-      const pipe  = await getLocalSttPipeline();
-      const { text } = await pipe(audio);
+      // While listening for the wake word, bias the model toward "Marven"
+      // (models without vocabulary support ignore this).
+      const { text, engine } = await transcribeLocal(audio, localModel, {
+        vocabulary: prompt ? ["Marven"] : undefined,
+      });
+      console.log(`[stt] local (${engine}, ${localModel})`);
       return { text };
     } catch (e) {
       console.error("[stt] local STT failed:", e);
@@ -113,6 +124,8 @@ export function useVoice(
   const [wakeEnabled, setWakeEnabled] = useState(false);
   const [voiceError, setVoiceError]   = useState<string | null>(null);
   const [lastHeard, setLastHeard]     = useState<string>("");
+  // True while a spoken command is being turned into text (after the mic closes).
+  const [transcribing, setTranscribing] = useState(false);
   // Mirror of sttProviderRef.current as React state so consumers (e.g. the
   // InputBar badge) re-render when the user flips the setting.
   const [sttProvider, setSttProvider] = useState<SttProvider>("local");
@@ -130,6 +143,7 @@ export function useVoice(
   // unless they opt back into Groq Cloud. Loaded from Electron settings on
   // mount and refreshed when settings-changed events fire.
   const sttProviderRef = useRef<SttProvider>("local");
+  const localModelRef  = useRef<LocalSttModel>(DEFAULT_LOCAL_STT_MODEL);
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const electron = typeof window !== "undefined" ? (window as any).marvenElectron : null;
@@ -140,11 +154,7 @@ export function useVoice(
         const next: SttProvider = s?.voiceSttProvider === "groq" ? "groq" : "local";
         sttProviderRef.current = next;
         setSttProvider(next);
-        const validModels = ["whisper-tiny", "whisper-base", "distil-tiny"] as const;
-        const model = (validModels as readonly string[]).includes(s?.voiceLocalModel ?? "")
-          ? (s.voiceLocalModel as LocalSttModel)
-          : "whisper-tiny";
-        setLocalSttModel(model);
+        localModelRef.current = parseLocalSttModel(s?.voiceLocalModel);
         customWakePhraseRef.current = (s?.customWakeWord ?? "").trim();
       }).catch(() => { /* keep default */ });
     };
@@ -161,7 +171,7 @@ export function useVoice(
   const wakeActiveRef  = useRef(false);
   const wakeStreamRef  = useRef<MediaStream | null>(null);
   const wakeRecRef     = useRef<MediaRecorder | null>(null);  // current utterance recorder
-  const wakeRafRef     = useRef<number>(0);
+  const wakeTickRef     = useRef<number>(0);
   const wakeAudioRef   = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Float32Array } | null>(null);
   const wakeSilStart   = useRef<number>(0);
   const wakeSpeaking   = useRef(false);
@@ -174,7 +184,7 @@ export function useVoice(
   const cmdStreamRef   = useRef<MediaStream | null>(null);
   const cmdRecRef      = useRef<MediaRecorder | null>(null);
   const cmdChunksRef   = useRef<Blob[]>([]);
-  const cmdRafRef      = useRef<number>(0);
+  const cmdTickRef      = useRef<number>(0);
   const cmdAudioRef    = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Float32Array } | null>(null);
   const cmdSilStart    = useRef<number>(0);
   const cmdSpeaking    = useRef(false);
@@ -184,7 +194,7 @@ export function useVoice(
   // ── Stop wake ──────────────────────────────────────────────────────────────
   const stopWakeListener = useCallback(() => {
     wakeActiveRef.current = false;
-    cancelAnimationFrame(wakeRafRef.current);
+    cancelTick(wakeTickRef.current);
     if (wakeAudioRef.current) {
       try { wakeAudioRef.current.ctx.close(); } catch { /**/ }
       wakeAudioRef.current = null;
@@ -202,7 +212,7 @@ export function useVoice(
   // ── Stop command ───────────────────────────────────────────────────────────
   const stopCommandCapture = useCallback(() => {
     cmdActiveRef.current = false;
-    cancelAnimationFrame(cmdRafRef.current);
+    cancelTick(cmdTickRef.current);
     if (cmdAudioRef.current) {
       try { cmdAudioRef.current.ctx.close(); } catch { /**/ }
       cmdAudioRef.current = null;
@@ -272,7 +282,7 @@ export function useVoice(
             const mr = wakeRecRef.current;
             if (!mr || mr.state === "inactive") {
               wakeChecking.current = false;
-              wakeRafRef.current = requestAnimationFrame(tick);
+              wakeTickRef.current = scheduleTick(tick);
               return;
             }
 
@@ -304,7 +314,7 @@ export function useVoice(
               // Custom phrases are still detected via `matchesCustomWake` on the
               // unbiased transcript.
               const wakePrompt = "Hey Marven, Hey Marvin";
-              transcribeBlob(blob, wakePrompt, sttProviderRef.current)
+              transcribeBlob(blob, wakePrompt, sttProviderRef.current, localModelRef.current)
                 .then(({ text, error }) => {
                   if (!wakeActiveRef.current) return;
                   wakeChecking.current = false;
@@ -342,9 +352,9 @@ export function useVoice(
           }
         }
 
-        wakeRafRef.current = requestAnimationFrame(tick);
+        wakeTickRef.current = scheduleTick(tick);
       };
-      wakeRafRef.current = requestAnimationFrame(tick);
+      wakeTickRef.current = scheduleTick(tick);
 
     }).catch(err => {
       wakeActiveRef.current = false;
@@ -382,7 +392,7 @@ export function useVoice(
       mr.ondataavailable = e => { if (e.data.size > 0) cmdChunksRef.current.push(e.data); };
 
       mr.onstop = async () => {
-        cancelAnimationFrame(cmdRafRef.current);
+        cancelTick(cmdTickRef.current);
         if (cmdAudioRef.current) { try { cmdAudioRef.current.ctx.close(); } catch { /**/ } cmdAudioRef.current = null; }
         // Only stop the stream if we own it (not borrowed from wake listener)
         if (!existingStream) stream.getTracks().forEach(t => t.stop());
@@ -392,7 +402,9 @@ export function useVoice(
         cmdChunksRef.current = [];
         onInterimRef.current?.("");
 
-        const result = await transcribeBlob(blob, undefined, sttProviderRef.current);
+        setTranscribing(true);
+        const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current)
+          .finally(() => setTranscribing(false));
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();
         const customPhraseCmd = customWakePhraseRef.current.trim();
@@ -441,9 +453,9 @@ export function useVoice(
             return;
           }
         }
-        cmdRafRef.current = requestAnimationFrame(cmdTick);
+        cmdTickRef.current = scheduleTick(cmdTick);
       };
-      cmdRafRef.current = requestAnimationFrame(cmdTick);
+      cmdTickRef.current = scheduleTick(cmdTick);
 
     }).catch(err => {
       cmdActiveRef.current = false;
@@ -454,7 +466,15 @@ export function useVoice(
   }, [startWakeListener]);
 
   // ── Public controls ────────────────────────────────────────────────────────
+  // Load the native model in the background so the first utterance isn't slow.
+  function warmLocalModel() {
+    const model = localModelRef.current;
+    if (sttProviderRef.current !== "local" || !isNativeSttModel(model)) return;
+    void nativeSttBridge()?.warm?.(model).catch(() => {});
+  }
+
   function enableWakeWord() {
+    warmLocalModel();
     wakeEnabledRef.current = true; setWakeEnabled(true); setVoiceError(null);
     setVoiceState("wake-listening"); startWakeListener();
   }
@@ -465,6 +485,7 @@ export function useVoice(
   function toggleWakeWord() { wakeEnabledRef.current ? disableWakeWord() : enableWakeWord(); }
 
   function startManualListen() {
+    warmLocalModel();
     onWakeRef.current?.();
     if (cmdActiveRef.current) {
       stopCommandCapture(); onInterimRef.current?.("");
@@ -484,5 +505,5 @@ export function useVoice(
     wakeEnabledRef.current = false; stopWakeListener(); stopCommandCapture();
   }, [stopWakeListener, stopCommandCapture]);
 
-  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, sttProvider, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
+  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
 }

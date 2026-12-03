@@ -12,6 +12,54 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.20.0",
+    items: [
+      { tag: "new", label: "A Profile page in Settings: choose the name Marven calls you and your picture: your initial on a colour, your Mini Me's face, or a photo of your own" },
+      { tag: "new", label: "Your picture shows in the sidebar card straight away, and Profile is first in the card's menu" },
+      { tag: "imp", label: "Photos are cropped to a square and kept small, on your computer only" },
+    ],
+  },
+  {
+    version: "2.19.1",
+    items: [
+      { tag: "new", label: "Mini Me builds websites and small apps: ask for one and he makes it in its own project folder, then ask for changes (\"make the background red\", \"add a contact section\") and he edits that same project" },
+      { tag: "new", label: "No buttons to click: he just does it, and anything you ask while he works waits its turn, with several changes done in one go. Say \"no, make a new one\", \"just tell me\" or \"stop\" to change course" },
+      { tag: "new", label: "A live preview docked beside Mini Me's bubble shows the site as he builds it, with buttons to open it in your browser, in Marven or in its folder; \"show me the preview of…\" opens any project you name" },
+      { tag: "new", label: "Open in Marven picks up the project's one Agent conversation, with everything Mini Me did on it" },
+      { tag: "new", label: "Mini Me looks up at a thought cloud while he thinks, and swipes a paint roller while he builds" },
+      { tag: "new", label: "Mini Me on Linux: click, drag and type to him on Wayland too" },
+      { tag: "new", label: "Mini Me can fall back to the Dock when you drop him somewhere else, and comes back onto the Dock when Marven starts" },
+      { tag: "imp", label: "The sidebar footer is a profile card with your name and the model you're on, and a shorter menu behind its gear" },
+      { tag: "imp", label: "Opening a built website is easy to find, and Open in browser works for pages on your computer" },
+      { tag: "fix", label: "HTML previews no longer come up blank" },
+      { tag: "fix", label: "The file tree fills in after you open a folder" },
+      { tag: "fix", label: "In a narrow Agent panel, the Send button stays visible, the model menu stays on screen and the model name no longer covers the Lite badge" },
+    ],
+  },
+  {
+    version: "2.18.0",
+    items: [
+      { tag: "new", label: "Mini Me: a pixel-art mini you that lives above the Dock. Click it or press ⌘⇧Space and tell it what to do; it answers in a speech bubble (and out loud if you like), opens apps and sites, sets timers and reads your clipboard" },
+      { tag: "new", label: "Mini Me walks, looks around, sits when you leave it alone and naps after a while; drag it anywhere, double-click to send it home, or say \"Hey Marven\" while it's on screen" },
+      { tag: "new", label: "A Mini Me page in Settings: three hand-drawn art styles with hair styles, colours, glasses and a beard, a live animated preview, plus activity level, walk speed, size, nap timer, personality and shortcut" },
+      { tag: "new", label: "Jobs that need your files, the terminal or the browser open in a new Agent chat with your request filled in, so the Agent's approvals still apply" },
+      { tag: "imp", label: "Custom dropdowns throughout Settings" },
+      { tag: "fix", label: "Spoken replies are no longer read out twice" },
+      { tag: "fix", label: "Closing the main window on Windows and Linux quits Marven" },
+    ],
+  },
+  {
+    version: "2.17.0",
+    items: [
+      { tag: "new", label: "Two editor layouts, switched from the top bar: the editor with the agent chat beside it, or the editor on its own" },
+      { tag: "new", label: "The terminal opens under the editor and Changes opens in the editor area, so neither closes your files; a status bar under the editor brings the terminal and problems back any time" },
+      { tag: "imp", label: "The editor reads like one: normal line spacing without word wrapping, a faint current line, file icons on tabs and clearer breadcrumbs" },
+      { tag: "imp", label: "Sharper buttons, cards and menus throughout, quieter message actions, and a clearer Chats / Agents switcher" },
+      { tag: "imp", label: "Read only now explains what it means and lets you allow edits, and Files is renamed Editor" },
+      { tag: "fix", label: "Previewing an HTML file loads its stylesheets, scripts and images" },
+    ],
+  },
+  {
     version: "2.16.0",
     items: [
       { tag: "new", label: "Terminal settings: pick a colour theme, font, font size and cursor style in Settings → Terminal, or open it from the command palette" },

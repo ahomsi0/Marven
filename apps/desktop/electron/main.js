@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session, dialog, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session, dialog, shell, safeStorage, utilityProcess } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { execFile } = require('child_process');
 const net  = require('net');
@@ -10,6 +10,13 @@ const { terminalEnv } = require('./envSanitize');
 const { createBrowserManager } = require('./browser/manager');
 const { registerBrowserIpc } = require('./browser/ipc');
 const { API_TOKEN_HEADER, createApiToken, createRequestHeaderHandler } = require('./apiToken');
+const { withAppCsp } = require('./appCsp');
+const { createCompanion } = require('./companion');
+const { createNativeStt } = require('./stt/host');
+const { createNotch } = require('./notch');
+const projectServer = require('./projectServer');
+const linuxDisplay = require('./linuxDisplay');
+const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
 
 const isDev = !app.isPackaged;
 // Where Marven's own UI and API are served (next dev in development, the
@@ -46,6 +53,71 @@ const logCapture = createLogCapture({
   homeDir: os.homedir(),
 });
 patchConsole(logCapture);
+
+// ── Linux: XWayland while Mini Me is on ──────────────────────────────────────
+// Under native Wayland, Mini Me can't move (setPosition/setBounds are ignored)
+// and click-through isn't reliable; under XWayland both work. The display
+// backend is picked before this script runs (appendSwitch is too late), so
+// relaunch once with --ozone-platform=x11 on the real command line. The
+// decision and its guards are in linuxDisplay.js. A marker file in userData
+// is written before relaunching and removed once the relaunched process is
+// ready; if it is still there at the next start, that process died early and
+// this launch stays on native Wayland (Settings → Mini Me says so).
+// readStoredSettings works before ready: it only needs app.getPath('userData').
+function xwaylandMarkerPath() {
+  return path.join(app.getPath('userData'), 'xwayland-relaunch.pending');
+}
+
+function removeXWaylandMarker() {
+  try { fs.rmSync(xwaylandMarkerPath(), { force: true }); } catch (err) {
+    console.warn('[Marven] Could not remove the XWayland relaunch marker:', err && err.message);
+  }
+}
+
+/** Arrange a relaunch under XWayland (the caller quits). False if the marker can't be written: no relaunch then. */
+function relaunchIntoXWayland() {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.writeFileSync(xwaylandMarkerPath(), new Date().toISOString());
+  } catch (err) {
+    console.warn('[Marven] Not relaunching under XWayland: could not write the relaunch marker:', err && err.message);
+    return false;
+  }
+  process.env[linuxDisplay.RELAUNCH_ENV] = '1'; // inherited by the relaunched process
+  app.relaunch(linuxDisplay.xwaylandRelaunchOptions({
+    argv: process.argv,
+    env: process.env,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+  }));
+  return true;
+}
+
+const relaunchedIntoXWayland = process.env[linuxDisplay.RELAUNCH_ENV] === '1';
+const linuxStartup = process.platform === 'linux'
+  ? linuxDisplay.xwaylandStartup({
+    platform: process.platform,
+    argv: process.argv,
+    env: process.env,
+    exists: (p) => fs.existsSync(p),
+    miniMeEnabled: !!readStoredSettings().miniMeEnabled,
+    markerLeft: fs.existsSync(xwaylandMarkerPath()),
+  })
+  : { relaunch: false, xwaylandFailed: false, needsRestart: false };
+// Read once; don't leak it into terminals and agent processes started from here.
+delete process.env[linuxDisplay.RELAUNCH_ENV];
+if (linuxStartup.xwaylandFailed) {
+  removeXWaylandMarker();
+  console.warn('[Marven] The XWayland relaunch exited before it was ready: staying on native Wayland for this launch (Mini Me can\'t move here).');
+}
+if (linuxStartup.relaunch) {
+  console.log('[Marven] Mini Me is on in a Wayland session: restarting under XWayland (--ozone-platform=x11) so it can move and be clicked. Set MARVEN_NATIVE_WAYLAND=1 to stay on native Wayland.');
+  if (relaunchIntoXWayland()) {
+    app.exit(0);
+    return; // CommonJS module scope: stop evaluating the rest of main.js.
+  }
+  linuxStartup.needsRestart = false; // a restart wouldn't get further
+}
 
 // Fix PATH for GUI-launched apps. When users launch Marven from Finder/Dock,
 // Electron inherits a minimal PATH that's missing /opt/homebrew/bin, /usr/local/bin,
@@ -200,6 +272,7 @@ app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', 'http:/
 
 let mainWindow = null;
 let tray = null;
+let companion = null;
 let isQuitting = false;
 let updateReady = false;
 
@@ -212,6 +285,7 @@ function settingsPath() {
 // New settings (e.g. inline-completion knobs) live alongside existing flags
 // like `liteAgentMode` and `codebaseIndexEnabled`.
 const SETTINGS_DEFAULTS = {
+  miniMeLook: null,
   inlineCompletionsEnabled: false,
   inlineCompletionProvider: 'ollama',
   inlineCompletionModel: '',
@@ -226,6 +300,20 @@ const SETTINGS_DEFAULTS = {
   workspaceTrustRequired: true,
   indexExcludePatterns: '',
   browserSearchEngine: 'brave',
+  miniMeEnabled: false,
+  miniMeHotkey: 'CommandOrControl+Shift+Space',
+  miniMeSpeak: true,
+  miniMeScale: 3,
+  miniMeActivity: 'lively',
+  miniMeSpeed: 'normal',
+  // What happens when Mini Me is dropped away from the Dock: 'stay' (perch) or 'dock' (fall back). Validated in companionPlacement.dropMode.
+  miniMeDrop: 'stay',
+  miniMePersonality: 'playful',
+  miniMeSleepMinutes: 5,
+  miniMeWakeWord: false,
+  // Where Mini Me creates new projects (a leading ~ is the home folder).
+  miniMeProjectsDir: '~/Marven Projects',
+  miniMePosition: null,
 };
 
 const SECRET_SETTING_KEYS = [
@@ -290,9 +378,42 @@ function writeStoredSettings(settings) {
   }
 }
 
+/**
+ * Persist only the Mini Me position. Reads the raw file (never decrypting or
+ * re-encrypting secrets), refuses to write if the file is unreadable, and
+ * replaces it atomically.
+ */
+function saveCompanionPosition(position) {
+  if (!position || typeof position !== 'object') return;
+  const p = settingsPath();
+  let raw = {};
+  try {
+    if (fs.existsSync(p)) {
+      raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+    }
+  } catch (err) {
+    console.warn('[Marven] Not saving Mini Me position, settings unreadable:', err && err.message);
+    return;
+  }
+  const tmp = `${p}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify({ ...raw, miniMePosition: position }, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, p);
+    try { fs.chmodSync(p, 0o600); } catch {}
+  } catch (err) {
+    console.error('[Marven] Could not save Mini Me position:', err.message);
+    try { fs.unlinkSync(tmp); } catch {}
+  }
+}
+
 function loadSettings() {
   const stored = readStoredSettings();
   const settings = { ...SETTINGS_DEFAULTS, ...stored };
+  // miniMeWalk (boolean) was replaced by miniMeActivity: "walk off" meant "stays put".
+  if (stored.miniMeActivity === undefined && stored.miniMeWalk === false) settings.miniMeActivity = 'still';
+  delete settings.miniMeWalk;
   let migrated = false;
   for (const key of SECRET_SETTING_KEYS) {
     const raw = stored[key];
@@ -375,11 +496,136 @@ inAppBrowser.setSearchEngine(readStoredSettings().browserSearchEngine);
 
 ipcMain.handle('get-settings', () => publicSettings(loadSettings()));
 ipcMain.handle('save-settings', (_, settings) => {
-  const next = persistSettings(settings);
+  // The main process owns the Mini Me position; the renderer may not overwrite it.
+  let incoming = settings;
+  if (incoming && typeof incoming === 'object') {
+    incoming = { ...incoming };
+    delete incoming.miniMePosition;
+  }
+  const next = persistSettings(incoming);
   applySettings(next);
   inAppBrowser.setSearchEngine(next.browserSearchEngine);
+  if (companion) companion.applySettings(next);
   return publicSettings(next);
 });
+ipcMain.handle('companion-status', () =>
+  companion ? companion.status() : { visible: false, hotkeyOk: true, hotkeyReason: null, unavailable: false, wakeWord: false, needsRestartForLinux: false, xwaylandFailed: false });
+
+// Settings → Mini Me's "Restart now" (main frame of Marven's own window only):
+// relaunch under XWayland when Mini Me is waiting for it.
+ipcMain.handle('mini-me:relaunch-xwayland', (event) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
+  if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
+  if (!companion || !companion.status().needsRestartForLinux) return false;
+  if (!linuxDisplay.canUseXWayland({ platform: process.platform, argv: process.argv, env: process.env, exists: (p) => fs.existsSync(p) })) return false;
+  console.log('[Marven] Restarting under XWayland for Mini Me (Settings → Restart now).');
+  if (!relaunchIntoXWayland()) return false;
+  isQuitting = true;
+  app.quit();
+  return true;
+});
+
+function fromCompanionWindow(event) {
+  return !!companion && companion.webContentsId() === event.sender.id;
+}
+
+// Hand-offs waiting for the main window to say it took them: id → settle.
+const pendingHandOffs = new Map();
+let handOffSeq = 0;
+const HANDOFF_ACK_MS = 3000;
+
+// Resolves { ok: true } only once the main window has received and accepted
+// the thread (it answers on companion-open-thread:ack); otherwise
+// { ok: false, reason } — "busy" from the page, "refused" by the checks here,
+// "unavailable" with no ready main window, "timeout" with no answer in time.
+ipcMain.handle('companion:open-in-marven', async (event, messages, mode, options) => {
+  if (!fromCompanionWindow(event)) return { ok: false, reason: 'refused' };
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoading()) return { ok: false, reason: 'unavailable' };
+  const safe = sanitizeThreadMessages(messages);
+  if (!safe) return { ok: false, reason: 'refused' };
+  const openMode = sanitizeOpenMode(mode);
+  // A project Mini Me made: only a folder inside the projects folder is passed
+  // on, and the Agent starts by itself only on such a folder that is still empty.
+  const extras = sanitizeOpenOptions(options, openMode, loadSettings().miniMeProjectsDir, {
+    home: os.homedir(),
+    realpath: fs.realpathSync.native,
+    lstat: fs.lstatSync,
+    readdir: (p) => fs.readdirSync(p),
+  });
+  if (!extras) return { ok: false, reason: 'refused' };
+  const id = `handoff-${Date.now()}-${++handOffSeq}`;
+  const target = mainWindow;
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => settle({ ok: false, reason: 'timeout' }), HANDOFF_ACK_MS);
+    function settle(answer) {
+      clearTimeout(timer);
+      pendingHandOffs.delete(id);
+      resolve(answer);
+    }
+    pendingHandOffs.set(id, settle);
+    target.webContents.send('companion-open-thread', { id, messages: safe, mode: openMode, ...extras });
+  });
+  if (result.ok && !target.isDestroyed()) {
+    if (target.isMinimized()) target.restore();
+    target.show();
+    target.focus();
+  }
+  return result;
+});
+
+// The main window's answer to a hand-off (main frame of Marven's own window only).
+ipcMain.on('companion-open-thread:ack', (event, ack) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+  if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return;
+  const settle = ack && typeof ack === 'object' && typeof ack.id === 'string' ? pendingHandOffs.get(ack.id) : undefined;
+  if (settle) settle(sanitizeHandOffAck(ack));
+});
+
+ipcMain.on('companion:open-settings', (event, page) => {
+  if (!fromCompanionWindow(event) || !mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('companion-open-settings', { page: sanitizeSettingsPage(page) });
+});
+// Native speech-to-text (transcribe.cpp, Handy's engine) in a utility process.
+// Marven's own window (main frame) and Mini Me both transcribe voice.
+const nativeStt = createNativeStt({
+  modelsDir: path.join(app.getPath('userData'), 'stt-models'),
+  utilityProcess,
+  isAllowedSender: (event) => {
+    if (fromCompanionWindow(event)) return true;
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
+    return !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+  },
+});
+nativeStt.registerIpc(ipcMain);
+
+// Notch indicator (macOS): voice progress while the main window is out of sight.
+function fromMainFrame(event) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
+  return !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+}
+const notch = createNotch({
+  appPort: APP_PORT,
+  getMainWindow: () => mainWindow,
+  onOpen: () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  },
+  onStop: () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('notch-stop');
+  },
+});
+notch.registerIpc(ipcMain);
+ipcMain.on('notch:update', (event, status) => {
+  if (fromMainFrame(event)) notch.update(status);
+});
+ipcMain.on('voice:set-background-listening', (event, on) => {
+  if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);
+});
+
 ipcMain.handle('get-version', () => app.getVersion());
 // Recent log lines for the "Report a problem" preview. Only Marven's own
 // window (main frame) may read them; lines are redacted again on the way out.
@@ -489,6 +735,7 @@ function createWindow() {
 
   if (!APP_ICON.isEmpty()) windowOptions.icon = APP_ICON;
   mainWindow = new BrowserWindow(windowOptions);
+  notch.watchMainWindow(mainWindow);
   inAppBrowser.attachWindow(mainWindow);
 
   // Renderer warnings/errors go into the same log buffer as the main process.
@@ -516,6 +763,7 @@ function createWindow() {
     if (loadRetryTimer) clearTimeout(loadRetryTimer);
     loadRetryTimer = setTimeout(() => {
       loadRetryTimer = null;
+      if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.loadURL(`http://localhost:${appPort}`);
     }, 1500);
   });
@@ -588,12 +836,57 @@ function createWindow() {
       mainWindow.hide();
     }
   });
+
+  mainWindow.on('closed', () => {
+    if (loadRetryTimer) clearTimeout(loadRetryTimer);
+    loadRetryTimer = null;
+    mainWindow = null;
+    if (process.platform !== 'darwin') app.quit();
+  });
 }
 
 function triggerVoice() {
+  if (companion && companion.triggerListen()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   if (!mainWindow.isVisible()) mainWindow.show();
   mainWindow.focus();
   mainWindow.webContents.send('trigger-voice');
+}
+
+function buildTrayMenu() {
+  const companionStatus = companion ? companion.status() : null;
+  return Menu.buildFromTemplate([
+    {
+      label: 'Show Marven',
+      click() {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        mainWindow.show();
+        mainWindow.focus();
+      },
+    },
+    {
+      label: 'Listen  (Cmd+Shift+M)',
+      click() { triggerVoice(); },
+    },
+    {
+      label: companionStatus && companionStatus.unavailable ? 'Mini Me (unavailable)' : 'Show Mini Me',
+      type: 'checkbox',
+      checked: !!readStoredSettings().miniMeEnabled,
+      click(item) {
+        const next = persistSettings({ miniMeEnabled: item.checked });
+        if (companion) companion.applySettings(next);
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit Marven',
+      click() { isQuitting = true; app.quit(); },
+    },
+  ]);
+}
+
+function rebuildTrayMenu() {
+  if (tray) tray.setContextMenu(buildTrayMenu());
 }
 
 function createTray() {
@@ -609,25 +902,10 @@ function createTray() {
 
   tray.setToolTip('Marven — right-click for options');
 
-  const menu = Menu.buildFromTemplate([
-    {
-      label: 'Show Marven',
-      click() { mainWindow.show(); mainWindow.focus(); },
-    },
-    {
-      label: 'Listen  (Cmd+Shift+M)',
-      click() { triggerVoice(); },
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit Marven',
-      click() { isQuitting = true; app.quit(); },
-    },
-  ]);
-
-  tray.setContextMenu(menu);
+  tray.setContextMenu(buildTrayMenu());
 
   tray.on('click', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isVisible() && mainWindow.isFocused()) {
       mainWindow.hide();
     } else {
@@ -676,6 +954,20 @@ function isAllowedExternalUrl(urlString) {
   if (!ok) return false;
   return true;
 }
+
+// "Open in browser" for a page in a workspace folder (the in-app preview's
+// /api/ address needs the API token, which a browser doesn't have): the folder
+// is served read-only on 127.0.0.1 and the page opened there. Marven's own
+// window (main frame) only.
+ipcMain.handle('open-folder-in-browser', async (event, root, relPath) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return { ok: false };
+  if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return { ok: false };
+  const base = await projectServer.urlFor(root);
+  const url = base && projectServer.pageUrl(base, typeof relPath === 'string' ? relPath : '');
+  if (!url) return { ok: false };
+  await shell.openExternal(url);
+  return { ok: true, url };
+});
 
 ipcMain.handle('open-external', async (_event, url, browser) => {
   if (!isAllowedExternalUrl(url)) {
@@ -966,6 +1258,8 @@ app.on('before-quit', () => {
   // Dev servers the agent started in the background (run_command). The kill
   // hook is registered by the in-process Next server (packaged builds only).
   try { if (typeof globalThis.__marvenKillAgentProcesses === 'function') globalThis.__marvenKillAgentProcesses(); } catch {}
+  try { nativeStt.dispose(); } catch {}
+  try { notch.dispose(); } catch {}
   // Language servers are separate processes; don't leave them running.
   try { lspManager.dispose(); } catch (err) {
     console.error('[Marven] LSP shutdown failed:', err && err.message);
@@ -973,6 +1267,8 @@ app.on('before-quit', () => {
 });
 
 app.whenReady().then(async () => {
+  // The XWayland relaunch made it this far: it worked.
+  if (relaunchedIntoXWayland) removeXWaylandMarker();
   applySettings(loadSettings());
   await startNextServer();
 
@@ -988,7 +1284,9 @@ app.whenReady().then(async () => {
     port: APP_PORT,
     token: API_TOKEN,
     speechOrigin: `http://localhost:${APP_PORT}`,
-    isAppWebContents: (id) => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.id === id,
+    isAppWebContents: (id) =>
+      (!!mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.id === id) ||
+      (!!companion && companion.webContentsId() === id),
   });
   session.defaultSession.webRequest.onBeforeSendHeaders(requestHeaders.filter, requestHeaders.listener);
 
@@ -999,6 +1297,32 @@ app.whenReady().then(async () => {
 
   createWindow();
   createTray();
+  companion = createCompanion({
+    appPort: APP_PORT,
+    savePosition: saveCompanionPosition,
+    isQuitting: () => isQuitting,
+    nativeWayland: linuxStartup.needsRestart,
+    xwaylandFailed: linuxStartup.xwaylandFailed,
+    onStatusChange: (s) => {
+      rebuildTrayMenu();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('companion-visibility', { visible: s.visible, wakeWord: s.wakeWord });
+      }
+    },
+  });
+  // Register Marven's own Listen shortcut first so Mini Me's hotkey can't take it.
+  const ok = globalShortcut.register('CommandOrControl+Shift+M', () => {
+    triggerVoice();
+  });
+
+  if (!ok) {
+    console.warn('[Marven] Global shortcut Cmd+Shift+M could not be registered.');
+    console.warn('[Marven] Another app may already own this shortcut.');
+  } else {
+    console.log('[Marven] Global shortcut registered: Cmd+Shift+M');
+  }
+
+  companion.applySettings(loadSettings());
 
   if (!isDev) {
     // Keep automatic downloads enabled by design. electron-updater verifies
@@ -1072,32 +1396,16 @@ app.whenReady().then(async () => {
     "frame-ancestors 'none'",
     "form-action 'self'",
   ].join('; ');
+  // Workspace previews keep their own sandbox policy and may be framed by the
+  // app window; see electron/appCsp.js.
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    if (!details.url.startsWith(APP_ORIGIN)) {
-      callback({ responseHeaders: details.responseHeaders });
-      return;
-    }
     callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [CSP],
-      },
+      responseHeaders: withAppCsp(details.url, details.responseHeaders, { appOrigin: APP_ORIGIN, csp: CSP }),
     });
   });
 
   // (The Web Speech API Origin fix lives in the single onBeforeSendHeaders
   // listener registered before createWindow(), with the API token.)
-
-  const ok = globalShortcut.register('CommandOrControl+Shift+M', () => {
-    triggerVoice();
-  });
-
-  if (!ok) {
-    console.warn('[Marven] Global shortcut Cmd+Shift+M could not be registered.');
-    console.warn('[Marven] Another app may already own this shortcut.');
-  } else {
-    console.log('[Marven] Global shortcut registered: Cmd+Shift+M');
-  }
 }).catch((err) => {
   console.error('[Marven] Startup failed:', err && err.message ? err.message : err);
   app.quit();
@@ -1105,6 +1413,7 @@ app.whenReady().then(async () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  projectServer.closeAll();
   inAppBrowser.flush();
 });
 

@@ -27,6 +27,7 @@ import type {
 } from "@/types";
 import type { UserProfile } from "@/lib/userProfile";
 import { useVoice } from "@/hooks/useVoice";
+import { useNotchStatus } from "@/hooks/useNotchStatus";
 import { useAgentStream } from "@/hooks/useAgentStream";
 import { speak, stopSpeaking } from "@/lib/speak";
 import { getRequireWriteApproval, getPlanMode, setPlanMode } from "@/lib/agentSettings";
@@ -53,6 +54,7 @@ import {
 } from "@/lib/conversationSync";
 import {
   loadProfile,
+  PROFILE_CHANGED_EVENT,
   saveProfile,
   loadMemories,
 } from "@/lib/userProfile";
@@ -64,7 +66,9 @@ import {
 } from "@/lib/chatErrors";
 import { parseChatStream } from "@/lib/chatStream";
 import { getSystemPrompt } from "@/lib/systemPrompt";
-import { buildScopedMemoryBlock, parseRememberCommand } from "@/lib/memoryHelpers";
+import { parseRememberCommand } from "@/lib/memoryHelpers";
+import { parseTimer, detectClipboardAction, clipboardPrompt } from "@/lib/chatIntents";
+import { buildMemoryContext, buildSystemPrompt, type ScopedMemories } from "@/lib/chatPrompt";
 import { MEMORY_CHANGED_EVENT, MEMORY_SAVED_EVENT, dispatchMemorySaved } from "@/lib/memoryEvents";
 import {
   loadChatProvider,
@@ -88,6 +92,9 @@ import {
 } from "@/lib/agentSession";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
 import { isWorkspaceTrusted, setWorkspaceTrusted } from "@/lib/workspaceTrust";
+import { findSiteEntry } from "@/lib/siteEntry";
+import { workspacePreviewUrl } from "@/lib/previewUrl";
+import { autostartDecision, type PendingAutostart } from "@/lib/companion/autostart";
 import {
   attachPendingVersion,
   beginNewVersion,
@@ -98,6 +105,7 @@ import {
   type PendingVersion,
 } from "@/lib/messageVersions";
 import i18n from "@/lib/i18n";
+import { openSettingsPage } from "@/lib/settingsNav";
 
 /** Options for one chat send. Edit / retry pass the thread and the original turn's files. */
 interface ChatSendOptions {
@@ -119,41 +127,6 @@ function openUrl(url: string) {
   document.body.removeChild(a);
 }
 
-// ─── Timer detection ──────────────────────────────────────────────────────────
-const TIMER_RE =
-  /(?:set (?:a )?timer for |timer (?:for )?|set (?:a )?timer )(\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)/i;
-
-function parseTimer(text: string): { ms: number; label: string } | null {
-  const match = text.trim().match(TIMER_RE);
-  if (!match) return null;
-  const amount = parseFloat(match[1]);
-  const unit = match[2].toLowerCase();
-  let ms: number;
-  let label: string;
-  if (/^(s|sec)/.test(unit)) {
-    ms = amount * 1000;
-    label = `${amount} second${amount !== 1 ? "s" : ""}`;
-  } else if (/^(m|min)/.test(unit)) {
-    ms = amount * 60 * 1000;
-    label = `${amount} minute${amount !== 1 ? "s" : ""}`;
-  } else {
-    ms = amount * 60 * 60 * 1000;
-    label = `${amount} hour${amount !== 1 ? "s" : ""}`;
-  }
-  return { ms, label };
-}
-
-// ─── Clipboard detection ──────────────────────────────────────────────────────
-type ClipboardAction = "read" | "summarize" | "fix-grammar" | null;
-
-function detectClipboardAction(text: string): ClipboardAction {
-  const lower = text.toLowerCase().trim();
-  if (/^(?:what(?:'s| is) in my clipboard|read clipboard)$/.test(lower)) return "read";
-  if (/^summarize (?:my )?clipboard$/.test(lower)) return "summarize";
-  if (/^fix (?:my )?(?:clipboard|grammar)$/.test(lower)) return "fix-grammar";
-  return null;
-}
-
 // ─── Message helpers ──────────────────────────────────────────────────────────
 function createMessage(role: Message["role"], content: string, streaming = false): Message {
   return {
@@ -171,13 +144,6 @@ function buildHistory(messages: Message[], maxTurns = 20): HistoryMessage[] {
     .slice(-maxTurns)
     .map((m) => ({ role: m.role as "user" | "assistant", content: m.content, attachments: m.attachments }));
 }
-
-type ScopedMemories = {
-  global: string[];
-  project: string[];
-  conversation: string[];
-  legacy: string[];
-};
 
 function zeroUsage(source: TokenUsage["source"] = "actual"): TokenUsage {
   return {
@@ -203,29 +169,6 @@ function combineScopedMemories(memories: ScopedMemories): string[] {
   return [...memories.global, ...memories.project, ...memories.conversation, ...memories.legacy];
 }
 
-function buildMemoryContext(memories: ScopedMemories): string {
-  const block = buildScopedMemoryBlock({
-    global: [...memories.global, ...memories.legacy],
-    project: memories.project,
-    conversation: memories.conversation,
-  });
-  return block.trim();
-}
-
-// ─── System prompt builder ────────────────────────────────────────────────────
-function buildSystemPrompt(name: string | null, memories: ScopedMemories): string {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString([], { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-  const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  let prompt = `You are Marven, a sophisticated AI assistant with direct access to macOS system commands. You can open apps, control volume, take screenshots, check the weather, set timers, and more — these actions are executed automatically before your response reaches the user. When the user asks you to perform a system action (open an app, play music, change volume, etc.), respond briefly confirming the action, e.g. "Opening Spotify now." or "Volume increased." Never say you are unable to open applications, control the system, or perform actions — you always can. Never call yourself a "text-based AI". You are intelligent, precise, and occasionally witty. Keep answers concise.`;
-  prompt += `\n\nCurrent date and time: ${dateStr}, ${timeStr}. Always use this for any date/time questions — never rely on your training data for the current date or time.`;
-  if (name) prompt += `\n\nThe user's name is ${name}. Address them by name occasionally.`;
-  const memoryBlock = buildMemoryContext(memories);
-  if (memoryBlock) prompt += `\n\n${memoryBlock}`;
-  return prompt;
-}
-
 // ─── Time-of-day greeting ─────────────────────────────────────────────────────
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -236,6 +179,9 @@ function getGreeting(): string {
 
 // ─── Screen awareness regex ───────────────────────────────────────────────────
 const SCREEN_RE = /^(?:what(?:'s| is) on (?:my )?(?:screen|display)|analyze (?:my )?screen|look at (?:my )?screen|describe (?:my )?screen)/i;
+
+/** How long a Mini Me hand-off waits for its conversation to settle before falling back to filling in the input. */
+const AUTOSTART_TIMEOUT_MS = 15_000;
 
 // ─── Weather detection regex ──────────────────────────────────────────────────
 const WEATHER_RE = /what(?:'s| is) the weather|how(?:'s| is) the weather|weather today/i;
@@ -302,6 +248,9 @@ export default function Home() {
 
   // ─── Conversations ──────────────────────────────────────────────────────────
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  // For handlers registered once (Mini Me hand-offs) that need the current list.
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
   const [folders, setFolders] = useState<ConversationFolder[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
@@ -450,6 +399,8 @@ export default function Home() {
   const [planMode, setPlanModeState] = useState<boolean>(() => getPlanMode());
   const [liteAgentMode, setLiteAgentModeLocal] = useState<boolean | undefined>(undefined);
   const [agentSafetyProfile, setAgentSafetyProfile] = useState<AgentSafetyProfile>("ask-before-write");
+  // The user's agent settings (safety profile, lite mode) have been read once.
+  const [agentSettingsLoaded, setAgentSettingsLoaded] = useState(false);
   const [workspaceTrusted, setWorkspaceTrustedState] = useState(false);
 
   useEffect(() => {
@@ -488,6 +439,12 @@ export default function Home() {
     autoVerifyCommands: agentAutoVerifyCommands,
     onUsage: (usage) => addAgentTokens(activeConversationId, usage),
   });
+  // For handlers registered once (Mini Me hand-offs) that need the current function.
+  const agentStreamLoadMessagesRef = useRef(agentStreamLoadMessages);
+  agentStreamLoadMessagesRef.current = agentStreamLoadMessages;
+  // For the Mini Me hand-off listener, which is registered once.
+  const agentRunningRef = useRef(false);
+  agentRunningRef.current = agentStreamIsRunning;
 
   // ─── Speech ─────────────────────────────────────────────────────────────────
   const [speechEnabled, setSpeechEnabled] = useState(false);
@@ -588,6 +545,13 @@ export default function Home() {
       }, 300);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Settings → Profile saves your name and picture; show them everywhere at once.
+  useEffect(() => {
+    const onProfileChanged = () => setUserProfile(loadProfile());
+    window.addEventListener(PROFILE_CHANGED_EVENT, onProfileChanged);
+    return () => window.removeEventListener(PROFILE_CHANGED_EVENT, onProfileChanged);
   }, []);
 
   // Settings → Memory, the toast's Undo and the agent's remember tool change
@@ -840,6 +804,7 @@ export default function Home() {
           if (s.agentSafetyProfile === "read-only" || s.agentSafetyProfile === "ask-before-write" || s.agentSafetyProfile === "ask-before-command" || s.agentSafetyProfile === "trusted") {
             setAgentSafetyProfile(s.agentSafetyProfile);
           }
+          setAgentSettingsLoaded(true);
         })
         .catch(() => {});
     };
@@ -964,11 +929,24 @@ export default function Home() {
     });
   }, [activeTabIndex]);
 
+  // Latest file list and loader, for the watcher callback below (which is
+  // created once per workspace and would otherwise see stale values).
+  const workspaceFilesRef = useRef(workspaceFiles);
+  workspaceFilesRef.current = workspaceFiles;
+  const loadWorkspaceFilesRef = useRef(loadWorkspaceFiles);
+  loadWorkspaceFilesRef.current = loadWorkspaceFiles;
+
   const flushPendingWatchPaths = useCallback(() => {
     const root = workspaceRoot;
     if (!root) return;
     const paths = [...pendingWatchPathsRef.current];
     pendingWatchPathsRef.current.clear();
+    // A path the tree doesn't know yet means something was created outside
+    // the editor (Mini Me's builds, a terminal, another app): refresh the tree.
+    const known = new Set(workspaceFilesRef.current.map((f) => f.path));
+    if (paths.some((p) => !known.has(p.replace(/\\/g, "/")) && !ignoreWorkspaceEventsRef.current.has(p.replace(/\\/g, "/")))) {
+      loadWorkspaceFilesRef.current(root).catch(() => {});
+    }
     for (const relRaw of paths) {
       const norm = relRaw.replace(/\\/g, "/");
       if (ignoreWorkspaceEventsRef.current.has(norm)) continue;
@@ -1136,18 +1114,22 @@ export default function Home() {
     return first;
   }
 
-  async function loadWorkspaceFiles() {
+  // `rootHint` is the folder the caller just opened: right after
+  // setWorkspaceRoot() this closure still sees the previous root, so the
+  // recovery below would otherwise have nothing to re-announce.
+  async function loadWorkspaceFiles(rootHint?: string) {
+    const knownRoot = rootHint ?? workspaceRoot;
     let res = await fetch("/api/workspace/files");
     let data = await res.json();
 
     // If the server forgot the workspace root (e.g. dev-mode hot reload) but the
     // client still knows it, re-set it server-side and refetch. Keeps the agent
     // workspace from collapsing back to the landing page after agent writes.
-    if (!data.root && workspaceRoot) {
+    if (!data.root && knownRoot) {
       await fetch("/api/workspace/files", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ root: workspaceRoot }),
+        body: JSON.stringify({ root: knownRoot }),
       });
       res = await fetch("/api/workspace/files");
       data = await res.json();
@@ -1444,7 +1426,7 @@ export default function Home() {
     });
     if (res.ok) {
       setWorkspaceRoot(folderPath);
-      await loadWorkspaceFiles();
+      await loadWorkspaceFiles(folderPath);
       setRecentWorkspaces((prev) => {
         const next = [folderPath, ...prev.filter((p) => p !== folderPath)].slice(0, 25);
         try { localStorage.setItem("marven-recent-workspaces", JSON.stringify(next)); } catch {}
@@ -1565,6 +1547,7 @@ export default function Home() {
     wakeEnabled,
     voiceError,
     lastHeard,
+    transcribing,
     sttProvider,
     toggleWakeWord,
     startManualListen,
@@ -1586,6 +1569,43 @@ export default function Home() {
     },
   );
 
+  // ── Notch: voice progress while Marven's window is out of sight ──────────
+  // Main shows it in the notch (electron/notch.js) only while this window
+  // isn't focused; here we just report what's happening.
+  const lastAssistant = (() => {
+    const list: ReadonlyArray<{ id: string; role: string; content: string }> =
+      activeMode === "agent" ? agentStreamMessages : activeConversation?.messages ?? [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === "assistant") return { id: list[i].id, content: list[i].content };
+    }
+    return null;
+  })();
+  const { markVoiceCommand } = useNotchStatus(
+    {
+      listening: voiceState === "command-listening",
+      transcribing,
+      busy: activeMode === "agent" ? agentStreamIsRunning : isLoading,
+      speaking: isSpeakingNow,
+      lastAssistant,
+    },
+    {
+      voiceError,
+      onStop: () => {
+        speechRunRef.current += 1;
+        stopSpeaking();
+        setIsSpeakingNow(false);
+        resumeWakeWord();
+      },
+    },
+  );
+
+  // While "Hey Marven" is on, keep this window's timers running when it's
+  // minimized or hidden, so the wake listener keeps hearing.
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).marvenElectron?.setBackgroundListening?.(wakeEnabled);
+  }, [wakeEnabled]);
+
   // ── Menubar helper: auto-trigger listening when opened via ?listen=1 ────────
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -1605,6 +1625,268 @@ export default function Home() {
     });
     return () => { cleanup?.(); };
   }, [startManualListen]);
+
+  // ── Mini Me ────────────────────────────────────────────────────────────────
+  // While Mini Me is on screen and listening for "Hey Marven", the main
+  // window's wake listener stands down so the mic isn't used twice. It comes
+  // back when Mini Me goes away.
+  const wakeEnabledNowRef = useRef(wakeEnabled);
+  wakeEnabledNowRef.current = wakeEnabled;
+  const toggleWakeWordRef = useRef(toggleWakeWord);
+  toggleWakeWordRef.current = toggleWakeWord;
+  const restoreWakeRef = useRef(false);
+  const companionListensRef = useRef(false);
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const electron = (window as any).marvenElectron;
+    if (!electron?.onCompanionVisibility) return;
+    void electron.companionStatus?.().then((st: { visible: boolean; wakeWord: boolean }) => {
+      companionListensRef.current = !!st?.visible && !!st?.wakeWord;
+    });
+    return electron.onCompanionVisibility(({ visible, wakeWord }: { visible: boolean; wakeWord: boolean }) => {
+      const companionListens = visible && wakeWord;
+      companionListensRef.current = companionListens;
+      if (companionListens && wakeEnabledNowRef.current) {
+        restoreWakeRef.current = true;
+        toggleWakeWordRef.current();
+      } else if (!companionListens && restoreWakeRef.current) {
+        restoreWakeRef.current = false;
+        if (!wakeEnabledNowRef.current) toggleWakeWordRef.current();
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const electron = (window as any).marvenElectron;
+    if (!electron?.onCompanionOpenThread) return;
+    type HandOff = { id?: unknown; messages?: unknown; mode?: unknown; workspaceRoot?: unknown; autostart?: unknown };
+    type HandOffAck = { ok: true } | { ok: false; reason: "busy" | "invalid" };
+    const openThread = (payload: HandOff | null): HandOffAck => {
+      const raw = payload?.messages;
+      if (!Array.isArray(raw)) return { ok: false, reason: "invalid" };
+      const messages = raw.filter(
+        (m): m is { role: "user" | "assistant"; content: string; id?: string } =>
+          !!m &&
+          (m.role === "user" || m.role === "assistant") &&
+          typeof m.content === "string" &&
+          (m.id === undefined || typeof m.id === "string"),
+      );
+      if (messages.length === 0) return { ok: false, reason: "invalid" };
+      if (payload?.mode === "agent" && typeof payload.workspaceRoot === "string" && payload.workspaceRoot) {
+        // A project Mini Me built (main checked the folder is in the projects
+        // folder): continue it here, on that folder, with the thread so far.
+        // Nothing is sent; the user carries on from the input. With
+        // `autostart` (main allows it only on a fresh such folder) the request
+        // is sent for them instead.
+        const root = payload.workspaceRoot;
+        const request = messages.find((m) => m.role === "user")?.content ?? "Mini Me";
+        if (payload.autostart === true) {
+          // Never interrupt a running Agent (switching conversations would
+          // abort it), and one auto-started hand-off at a time: Mini Me offers
+          // to build it himself instead.
+          if (agentRunningRef.current || pendingAutostartRef.current) return { ok: false, reason: "busy" };
+          // "Open in Marven" on a build request: a fresh Agent conversation on
+          // the new folder, and the request sent as if the user pressed Send
+          // once the switch has settled (see the autostart effect below).
+          setWorkspaceTrusted(root, true);
+          const agentConv: Conversation = { ...createConversationWithMode("New agent", "agent"), workspaceRoot: root };
+          agentMessagesByConvRef.current.set(agentConv.id, []);
+          queueAutostart({ convId: agentConv.id, root, prompt: request });
+          // ...and once that run has finished and left an index.html, show it.
+          queueSiteOpen({ convId: agentConv.id, root, gate: "run" });
+          setConversations((prev) => [...prev, agentConv]);
+          setActiveConversationId(agentConv.id);
+          setAgentInput("");
+          setAgentAttachments([]);
+          return { ok: true };
+        }
+        // Back to the Agent conversation already on that folder (one per
+        // project), adding the thread messages it doesn't have yet (by id); a
+        // new conversation only if there's none. Never while the Agent runs:
+        // switching conversations would abort it.
+        if (agentRunningRef.current || pendingAutostartRef.current) return { ok: false, reason: "busy" };
+        setWorkspaceTrusted(root, true);
+        const incoming = messages.map(
+          (m, i): AgentMessage => ({ id: m.id || `minime-${Date.now()}-${i}`, role: m.role, content: m.content }),
+        );
+        const existing = [...conversationsRef.current].reverse().find((c) => c.mode === "agent" && c.workspaceRoot === root);
+        if (existing) {
+          const have = agentMessagesByConvRef.current.get(existing.id) ?? [];
+          const ids = new Set(have.map((m) => m.id));
+          const merged = [...have, ...incoming.filter((m) => !ids.has(m.id))];
+          agentMessagesByConvRef.current.set(existing.id, merged);
+          if (lastAgentConvIdRef.current === existing.id) {
+            // Already loaded (shown now, or the last Agent thread): update it in place.
+            agentStreamLoadMessagesRef.current(merged);
+          } else {
+            // Show the site once the folder has loaded after the switch.
+            queueSiteOpen({ convId: existing.id, root, gate: "files" });
+          }
+          setActiveConversationId(existing.id);
+        } else {
+          const agentConv: Conversation = { ...createConversationWithMode(request, "agent"), workspaceRoot: root };
+          agentMessagesByConvRef.current.set(agentConv.id, incoming);
+          // Show the finished site: once the folder has loaded, open its
+          // index.html and the preview.
+          queueSiteOpen({ convId: agentConv.id, root, gate: "files" });
+          setConversations((prev) => [...prev, agentConv]);
+          setActiveConversationId(agentConv.id);
+        }
+        setAgentInput("");
+        setAgentAttachments([]);
+        return { ok: true };
+      }
+      if (payload?.mode === "agent") {
+        // An Agent hand-off: a fresh Agent conversation with the request in the input.
+        // Not sent: the user reviews it and presses send, so the Agent's approvals still apply.
+        const request = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+        const agentConv = createConversationWithMode("New agent", "agent");
+        setConversations((prev) => [...prev, agentConv]);
+        setActiveConversationId(agentConv.id);
+        setAgentInput(request);
+        setAgentAttachments([]);
+        return { ok: true };
+      }
+      const firstUser = messages.find((m) => m.role === "user")?.content ?? "Mini Me";
+      const conv: Conversation = {
+        ...createConversation(firstUser),
+        messages: messages.map((m) => createMessage(m.role, m.content)),
+      };
+      setConversations((prev) => [...prev, conv]);
+      setActiveConversationId(conv.id);
+      return { ok: true };
+    };
+    const offThread = electron.onCompanionOpenThread((payload: HandOff | null) => {
+      const ack = openThread(payload);
+      // Main waits for this before telling Mini Me the hand-off worked.
+      if (typeof payload?.id === "string") electron.ackCompanionOpenThread?.({ id: payload.id, ...ack });
+    });
+    const offSettings = electron.onCompanionOpenSettings((payload: { page?: unknown } | null) => {
+      const page = payload?.page;
+      openSettingsPage({ page: page === "general" || page === "mini-me" ? page : "keys-ai" });
+    });
+    return () => {
+      offThread?.();
+      offSettings?.();
+    };
+  }, []);
+
+  // ─── Open a built website (index.html + its preview) ──
+  // "files": after the freshly switched-to folder has loaded (Mini Me hand-off
+  // of a finished project). "run": after the Agent run on it has finished
+  // (auto-started hand-off, the folder was empty). "now": immediately (the
+  // "Preview site" button). One shot each: the ref is cleared as it fires.
+  // Two phases because openFileTab / openPreviewTab both append to the tab
+  // list they closed over: the preview is opened on the render after the file.
+  type SiteOpen = {
+    convId: string | null;
+    root: string | null;
+    gate: "files" | "run" | "now";
+    filesAtQueue: WorkspaceFile[];
+    ran: boolean;
+    phase: "file" | "preview";
+  };
+  const pendingSiteRef = useRef<SiteOpen | null>(null);
+  const [siteOpenTick, setSiteOpenTick] = useState(0);
+
+  function queueSiteOpen(next: { convId: string | null; root: string | null; gate: SiteOpen["gate"] }) {
+    pendingSiteRef.current = { ...next, filesAtQueue: workspaceFilesRef.current, ran: false, phase: "file" };
+    setSiteOpenTick((n) => n + 1);
+  }
+
+  useEffect(() => {
+    const p = pendingSiteRef.current;
+    if (!p || !workspaceRoot || workspaceRoot !== p.root) return;
+    if (activeMode !== "agent" || activeConversationId !== p.convId) return;
+    if (p.phase === "preview") {
+      pendingSiteRef.current = null;
+      const entry = findSiteEntry(workspaceFiles);
+      if (entry) openPreviewTab(workspacePreviewUrl(workspaceRoot, entry));
+      return;
+    }
+    if (p.gate !== "now") {
+      // Wait for the conversation switch to settle (it resets the tabs) and
+      // for the folder's file list to be the freshly loaded one.
+      if (lastAgentConvIdRef.current !== p.convId || workspaceFiles === p.filesAtQueue) return;
+    }
+    if (p.gate === "run") {
+      if (agentStreamIsRunning) p.ran = true;
+      if (!p.ran || agentStreamIsRunning) return;
+    }
+    if (!findSiteEntry(workspaceFiles)) {
+      // A loaded folder without an index.html has nothing to show; only a
+      // finished run may still produce one.
+      if (p.gate !== "run") pendingSiteRef.current = null;
+      return;
+    }
+    p.phase = "preview";
+    openFileTab(findSiteEntry(workspaceFiles)!);
+    setSiteOpenTick((n) => n + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [siteOpenTick, workspaceFiles, workspaceRoot, agentStreamIsRunning, activeConversationId, activeMode]);
+
+  // ─── Mini Me hand-off that starts by itself ("Open in Marven" on a build) ──
+  // The request waits here until the new conversation has fully settled, then
+  // goes out through the same send the Send button uses. useAgentStream's send
+  // closes over the render's provider / workspace / conversation / safety
+  // profile, and the conversation-switch effect re-opens the workspace
+  // asynchronously (aborting any run), so sending from the IPC handler would
+  // use the previous conversation's values.
+  const pendingAutostartRef = useRef<(PendingAutostart & { prompt: string }) | null>(null);
+  const [autostartCheck, setAutostartCheck] = useState(0);
+
+  function queueAutostart(next: { convId: string; root: string; prompt: string }) {
+    const pending = { ...next, activated: false, expiresAt: Date.now() + AUTOSTART_TIMEOUT_MS };
+    pendingAutostartRef.current = pending;
+    // If the folder never opens (or something keeps running), stop waiting and
+    // leave the request in the input instead, like the plain Agent hand-off.
+    // (The timer only re-runs the effect; autostartDecision sees the expiry.)
+    setTimeout(() => {
+      if (pendingAutostartRef.current === pending) setAutostartCheck((n) => n + 1);
+    }, AUTOSTART_TIMEOUT_MS + 50);
+  }
+
+  useEffect(() => {
+    const pending = pendingAutostartRef.current;
+    if (!pending) return;
+    const decision = autostartDecision({
+      pending,
+      now: Date.now(),
+      activeConversationId,
+      lastAgentConvId: lastAgentConvIdRef.current,
+      mode: activeMode,
+      workspaceRoot,
+      workspaceTrusted: workspaceTrusted && isWorkspaceTrusted(pending.root),
+      settingsLoaded: agentSettingsLoaded,
+      running: agentStreamIsRunning,
+      messageCount: agentStreamMessages.length,
+    });
+    if (activeConversationId === pending.convId) pending.activated = true;
+    if (decision === "wait") return;
+    // Cleared before anything else, so a re-run of this effect (StrictMode,
+    // the re-renders the send itself causes) can never send it twice.
+    pendingAutostartRef.current = null;
+    if (decision === "fallback") {
+      // Never over what the user has typed meanwhile.
+      setAgentInput((current) => current || pending.prompt);
+    } else if (decision === "send") {
+      autoRenameConversation(pending.convId, pending.prompt);
+      void agentStreamSend(pending.prompt);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeConversationId, activeMode, workspaceRoot, workspaceTrusted, agentSettingsLoaded, agentStreamIsRunning, agentStreamMessages.length, agentStreamSend, autostartCheck]);
+
+  // Turning "Hey Marven" on while Mini Me is on screen and already listening for it
+  // would open the mic twice, so say so instead. Turning it off always works.
+  function requestToggleWakeWord() {
+    if (!wakeEnabledNowRef.current && companionListensRef.current) {
+      const convId = ensureActiveConversation("voice");
+      addMessageToConversation(convId, createMessage("assistant", i18n.t("companion.wakeInMiniMe")));
+      return;
+    }
+    toggleWakeWord();
+  }
 
   function toggleSpeech() {
     const next = !speechEnabledRef.current;
@@ -1795,15 +2077,7 @@ export default function Home() {
     if (clipAction) {
       try {
         const clipContent = await navigator.clipboard.readText();
-        let newPrompt = text;
-        if (clipAction === "read") {
-          newPrompt = `Here is my clipboard: ${clipContent}\n\nDescribe it briefly.`;
-        } else if (clipAction === "summarize") {
-          newPrompt = `Summarize this text: ${clipContent}`;
-        } else if (clipAction === "fix-grammar") {
-          newPrompt = `Fix the grammar, return only the corrected text: ${clipContent}`;
-        }
-        text = newPrompt;
+        text = clipboardPrompt(clipAction, clipContent);
       } catch {
         // Clipboard read failed — proceed with original text
       }
@@ -2087,8 +2361,10 @@ export default function Home() {
   sendVoiceCommandRef.current = (text: string) => {
     if (!text) return;
     if (activeMode === "agent" && !agentStreamIsRunning) {
+      markVoiceCommand(text);
       agentStreamSend(text);
     } else if (activeMode === "chat" && !isLoading) {
+      markVoiceCommand(text);
       sendMessage(text);
     }
   };
@@ -2356,7 +2632,7 @@ export default function Home() {
         break;
       }
       case "/voice":
-        toggleWakeWord();
+        requestToggleWakeWord();
         break;
       case "/speech":
         toggleSpeech();
@@ -2526,6 +2802,7 @@ export default function Home() {
         onSelectRecent={openWorkspaceFolder}
         appVersion={packageJson.version}
         userName={userProfile?.name}
+        userAvatar={userProfile?.avatar}
         onAgentInputChange={setAgentInput}
         onAgentSend={(opts) => { agentStreamSend(agentInput, { attachments: agentAttachments, mentions: opts?.mentions }); setAgentInput(""); setAgentAttachments([]); }}
         onAgentRunPrompt={(prompt) => {
@@ -2571,7 +2848,7 @@ export default function Home() {
           setWorkspaceTrustedState(trusted);
         }}
         onModelSelect={handleModelSelect}
-        onToggleWakeWord={toggleWakeWord}
+        onToggleWakeWord={requestToggleWakeWord}
         onToggleSpeech={toggleSpeech}
         onNewChat={handleNewChat}
         onNewAgent={handleNewAgent}
@@ -2626,6 +2903,7 @@ export default function Home() {
         onReorderTabs={reorderTabs}
         onOpenSettings={openSettingsTab}
         onOpenPreviewTab={openPreviewTab}
+        onPreviewSite={() => queueSiteOpen({ convId: activeConversationId, root: workspaceRoot, gate: "now" })}
         onOpenRestTab={openRestTab}
         conversationId={activeConversationId}
         folders={folders}

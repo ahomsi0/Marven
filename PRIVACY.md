@@ -66,11 +66,13 @@ touches.
 
 ### 4. Voice input and speech output
 
-- **Voice input:** Local voice recognition runs on your machine. The Whisper
-  model it uses is downloaded once from Hugging Face the first time you use
-  voice (or switch to a different model size), then cached. If you switch
-  voice recognition to Groq, recorded audio is sent to Groq Whisper for
-  transcription.
+- **Voice input:** Local voice recognition runs on your machine. On-device
+  models (Parakeet, Whisper) are downloaded from Hugging Face only when you
+  click Download in Settings, checked against a fixed checksum, and stored in
+  Marven's app data folder. The in-browser Whisper fallback is downloaded from
+  Hugging Face the first time it's used, then cached. Downloading a model sends
+  no audio or personal data. If you switch voice recognition to Groq, recorded
+  audio is sent to Groq Whisper for transcription.
 - **Speech output:** The system voice runs locally. If you switch speech output
   to ElevenLabs, Marven sends the assistant reply text to ElevenLabs to generate
   audio.

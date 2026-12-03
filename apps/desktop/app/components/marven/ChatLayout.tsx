@@ -37,6 +37,8 @@ import { LanguageModal } from "@/app/components/marven/LanguageModal";
 import { generateMarkdown } from "@/lib/chatHelpers";
 import { getStoredTheme, isDarkTheme, setStoredTheme, type Theme } from "@/lib/theme";
 import { useProviderModels } from "@/hooks/useProviderModels";
+import { isLocalProvider } from "@/lib/visionModels";
+import type { ProfileAvatar } from "@/lib/userProfile";
 import { eventMatchesCombo, formatBinding, getBindingCombo, isMacPlatform, loadKeybindings } from "@/lib/keybindings";
 import { getBrowserBridge, hostOf, type Bookmark } from "@/lib/inAppBrowser";
 import { versionControls } from "@/lib/messageVersions";
@@ -84,6 +86,7 @@ interface ChatLayoutProps {
   onSelectRecent?: (path: string) => void;
   appVersion?: string;
   userName?: string;
+  userAvatar?: ProfileAvatar;
   onAgentInputChange: (v: string) => void;
   onAgentSend: (opts?: { mentions?: import("@/types").Mention[] }) => void;
   onAgentRunPrompt?: (prompt: string) => void;
@@ -149,6 +152,7 @@ interface ChatLayoutProps {
   onDeleteFolder: (id: string) => void;
   onMoveConversation: (convId: string, folderId: string | null) => void;
   onOpenPreviewTab?: (url: string) => void;
+  onPreviewSite?: () => void;
   onOpenRestTab?: () => void;
   /** Persist code editor scroll position for the active agent file tab. */
   onAgentEditorScroll?: (scrollTop: number) => void;
@@ -216,6 +220,7 @@ export function ChatLayout({
   onSelectRecent,
   appVersion,
   userName,
+  userAvatar,
   onAgentInputChange,
   onAgentSend,
   onAgentRunPrompt,
@@ -278,6 +283,7 @@ export function ChatLayout({
   onDeleteFolder,
   onMoveConversation,
   onOpenPreviewTab,
+  onPreviewSite,
   onOpenRestTab,
   onAgentEditorScroll,
   onEditAgentUserMessage,
@@ -625,7 +631,10 @@ export function ChatLayout({
           onRenameConversation={onRenameConversation}
           onOpenSettings={() => setSettingsOpen(true)}
           userName={userName}
+          userAvatar={userAvatar}
           providerLabel={PROVIDER_LABELS[provider]}
+          modelLabel={selectedModel ? shortModelName(selectedModel) : undefined}
+          providerLocal={isLocalProvider(provider)}
           appVersion={appVersion}
           folders={folders}
           onCreateFolder={onCreateFolder}
@@ -802,6 +811,7 @@ export function ChatLayout({
                 onWorkspaceTrustChange={onWorkspaceTrustChange}
                 conversationId={conversationId}
                 onOpenPreviewTab={onOpenPreviewTab}
+                onPreviewSite={onPreviewSite}
                 onOpenRestTab={onOpenRestTab}
                 onEditorScroll={onAgentEditorScroll}
                 onEditAgentUserMessage={onEditAgentUserMessage}

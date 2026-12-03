@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
 import type { AgentSafetyProfile, CustomShortcut, MCPServer, PromptTemplate } from "@/types";
-import { BoltIcon, SparkleIcon, CubeIcon, CheckIcon, CloseIcon, CloudIcon, HexagonIcon } from "./Icons";
+import { BoltIcon, SparkleIcon, CubeIcon, CheckIcon, CloudIcon, HexagonIcon } from "./Icons";
 import packageJson from "@/package.json";
 import { MarvenLogo } from "./MarvenLogo";
 import { useTheme } from "@/lib/theme";
@@ -14,6 +15,7 @@ import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { SearchEnginePicker } from "./SearchEnginePicker";
 import { ReportProblemPanel } from "./ReportProblemPanel";
 import { MemoryManager } from "./MemoryManager";
+import { Dropdown } from "./Dropdown";
 import {
   OPEN_SETTINGS_EVENT,
   clearPendingSettingsRequest,
@@ -24,7 +26,8 @@ import {
 } from "@/lib/settingsNav";
 import { Trans } from "react-i18next";
 import { getAgentBrowsing, getRequireWriteApproval, setAgentBrowsing, setRequireWriteApproval } from "@/lib/agentSettings";
-import { getLocalSttPipeline, type LocalSttProgress } from "@/lib/localStt";
+import { getLocalSttPipeline, setLocalSttModel, isNativeSttModel, parseLocalSttModel, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel, type LocalSttProgress } from "@/lib/localStt";
+import { LocalSttModelPicker } from "./LocalSttModelPicker";
 import {
   DEFAULT_KEYBINDINGS,
   loadKeybindings,
@@ -34,19 +37,18 @@ import {
 import { readStats as readInlineStats, resetStats as resetInlineStats } from "@/lib/completion/telemetry";
 import type { VoiceState } from "@/hooks/useVoice";
 import { TerminalSettingsPage } from "@/app/components/marven/TerminalSettingsPage";
+import { ProfileSettingsPage } from "@/app/components/marven/ProfileSettingsPage";
+
+// Loaded on demand: it pulls in the Mini Me art (~530 KB of JSON) that nothing else in this window needs.
+const MiniMeSettingsPage = dynamic(() => import("./minime/MiniMeSettingsPage").then((m) => m.MiniMeSettingsPage), { ssr: false });
 
 type SttProviderId = "local" | "groq";
 type TtsProviderId = "system" | "elevenlabs";
-type LocalModelId = "whisper-tiny" | "whisper-base" | "distil-tiny";
+type LocalModelId = LocalSttModel;
 type ProviderId =
   | "groq" | "openai" | "anthropic" | "nim" | "openrouter"
   | "ollama" | "lmstudio" | "llamaserver";
 
-const LOCAL_MODEL_OPTIONS = [
-  { id: "whisper-tiny", label: "Whisper Tiny.en",      hintKey: "whisperTiny" },
-  { id: "whisper-base", label: "Whisper Base.en",      hintKey: "whisperBase" },
-  { id: "distil-tiny",  label: "Distil-Whisper Small", hintKey: "distilTiny" },
-] as const satisfies ReadonlyArray<{ id: LocalModelId; label: string; hintKey: string }>;
 
 const TTS_PROVIDER_OPTIONS = [
   { id: "system", labelKey: "system", hintKey: "systemHint" },
@@ -145,9 +147,9 @@ const SECTIONS: Array<{
   heading: "workspace" | "integrations" | "customization" | "help";
   items: SettingsPage[];
 }> = [
-  { heading: "workspace", items: ["general", "memory"] },
+  { heading: "workspace", items: ["profile", "general", "memory"] },
   { heading: "integrations", items: ["ai-backends", "keys-ai", "keys-voice", "connectors", "browser"] },
-  { heading: "customization", items: ["shortcuts", "keyboard", "terminal", "templates"] },
+  { heading: "customization", items: ["shortcuts", "keyboard", "terminal", "templates", "mini-me"] },
   { heading: "help", items: ["commands", "about"] },
 ];
 
@@ -211,7 +213,7 @@ function VoiceDiagnosticsCard({
           </p>
         </div>
         <span
-          className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+          className={`shrink-0 rounded-sm px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
             err ? "bg-red-500/15 text-red-300" : micOk ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]" : "bg-[var(--m-surface-2)] text-[var(--m-text-faint)]"
           }`}
         >
@@ -408,7 +410,7 @@ export function SettingsModal({
   const [voiceTestStatus, setVoiceTestStatus] = useState<string | null>(null);
   const [customWakeWord, setCustomWakeWord] = useState<string>("");
   const [customWakeWordSaved, setCustomWakeWordSaved] = useState(false);
-  const [localModel, setLocalModel] = useState<LocalModelId>("whisper-tiny");
+  const [localModel, setLocalModel] = useState<LocalModelId>(DEFAULT_LOCAL_STT_MODEL);
   const [modelStatus, setModelStatus] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
@@ -448,9 +450,7 @@ export function SettingsModal({
       setTtsProvider(s.voiceTtsProvider === "elevenlabs" ? "elevenlabs" : "system");
       setElevenLabsVoiceId(s.elevenLabsVoiceId || "JBFqnCBsd6RMkjVDRZzb");
       setElevenLabsModel(s.elevenLabsModel || "eleven_flash_v2_5");
-      const validModels: LocalModelId[] = ["whisper-tiny", "whisper-base", "distil-tiny"];
-      if (validModels.includes(s.voiceLocalModel)) setLocalModel(s.voiceLocalModel);
-      else setLocalModel("whisper-tiny");
+      setLocalModel(parseLocalSttModel(s.voiceLocalModel));
       setCustomWakeWord(s.customWakeWord ?? "");
       if (s.enabledProviders) setEnabledProviders((prev) => ({ ...prev, ...(s.enabledProviders as Record<string, boolean>) }));
       if (s.lmStudioUrl) {
@@ -769,6 +769,7 @@ export function SettingsModal({
     setModelLoading(true);
     setModelStatus(tr("settings.status.preparingModel"));
     try {
+      setLocalSttModel(localModel);
       await getLocalSttPipeline((p: LocalSttProgress) => {
         if (p.status === "downloading" && p.total) {
           const pct = Math.round(((p.loaded ?? 0) / p.total) * 100);
@@ -936,7 +937,7 @@ export function SettingsModal({
                     <span className="text-[16px] font-semibold text-[var(--m-text)]">
                       Marven
                     </span>
-                    <span className="rounded-full border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[10px] text-[var(--m-accent)]">
+                    <span className="rounded-sm border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[10px] text-[var(--m-accent)]">
                       v{packageJson.version}
                     </span>
                   </div>
@@ -1270,47 +1271,8 @@ export function SettingsModal({
               </div>
               {sttProvider === "local" && (
                 <>
-                  <div className="mt-3">
-                    <p className="mb-1.5 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">
-                      {tr("settings.general.localModel")}
-                    </p>
-                    <div className="space-y-1.5">
-                      {LOCAL_MODEL_OPTIONS.map((opt) => {
-                        const active = localModel === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => handleLocalModelChange(opt.id)}
-                            aria-pressed={active}
-                            className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-start transition-colors ${
-                              active
-                                ? "border-[var(--m-accent)] bg-[var(--m-accent)]/8"
-                                : "border-[var(--m-border-subtle)] hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)]"
-                            }`}
-                          >
-                            <span
-                              className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full border ${
-                                active
-                                  ? "border-[var(--m-accent)] bg-[var(--m-accent)]"
-                                  : "border-[var(--m-text-faint)]"
-                              }`}
-                            >
-                              {active && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-bg)]" />
-                              )}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
-                                {opt.label}
-                              </div>
-                              <div className="text-[10px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <LocalSttModelPicker value={localModel} onChange={handleLocalModelChange} />
+                  {!isNativeSttModel(localModel) && (
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <p className="text-[10px] text-[var(--m-text-muted)]">
                       {modelStatus ?? tr("settings.general.modelDownloads")}
@@ -1324,6 +1286,7 @@ export function SettingsModal({
                       {modelLoading ? tr("settings.general.loading") : tr("settings.general.preloadModel")}
                     </button>
                   </div>
+                  )}
                 </>
               )}
               {sttProvider === "groq" && (
@@ -1460,28 +1423,29 @@ export function SettingsModal({
             )}
 
             <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-              <label className="block text-[13px] font-medium text-[var(--m-text)]" htmlFor="agent-safety-profile">
+              <label id="agent-safety-profile-label" className="block text-[13px] font-medium text-[var(--m-text)]" htmlFor="agent-safety-profile">
                 {tr("settings.general.safetyProfile")}
               </label>
               <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
                 {tr("settings.general.safetyProfileHint")}
               </p>
-              <select
+              <Dropdown<AgentSafetyProfile>
                 id="agent-safety-profile"
+                aria-labelledby="agent-safety-profile-label"
                 value={agentSafetyProfile}
-                onChange={async (e) => {
-                  const next = e.target.value as AgentSafetyProfile;
+                onChange={async (next) => {
                   setAgentSafetyProfile(next);
                   await saveBackendSettings({ agentSafetyProfile: next });
                   window.dispatchEvent(new CustomEvent("marven:settings-changed"));
                 }}
-                className="mt-3 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/60"
-              >
-                <option value="read-only">{tr("settings.general.safetyReadOnly")}</option>
-                <option value="ask-before-write">{tr("settings.general.safetyAskBeforeWrite")}</option>
-                <option value="ask-before-command">{tr("settings.general.safetyAskBeforeCommand")}</option>
-                <option value="trusted">{tr("settings.general.safetyTrusted")}</option>
-              </select>
+                options={[
+                  { value: "read-only", label: tr("settings.general.safetyReadOnly") },
+                  { value: "ask-before-write", label: tr("settings.general.safetyAskBeforeWrite") },
+                  { value: "ask-before-command", label: tr("settings.general.safetyAskBeforeCommand") },
+                  { value: "trusted", label: tr("settings.general.safetyTrusted") },
+                ]}
+                className="mt-3 w-full"
+              />
             </div>
 
             <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
@@ -1772,26 +1736,34 @@ export function SettingsModal({
               {inlineCompletionsEnabled && (
                 <div className="mt-3 grid grid-cols-1 gap-3">
                   <div>
-                    <label className="block text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.provider")}</label>
-                    <select
-                      className="mt-1 w-full rounded border border-[var(--m-border-subtle)] bg-[var(--m-surface-raised)] px-2 py-1 text-[12px] text-[var(--m-text)]"
+                    <label
+                      id="inline-completion-provider-label"
+                      htmlFor="inline-completion-provider"
+                      className="block text-[11px] text-[var(--m-text-faint)]"
+                    >
+                      {tr("settings.general.provider")}
+                    </label>
+                    <Dropdown
+                      id="inline-completion-provider"
+                      aria-labelledby="inline-completion-provider-label"
                       value={inlineCompletionProvider}
-                      onChange={async (e) => {
-                        const next = e.target.value;
+                      onChange={async (next) => {
                         setInlineCompletionProvider(next);
                         await saveBackendSettings({ inlineCompletionProvider: next });
                         window.dispatchEvent(new CustomEvent("marven:settings-changed"));
                       }}
-                    >
-                      <option value="ollama">{tr("settings.general.localSuffix", { name: "Ollama" })}</option>
-                      <option value="lmstudio">{tr("settings.general.localSuffix", { name: "LM Studio" })}</option>
-                      <option value="llamaserver">{tr("settings.general.localSuffix", { name: "llama-server" })}</option>
-                      <option value="openai">OpenAI</option>
-                      <option value="anthropic">Anthropic</option>
-                      <option value="groq">Groq</option>
-                      <option value="openrouter">OpenRouter</option>
-                      <option value="nim">NVIDIA NIM</option>
-                    </select>
+                      options={[
+                        { value: "ollama", label: tr("settings.general.localSuffix", { name: "Ollama" }) },
+                        { value: "lmstudio", label: tr("settings.general.localSuffix", { name: "LM Studio" }) },
+                        { value: "llamaserver", label: tr("settings.general.localSuffix", { name: "llama-server" }) },
+                        { value: "openai", label: "OpenAI" },
+                        { value: "anthropic", label: "Anthropic" },
+                        { value: "groq", label: "Groq" },
+                        { value: "openrouter", label: "OpenRouter" },
+                        { value: "nim", label: "NVIDIA NIM" },
+                      ]}
+                      className="mt-1 w-full"
+                    />
                   </div>
 
                   <div>
@@ -1947,11 +1919,25 @@ export function SettingsModal({
                         {tr(`settings.backends.${badge}`)}
                       </span>
                     </div>
-                    <div className="text-[10px] text-[var(--m-text-faint)]">
-                      {backendStatus[id] === "checking" && tr("settings.backends.checking")}
-                      {backendStatus[id] === "live"     && <span className="text-[var(--m-local)]">● {tr("settings.backends.running")}</span>}
-                      {backendStatus[id] === "down"     && <span className="inline-flex items-center gap-1 text-[#555]"><CloseIcon className="h-2.5 w-2.5" /> {tr("settings.backends.notRunning")}</span>}
-                    </div>
+                    {backendStatus[id] && (
+                      <div className="mt-0.5 inline-flex items-center gap-1.5 text-[10px] text-[var(--m-text-faint)]">
+                        <span
+                          aria-hidden
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            backendStatus[id] === "live"
+                              ? "bg-[var(--m-local)]"
+                              : backendStatus[id] === "checking"
+                                ? "animate-pulse bg-[var(--m-text-faint)]"
+                                : "border border-[var(--m-text-faint)]"
+                          }`}
+                        />
+                        {backendStatus[id] === "live"
+                          ? tr("settings.backends.running")
+                          : backendStatus[id] === "checking"
+                            ? tr("settings.backends.checking")
+                            : tr("settings.backends.notRunning")}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -2703,8 +2689,14 @@ export function SettingsModal({
           </div>
         )}
 
+        {/* ── Profile ── */}
+        {activePage === "profile" && <ProfileSettingsPage />}
+
         {/* ── Terminal ── */}
         {activePage === "terminal" && <TerminalSettingsPage />}
+
+        {/* ── Mini Me (desktop app only) ── */}
+        {activePage === "mini-me" && electron && <MiniMeSettingsPage electron={electron} />}
 
         {/* ── Keyboard ── */}
         {activePage === "keyboard" && (
@@ -3014,7 +3006,7 @@ export function SettingsModal({
                   <h2 className="text-[18px] font-semibold tracking-tight text-[var(--m-text)]">
                     Marven
                   </h2>
-                  <span className="rounded-full border border-[#d19a66]/30 bg-[#d19a66]/10 px-2 py-0.5 font-mono text-[10px] text-[#d19a66]">
+                  <span className="rounded-sm border border-[#d19a66]/30 bg-[#d19a66]/10 px-2 py-0.5 font-mono text-[10px] text-[#d19a66]">
                     v{packageJson.version}
                   </span>
                 </div>
@@ -3194,10 +3186,15 @@ export function SettingsModal({
 
   // ─── Sidebar ─────────────────────────────────────────────────────────────
 
+  // Mini Me only exists in the desktop app.
+  function isPageAvailable(page: SettingsPage) {
+    return page !== "mini-me" || !!electron;
+  }
+
   function renderSidebar() {
     return (
       <aside className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-e border-[var(--m-border-subtle)] bg-[var(--m-surface)] py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {SECTIONS.map((section) => (
+        {SECTIONS.map((section) => ({ ...section, items: section.items.filter(isPageAvailable) })).map((section) => (
           <div key={section.heading} className="mb-3 last:mb-0">
             <p className="px-4 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--m-accent)]/85">
               {tr(`settings.nav.${section.heading}`)}
