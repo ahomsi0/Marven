@@ -100,6 +100,8 @@ describe("downloadModel", () => {
     await expect(
       models.downloadModel("tiny", dir, { fetchImpl: () => respond(Buffer.concat([payload, payload])), catalog }),
     ).rejects.toThrow(/larger than expected/);
+    // Nothing turns up late either (the file's open must not land after cleanup).
+    await new Promise((r) => setTimeout(r, 50));
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 

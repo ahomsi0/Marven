@@ -7,7 +7,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { Readable } = require('stream');
+const { Readable, Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 
 const NATIVE_STT_MODELS = {
   'parakeet-v3': {
@@ -98,29 +99,34 @@ async function downloadModel(id, dir, { fetchImpl = fetch, signal, onProgress, c
   if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
 
   const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(partPath);
   let loaded = 0;
   let lastReport = 0;
-  try {
-    for await (const chunk of Readable.fromWeb(res.body)) {
-      hash.update(chunk);
+  const meter = new Transform({
+    transform(chunk, _enc, cb) {
       loaded += chunk.length;
-      if (loaded > model.bytes) throw new Error('Download is larger than expected');
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+      if (loaded > model.bytes) return cb(new Error('Download is larger than expected'));
+      hash.update(chunk);
       const now = Date.now();
       if (onProgress && now - lastReport >= 200) {
         lastReport = now;
         onProgress({ loaded, total: model.bytes });
       }
-    }
-    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+      cb(null, chunk);
+    },
+  });
+  const out = fs.createWriteStream(partPath);
+  try {
+    // pipeline destroys every stream on failure (an abort, a size or network error).
+    await pipeline(Readable.fromWeb(res.body), meter, out);
     if (loaded !== model.bytes) throw new Error('Download ended early');
     if (hash.digest('hex') !== model.sha256) throw new Error('Downloaded file failed its checksum');
     fs.renameSync(partPath, finalPath);
     onProgress?.({ loaded, total: model.bytes });
     return finalPath;
   } catch (err) {
-    out.destroy();
+    // Wait for the file to be closed (its open may still be in flight) before
+    // removing it, or the open lands afterwards and leaves a stray .part file.
+    if (!out.closed) await new Promise((resolve) => { out.once('close', resolve); out.destroy(); });
     try { fs.unlinkSync(partPath); } catch {}
     throw err;
   }
