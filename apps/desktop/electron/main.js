@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session, dialog, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session, dialog, shell, safeStorage, utilityProcess } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { execFile } = require('child_process');
 const net  = require('net');
@@ -12,6 +12,7 @@ const { registerBrowserIpc } = require('./browser/ipc');
 const { API_TOKEN_HEADER, createApiToken, createRequestHeaderHandler } = require('./apiToken');
 const { withAppCsp } = require('./appCsp');
 const { createCompanion } = require('./companion');
+const { createNativeStt } = require('./stt/host');
 const projectServer = require('./projectServer');
 const linuxDisplay = require('./linuxDisplay');
 const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
@@ -585,6 +586,19 @@ ipcMain.on('companion:open-settings', (event, page) => {
   mainWindow.focus();
   mainWindow.webContents.send('companion-open-settings', { page: sanitizeSettingsPage(page) });
 });
+// Native speech-to-text (transcribe.cpp, Handy's engine) in a utility process.
+// Marven's own window (main frame) and Mini Me both transcribe voice.
+const nativeStt = createNativeStt({
+  modelsDir: path.join(app.getPath('userData'), 'stt-models'),
+  utilityProcess,
+  isAllowedSender: (event) => {
+    if (fromCompanionWindow(event)) return true;
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
+    return !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+  },
+});
+nativeStt.registerIpc(ipcMain);
+
 ipcMain.handle('get-version', () => app.getVersion());
 // Recent log lines for the "Report a problem" preview. Only Marven's own
 // window (main frame) may read them; lines are redacted again on the way out.
@@ -1216,6 +1230,7 @@ app.on('before-quit', () => {
   // Dev servers the agent started in the background (run_command). The kill
   // hook is registered by the in-process Next server (packaged builds only).
   try { if (typeof globalThis.__marvenKillAgentProcesses === 'function') globalThis.__marvenKillAgentProcesses(); } catch {}
+  try { nativeStt.dispose(); } catch {}
   // Language servers are separate processes; don't leave them running.
   try { lspManager.dispose(); } catch (err) {
     console.error('[Marven] LSP shutdown failed:', err && err.message);

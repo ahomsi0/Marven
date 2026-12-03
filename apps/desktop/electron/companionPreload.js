@@ -13,6 +13,12 @@ const subscribe = (channel) => (cb) => {
 contextBridge.exposeInMainWorld('marvenElectron', {
   platform: process.platform,
   getSettings: () => ipcRenderer.invoke('get-settings'),
+  // Transcription only; downloads and model management stay in Settings.
+  stt: {
+    status: () => ipcRenderer.invoke('stt-native:status'),
+    transcribe: (modelId, pcm, vocabulary) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary),
+    warm: (modelId) => ipcRenderer.invoke('stt-native:warm', modelId),
+  },
   companion: {
     getSettings: () => ipcRenderer.invoke('companion:get-settings'),
     getPosition: () => ipcRenderer.invoke('companion:get-position'),

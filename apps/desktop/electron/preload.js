@@ -40,6 +40,19 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     ipcRenderer.on('update-status', handler);
     return () => ipcRenderer.removeListener('update-status', handler);
   },
+  // ── Native speech-to-text (transcribe.cpp in a utility process) ─────────────
+  stt: {
+    status: () => ipcRenderer.invoke('stt-native:status'),
+    /** pcm: 16 kHz mono Float32Array. Resolves { text, ms }. */
+    transcribe: (modelId, pcm, vocabulary) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary),
+    /** Load a downloaded model ahead of the first utterance. */
+    warm: (modelId) => ipcRenderer.invoke('stt-native:warm', modelId),
+    /** Resolves { ok, cancelled?, error? } when the download ends. */
+    download: (modelId) => ipcRenderer.invoke('stt-native:download', modelId),
+    cancelDownload: () => ipcRenderer.invoke('stt-native:cancel-download'),
+    remove: (modelId) => ipcRenderer.invoke('stt-native:remove', modelId),
+    onProgress: subscribe('stt-native:progress'),
+  },
   // ── Mini Me ────────────────────────────────────────────────────────────────
   // Main window side: status, wake-word hand-over, threads and settings requests.
   companionStatus: () => ipcRenderer.invoke('companion-status'),

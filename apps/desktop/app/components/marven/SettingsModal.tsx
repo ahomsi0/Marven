@@ -26,7 +26,8 @@ import {
 } from "@/lib/settingsNav";
 import { Trans } from "react-i18next";
 import { getAgentBrowsing, getRequireWriteApproval, setAgentBrowsing, setRequireWriteApproval } from "@/lib/agentSettings";
-import { getLocalSttPipeline, type LocalSttProgress } from "@/lib/localStt";
+import { getLocalSttPipeline, setLocalSttModel, isNativeSttModel, parseLocalSttModel, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel, type LocalSttProgress } from "@/lib/localStt";
+import { LocalSttModelPicker } from "./LocalSttModelPicker";
 import {
   DEFAULT_KEYBINDINGS,
   loadKeybindings,
@@ -43,16 +44,11 @@ const MiniMeSettingsPage = dynamic(() => import("./minime/MiniMeSettingsPage").t
 
 type SttProviderId = "local" | "groq";
 type TtsProviderId = "system" | "elevenlabs";
-type LocalModelId = "whisper-tiny" | "whisper-base" | "distil-tiny";
+type LocalModelId = LocalSttModel;
 type ProviderId =
   | "groq" | "openai" | "anthropic" | "nim" | "openrouter"
   | "ollama" | "lmstudio" | "llamaserver";
 
-const LOCAL_MODEL_OPTIONS = [
-  { id: "whisper-tiny", label: "Whisper Tiny.en",      hintKey: "whisperTiny" },
-  { id: "whisper-base", label: "Whisper Base.en",      hintKey: "whisperBase" },
-  { id: "distil-tiny",  label: "Distil-Whisper Small", hintKey: "distilTiny" },
-] as const satisfies ReadonlyArray<{ id: LocalModelId; label: string; hintKey: string }>;
 
 const TTS_PROVIDER_OPTIONS = [
   { id: "system", labelKey: "system", hintKey: "systemHint" },
@@ -414,7 +410,7 @@ export function SettingsModal({
   const [voiceTestStatus, setVoiceTestStatus] = useState<string | null>(null);
   const [customWakeWord, setCustomWakeWord] = useState<string>("");
   const [customWakeWordSaved, setCustomWakeWordSaved] = useState(false);
-  const [localModel, setLocalModel] = useState<LocalModelId>("whisper-tiny");
+  const [localModel, setLocalModel] = useState<LocalModelId>(DEFAULT_LOCAL_STT_MODEL);
   const [modelStatus, setModelStatus] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
@@ -454,9 +450,7 @@ export function SettingsModal({
       setTtsProvider(s.voiceTtsProvider === "elevenlabs" ? "elevenlabs" : "system");
       setElevenLabsVoiceId(s.elevenLabsVoiceId || "JBFqnCBsd6RMkjVDRZzb");
       setElevenLabsModel(s.elevenLabsModel || "eleven_flash_v2_5");
-      const validModels: LocalModelId[] = ["whisper-tiny", "whisper-base", "distil-tiny"];
-      if (validModels.includes(s.voiceLocalModel)) setLocalModel(s.voiceLocalModel);
-      else setLocalModel("whisper-tiny");
+      setLocalModel(parseLocalSttModel(s.voiceLocalModel));
       setCustomWakeWord(s.customWakeWord ?? "");
       if (s.enabledProviders) setEnabledProviders((prev) => ({ ...prev, ...(s.enabledProviders as Record<string, boolean>) }));
       if (s.lmStudioUrl) {
@@ -775,6 +769,7 @@ export function SettingsModal({
     setModelLoading(true);
     setModelStatus(tr("settings.status.preparingModel"));
     try {
+      setLocalSttModel(localModel);
       await getLocalSttPipeline((p: LocalSttProgress) => {
         if (p.status === "downloading" && p.total) {
           const pct = Math.round(((p.loaded ?? 0) / p.total) * 100);
@@ -1276,47 +1271,8 @@ export function SettingsModal({
               </div>
               {sttProvider === "local" && (
                 <>
-                  <div className="mt-3">
-                    <p className="mb-1.5 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">
-                      {tr("settings.general.localModel")}
-                    </p>
-                    <div className="space-y-1.5">
-                      {LOCAL_MODEL_OPTIONS.map((opt) => {
-                        const active = localModel === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => handleLocalModelChange(opt.id)}
-                            aria-pressed={active}
-                            className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-start transition-colors ${
-                              active
-                                ? "border-[var(--m-accent)] bg-[var(--m-accent)]/8"
-                                : "border-[var(--m-border-subtle)] hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)]"
-                            }`}
-                          >
-                            <span
-                              className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full border ${
-                                active
-                                  ? "border-[var(--m-accent)] bg-[var(--m-accent)]"
-                                  : "border-[var(--m-text-faint)]"
-                              }`}
-                            >
-                              {active && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-bg)]" />
-                              )}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
-                                {opt.label}
-                              </div>
-                              <div className="text-[10px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <LocalSttModelPicker value={localModel} onChange={handleLocalModelChange} />
+                  {!isNativeSttModel(localModel) && (
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <p className="text-[10px] text-[var(--m-text-muted)]">
                       {modelStatus ?? tr("settings.general.modelDownloads")}
@@ -1330,6 +1286,7 @@ export function SettingsModal({
                       {modelLoading ? tr("settings.general.loading") : tr("settings.general.preloadModel")}
                     </button>
                   </div>
+                  )}
                 </>
               )}
               {sttProvider === "groq" && (

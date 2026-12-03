@@ -28,7 +28,11 @@
     "afterSign": "scripts/after-sign.js",
     "asarUnpack": [
       "node_modules/node-pty/**/*",
-      "node_modules/better-sqlite3/**/*"
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/transcribe-cpp/**/*",
+      "node_modules/@transcribe-cpp/**/*",
+      "node_modules/koffi/**/*",
+      "node_modules/@koromix/**/*"
     ],
     "directories": {
       "output": "dist"
@@ -151,7 +155,8 @@
     "react-i18next": "^17.1.9",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "sqlite-vec": "^0.1.9"
+    "sqlite-vec": "^0.1.9",
+    "transcribe-cpp": "0.5.2"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.4",

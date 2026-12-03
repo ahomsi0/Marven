@@ -1,10 +1,16 @@
 "use client";
 
-// Local Whisper STT via transformers.js. The model (Xenova/whisper-tiny.en,
-// ~150MB ONNX weights) downloads from Hugging Face's CDN on first use and is
-// cached in IndexedDB (Electron persists IndexedDB between launches, so it's
-// truly a one-time cost). Everything runs in the renderer via WASM/WebGPU —
-// audio never leaves the machine.
+// Local speech-to-text, two engines:
+//
+// 1. Native (preferred): transcribe.cpp, the engine behind Handy, running in an
+//    Electron utility process with Metal / Vulkan acceleration. Models are GGUF
+//    files the user downloads once from Settings (see electron/stt/).
+// 2. In-browser fallback: Whisper via transformers.js (WASM). Used when the
+//    chosen native model isn't downloaded yet, the platform has no native
+//    build, or the native engine fails. Its model downloads from Hugging Face's
+//    CDN on first use and is cached in IndexedDB.
+//
+// Either way, audio never leaves the machine.
 
 export interface LocalSttProgress {
   status: "downloading" | "loading" | "ready" | "error";
@@ -14,27 +20,108 @@ export interface LocalSttProgress {
   message?: string;
 }
 
-// Available local Whisper checkpoints. Tiny.en is the safe default — small
-// download (~145MB fp32) and works on any machine. base.en is roughly twice
-// the size for noticeably better accuracy on accents / noisy audio. Quantized
-// distil-tiny.en (~40MB) is dramatically faster but slightly less accurate.
+// In-browser Whisper checkpoints. Tiny.en is the fallback whenever a native
+// model can't be used: small download (~145MB fp32) and works on any machine.
 export const LOCAL_STT_MODELS = {
-  "whisper-tiny":  { id: "Xenova/whisper-tiny.en",         label: "Whisper Tiny (default)",   sizeMb: 145 },
+  "whisper-tiny":  { id: "Xenova/whisper-tiny.en",         label: "Whisper Tiny",             sizeMb: 145 },
   "whisper-base":  { id: "Xenova/whisper-base.en",         label: "Whisper Base (more accurate)", sizeMb: 290 },
   "distil-tiny":   { id: "distil-whisper/distil-small.en", label: "Distil Small (fastest)",   sizeMb: 165 },
 } as const;
-export type LocalSttModel = keyof typeof LOCAL_STT_MODELS;
-const DEFAULT_MODEL: LocalSttModel = "whisper-tiny";
+export type BrowserSttModel = keyof typeof LOCAL_STT_MODELS;
+const BROWSER_FALLBACK: BrowserSttModel = "whisper-tiny";
 
-let currentModelKey: LocalSttModel = DEFAULT_MODEL;
+// Native models; ids match electron/stt/models.js, which holds the URLs and checksums.
+export const NATIVE_STT_MODELS = {
+  "parakeet-v3":      { label: "Parakeet V3",            sizeMb: 740 },
+  "whisper-turbo":    { label: "Whisper Large v3 Turbo", sizeMb: 620 },
+  "whisper-small-en": { label: "Whisper Small.en",       sizeMb: 270 },
+  "parakeet-110m":    { label: "Parakeet 110M",          sizeMb: 135 },
+} as const;
+export type NativeSttModel = keyof typeof NATIVE_STT_MODELS;
+
+export type LocalSttModel = BrowserSttModel | NativeSttModel;
+export const DEFAULT_LOCAL_STT_MODEL: LocalSttModel = "parakeet-v3";
+
+export function isNativeSttModel(id: unknown): id is NativeSttModel {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NATIVE_STT_MODELS, id);
+}
+export function isBrowserSttModel(id: unknown): id is BrowserSttModel {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(LOCAL_STT_MODELS, id);
+}
+/** A saved `voiceLocalModel` setting, or the default when it's missing or unknown. */
+export function parseLocalSttModel(value: unknown): LocalSttModel {
+  return isNativeSttModel(value) || isBrowserSttModel(value) ? value : DEFAULT_LOCAL_STT_MODEL;
+}
+
+export interface NativeSttStatus {
+  supported: boolean;
+  reason: string | null;
+  models: Record<NativeSttModel, { installed: boolean; bytes: number }>;
+  download: { id: NativeSttModel; loaded: number; total: number } | null;
+}
+export interface NativeSttProgress {
+  id: NativeSttModel;
+  state: "downloading" | "done" | "error" | "cancelled";
+  loaded?: number;
+  total?: number;
+  error?: string;
+}
+export interface NativeSttBridge {
+  status(): Promise<NativeSttStatus>;
+  transcribe(model: NativeSttModel, pcm: Float32Array, vocabulary?: string[]): Promise<{ text: string; ms: number }>;
+  warm?(model: NativeSttModel): Promise<boolean>;
+  download?(model: NativeSttModel): Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
+  cancelDownload?(): Promise<void>;
+  remove?(model: NativeSttModel): Promise<void>;
+  onProgress?(cb: (p: NativeSttProgress) => void): () => void;
+}
+
+/** The Electron bridge to the native engine, or null outside Electron. */
+export function nativeSttBridge(): NativeSttBridge | null {
+  if (typeof window === "undefined") return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const stt = (window as any).marvenElectron?.stt;
+  return stt && typeof stt.transcribe === "function" ? (stt as NativeSttBridge) : null;
+}
+
+/**
+ * Transcribe 16 kHz mono audio with the chosen local model. A native model is
+ * used when it's downloaded and the engine is healthy; otherwise (or if the
+ * native call fails) the in-browser Whisper fallback runs instead.
+ */
+export async function transcribeLocal(
+  audio: Float32Array,
+  model: LocalSttModel,
+  opts: { vocabulary?: string[]; bridge?: NativeSttBridge | null; browser?: (audio: Float32Array) => Promise<{ text: string }> } = {},
+): Promise<{ text: string; engine: "native" | "browser" }> {
+  const bridge = opts.bridge === undefined ? nativeSttBridge() : opts.bridge;
+  if (isNativeSttModel(model) && bridge) {
+    try {
+      const status = await bridge.status();
+      if (status.supported && status.models[model]?.installed) {
+        const { text } = await bridge.transcribe(model, audio, opts.vocabulary);
+        return { text: text.trim(), engine: "native" };
+      }
+    } catch (err) {
+      console.warn("[localStt] native engine failed, using in-browser Whisper:", err);
+    }
+  }
+  setLocalSttModel(isBrowserSttModel(model) ? model : BROWSER_FALLBACK);
+  const run = opts.browser ?? (async (a: Float32Array) => (await getLocalSttPipeline())(a));
+  const { text } = await run(audio);
+  return { text: text.trim(), engine: "browser" };
+}
+
+let currentModelKey: BrowserSttModel = BROWSER_FALLBACK;
 // Pipeline is a singleton PER MODEL — if the user switches to a different
 // local checkpoint, we throw away the old pipeline and lazy-load the new one
 // on the next transcription.
 let pipelinePromise: Promise<TranscribeFn> | null = null;
 
 export function setLocalSttModel(key: LocalSttModel) {
-  if (key === currentModelKey) return;
-  currentModelKey = key;
+  const next = isBrowserSttModel(key) ? key : BROWSER_FALLBACK;
+  if (next === currentModelKey) return;
+  currentModelKey = next;
   pipelinePromise = null;
 }
 
@@ -70,8 +157,7 @@ export function getLocalSttPipeline(
         env.allowLocalModels = false;
         env.allowRemoteModels = true;
 
-        console.log("[localStt] fetching whisper-tiny.en (wasm/fp32)…");
-        activeProgressCb?.({ status: "loading", message: "Loading model…" });
+                activeProgressCb?.({ status: "loading", message: "Loading model…" });
 
         // Pin the backend + precision. The transformers.js default tries WebGPU
         // first, which pulls a quantized Whisper variant whose scale tensors
