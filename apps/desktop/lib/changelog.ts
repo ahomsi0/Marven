@@ -12,6 +12,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.20.1",
+    items: [
+      { tag: "fix", label: "Conversations no longer go missing: a chat you start while Marven is loading is kept, and one copy of your history can no longer erase chats saved by another" },
+      { tag: "fix", label: "A reply cut off when Marven closed is kept as far as it got, instead of spinning forever or vanishing" },
+      { tag: "new", label: "Quitting with unsaved files open asks first, so edits aren't lost" },
+      { tag: "fix", label: "Settings changed quickly one after another are all saved" },
+      { tag: "imp", label: "Long replies no longer slow Marven down while they stream in" },
+      { tag: "imp", label: "If a window crashes, Marven reloads it instead of leaving a blank screen, and checks for updates every few hours" },
+      { tag: "fix", label: "Saving chats to disk works in the installed app on every system" },
+      { tag: "fix", label: "Security update for a component used by voice input" },
+    ],
+  },
+  {
     version: "2.20.0",
     items: [
       { tag: "new", label: "A Profile page in Settings: choose the name Marven calls you and your picture: your initial on a colour, your Mini Me's face, or a photo of your own" },
