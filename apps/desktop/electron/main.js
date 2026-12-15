@@ -275,6 +275,55 @@ let tray = null;
 let companion = null;
 let isQuitting = false;
 let updateReady = false;
+// Unsaved-edits guard. `unsavedCheckPassed` is set once the user has agreed to
+// quit (or nothing was unsaved); `skipUnsavedCheck` marks quits that must not
+// be blocked by a dialog (installing an update, a signal, an XWayland relaunch).
+let unsavedCheckPassed = false;
+let skipUnsavedCheck = false;
+let unsavedCheckInFlight = null;
+
+/** Ask the renderer which files have edits not saved to disk. */
+async function unsavedFilesInMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return [];
+  try {
+    const files = await Promise.race([
+      mainWindow.webContents.executeJavaScript(
+        'typeof window.__marvenUnsavedFiles === "function" ? window.__marvenUnsavedFiles() : []',
+      ),
+      // A hung renderer must never make the app impossible to quit.
+      new Promise((resolve) => setTimeout(() => resolve([]), 1500)),
+    ]);
+    return Array.isArray(files) ? files.filter((f) => typeof f === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Resolves true when it's fine to quit/close (nothing unsaved, or the user said so). */
+function confirmDiscardUnsaved() {
+  if (unsavedCheckInFlight) return unsavedCheckInFlight;
+  unsavedCheckInFlight = (async () => {
+    const files = await unsavedFilesInMainWindow();
+    if (files.length === 0 || !mainWindow || mainWindow.isDestroyed()) return true;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    const shown = files.slice(0, 10).join('\n') + (files.length > 10 ? `\n…and ${files.length - 10} more` : '');
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      buttons: ['Cancel', 'Quit Anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      message: files.length === 1
+        ? 'You have unsaved changes in 1 file.'
+        : `You have unsaved changes in ${files.length} files.`,
+      detail: `${shown}\n\nChanges that haven't been saved to disk may be lost.`,
+    });
+    return response === 1;
+  })().finally(() => {
+    unsavedCheckInFlight = null;
+  });
+  return unsavedCheckInFlight;
+}
 
 // ── Persistent settings (userData/settings.json) ─────────────────────────────
 function settingsPath() {
@@ -521,6 +570,7 @@ ipcMain.handle('mini-me:relaunch-xwayland', (event) => {
   console.log('[Marven] Restarting under XWayland for Mini Me (Settings → Restart now).');
   if (!relaunchIntoXWayland()) return false;
   isQuitting = true;
+  skipUnsavedCheck = true;
   app.quit();
   return true;
 });
@@ -644,6 +694,7 @@ ipcMain.handle('install-update', () => {
   // quitAndInstall closes the windows before app.quit() runs, so the
   // hide-on-close handler must already know this is a real quit.
   isQuitting = true;
+  skipUnsavedCheck = true;
   autoUpdater.quitAndInstall();
   return { ok: true };
 });
@@ -834,6 +885,20 @@ function createWindow() {
     if (process.platform === 'darwin' && !isQuitting) {
       e.preventDefault();
       mainWindow.hide();
+      return;
+    }
+    // Windows/Linux: closing the window quits. Ask first if files have
+    // unsaved edits (on macOS, quits are checked in before-quit).
+    if (!unsavedCheckPassed && !skipUnsavedCheck) {
+      e.preventDefault();
+      confirmDiscardUnsaved().then((ok) => {
+        if (!ok) {
+          isQuitting = false;
+          return;
+        }
+        unsavedCheckPassed = true;
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+      });
     }
   });
 
@@ -1238,7 +1303,21 @@ ipcMain.on('pty-kill', (_e, args) => {
 });
 
 // Cleanup all PTYs on quit so we don't leak shells.
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  // Before anything is torn down, make sure no unsaved editor changes are
+  // about to be thrown away. Cancelling leaves the app fully running.
+  if (!unsavedCheckPassed && !skipUnsavedCheck && mainWindow && !mainWindow.isDestroyed()) {
+    e.preventDefault();
+    confirmDiscardUnsaved().then((ok) => {
+      if (!ok) {
+        isQuitting = false;
+        return;
+      }
+      unsavedCheckPassed = true;
+      app.quit();
+    });
+    return;
+  }
   // Every real quit path (Cmd+Q, Dock > Quit, logout/shutdown, the updater's
   // quitAndInstall, app.quit() from a signal) comes through here. Mark the
   // quit first so the window 'close' handler stops hiding the window instead
@@ -1336,6 +1415,7 @@ app.whenReady().then(async () => {
     // this the hide-on-close handler would veto the install's quit.
     autoUpdater.on('before-quit-for-update', () => {
       isQuitting = true;
+      skipUnsavedCheck = true;
     });
 
     autoUpdater.on('update-available', (info) => {
@@ -1423,6 +1503,7 @@ app.on('will-quit', () => {
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, () => {
     isQuitting = true;
+    skipUnsavedCheck = true;
     app.quit();
   });
 }

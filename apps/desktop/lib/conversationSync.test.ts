@@ -67,8 +67,8 @@ describe("hydrateConversationsFromServer", () => {
       }],
     })));
 
-    const result = await hydrateConversationsFromServer([]);
-    const ts = result![0].messages[0].timestamp;
+    const result = (await hydrateConversationsFromServer([]))!([]);
+    const ts = result[0].messages[0].timestamp;
     expect(ts).toBeInstanceOf(Date);
     expect(ts.toISOString()).toBe("2026-03-01T10:30:00.000Z");
   });
@@ -81,7 +81,7 @@ describe("hydrateConversationsFromServer", () => {
       ],
     })));
 
-    const merged = await hydrateConversationsFromServer([]);
+    const merged = (await hydrateConversationsFromServer([]))?.([]);
     expect(merged?.map((c) => c.id)).toEqual(["s1", "s2"]);
     expect(merged?.[0].name).toBe("server one");
   });
@@ -95,7 +95,7 @@ describe("hydrateConversationsFromServer", () => {
 
     const localNewer = conv("shared", "2026-05-01T00:00:00Z");
     localNewer.name = "NEW LOCAL NAME";
-    const merged = await hydrateConversationsFromServer([localNewer]);
+    const merged = (await hydrateConversationsFromServer([localNewer]))?.([localNewer]);
     expect(merged?.[0].name).toBe("NEW LOCAL NAME");
 
     // And when the server copy is newer, it wins.
@@ -106,8 +106,38 @@ describe("hydrateConversationsFromServer", () => {
     })));
     const localOlder = conv("shared", "2026-01-01T00:00:00Z");
     localOlder.name = "STALE LOCAL";
-    const merged2 = await hydrateConversationsFromServer([localOlder]);
+    const merged2 = (await hydrateConversationsFromServer([localOlder]))?.([localOlder]);
     expect(merged2?.[0].name).toBe("NEWER SERVER");
+  });
+
+  it("merges into the current list, keeping work created while the request was in flight", async () => {
+    __resetSyncStateForTests();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      conversations: [{ id: "srv", messages: [], updatedAt: "2026-02-01T00:00:00Z" }],
+    })));
+
+    const loadedAtStartup = [conv("old", "2026-01-01T00:00:00Z")];
+    const apply = await hydrateConversationsFromServer(loadedAtStartup);
+    // Meanwhile the user started a new chat.
+    const madeMeanwhile = conv("new-chat", "2026-06-01T00:00:00Z");
+    const merged = apply!([...loadedAtStartup, madeMeanwhile]);
+    expect(merged.map((c) => c.id)).toEqual(["srv", "old", "new-chat"]);
+  });
+
+  it("settles a message that was saved mid-reply", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      conversations: [{
+        id: "s1",
+        updatedAt: "2026-03-01T00:00:00Z",
+        messages: [
+          { id: "m1", role: "user", content: "hi", timestamp: "2026-03-01T10:30:00.000Z" },
+          { id: "m2", role: "assistant", content: "Half a rep", isStreaming: true, timestamp: "2026-03-01T10:30:01.000Z" },
+          { id: "m3", role: "assistant", content: "", isStreaming: true, timestamp: "2026-03-01T10:30:02.000Z" },
+        ],
+      }],
+    })));
+    const merged = (await hydrateConversationsFromServer([]))!([]);
+    expect(merged[0].messages.map((m) => [m.id, !!m.isStreaming])).toEqual([["m1", false], ["m2", false]]);
   });
 
   it("appends local-only conversations after server ones", async () => {
@@ -116,7 +146,7 @@ describe("hydrateConversationsFromServer", () => {
     })));
 
     const offline = conv("made-offline", "2026-06-01T00:00:00Z");
-    const merged = await hydrateConversationsFromServer([offline]);
+    const merged = (await hydrateConversationsFromServer([offline]))?.([offline]);
     expect(merged?.map((c) => c.id)).toEqual(["srv", "made-offline"]);
   });
 });
@@ -161,6 +191,72 @@ describe("scheduleServerPush", () => {
     // The queued debounce timer was cancelled by the immediate push.
     await vi.advanceTimersByTimeAsync(2000);
     expect(puts).toBe(1);
+  });
+});
+
+describe("incremental pushes", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    __resetSyncStateForTests();
+  });
+
+  afterEach(() => {
+    __resetSyncStateForTests();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function stubPuts(ok = true) {
+    const puts: Array<{ conversations?: Array<{ id: string }> }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") puts.push(JSON.parse(init.body as string));
+      return jsonResponse({ ok }, ok);
+    }));
+    return puts;
+  }
+
+  it("sends only the conversations that changed since the last push", async () => {
+    const puts = stubPuts();
+    const a = conv("a", "2026-01-01T00:00:00Z");
+    const b = conv("b", "2026-01-01T00:00:00Z");
+    scheduleServerPush([a, b]);
+    await vi.advanceTimersByTimeAsync(1000);
+    const b2 = { ...b, name: "edited", updatedAt: "2026-01-02T00:00:00Z" };
+    scheduleServerPush([a, b2]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(puts.map((p) => p.conversations!.map((c) => c.id))).toEqual([["a", "b"], ["b"]]);
+  });
+
+  it("skips the request when nothing changed", async () => {
+    const puts = stubPuts();
+    const list = [conv("a", "2026-01-01T00:00:00Z")];
+    scheduleServerPush(list);
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduleServerPush([...list]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(puts).toHaveLength(1);
+  });
+
+  it("resends conversations whose push failed", async () => {
+    const puts = stubPuts(false);
+    const a = conv("a", "2026-01-01T00:00:00Z");
+    scheduleServerPush([a]);
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduleServerPush([a]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(puts.map((p) => p.conversations!.map((c) => c.id))).toEqual([["a"], ["a"]]);
+  });
+
+  it("does not re-upload conversations adopted from the server", async () => {
+    const puts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") { puts.push(JSON.parse(init.body as string)); return jsonResponse({ ok: true }); }
+      return jsonResponse({ conversations: [{ id: "srv", messages: [], updatedAt: "2026-02-01T00:00:00Z" }] });
+    }));
+    const merged = (await hydrateConversationsFromServer([]))!([]);
+    scheduleServerPush(merged);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(puts).toHaveLength(0);
   });
 });
 
@@ -269,7 +365,7 @@ describe("deletion tracking and flush", () => {
       { id: "a", messages: [], updatedAt: "2026-01-01T00:00:00Z" },
       { id: "b", messages: [], updatedAt: "2026-01-01T00:00:00Z" },
     ]);
-    const merged = await hydrateConversationsFromServer([a]);
+    const merged = (await hydrateConversationsFromServer([a]))?.([a]);
     expect(merged?.map((c) => c.id)).toEqual(["a"]);
     // And the server is told to drop it.
     expect(

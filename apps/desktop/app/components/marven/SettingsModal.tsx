@@ -570,7 +570,6 @@ export function SettingsModal({
   const [backendStatus, setBackendStatus] = useState<Record<string, "live" | "down" | "checking">>({
     ollama: "checking", lmstudio: "checking", llamaserver: "checking",
   });
-  const backendSaveInFlightRef = useRef(false);
   const [urlError, setUrlError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -634,24 +633,19 @@ export function SettingsModal({
     setKbOverrides(loadKeybindings());
   }, []);
 
+  // The main process merges each save into the stored settings, so send only
+  // the keys that changed. Reading the full settings first and writing them
+  // back would let two quick saves overwrite each other.
   async function saveBackendSettings(patch: Record<string, unknown>) {
-    if (!electron || backendSaveInFlightRef.current) return;
-    backendSaveInFlightRef.current = true;
-    try {
-      const current = await electron.getSettings();
-      await electron.saveSettings({ ...current, ...patch });
-    } finally {
-      backendSaveInFlightRef.current = false;
-    }
+    if (!electron) return;
+    await electron.saveSettings(patch);
   }
 
   async function handleSaveKeys() {
     if (!electron) return;
-    // Merge with current settings so we don't clobber unrelated keys like
-    // voiceSttProvider, custom shortcuts, etc.
-    const current = await electron.getSettings();
+    // Send only these keys: the main process merges them into the stored
+    // settings, so unrelated keys (voiceSttProvider, shortcuts…) are kept.
     await electron.saveSettings({
-      ...current,
       groqApiKey: groqKey.trim(),
       elevenLabsApiKey: elevenLabsKey.trim(),
       nimApiKey: nimKey.trim(),
@@ -669,16 +663,14 @@ export function SettingsModal({
   async function handleSaveBrowser(choice: string) {
     setPreferredBrowser(choice);
     if (!electron) return;
-    const current = await electron.getSettings();
-    await electron.saveSettings({ ...current, preferredBrowser: choice });
+    await electron.saveSettings({ preferredBrowser: choice });
   }
 
   async function handleSttProviderChange(choice: SttProviderId) {
     setSttProvider(choice);
     setModelStatus(null);
     if (electron) {
-      const current = await electron.getSettings();
-      await electron.saveSettings({ ...current, voiceSttProvider: choice });
+      await electron.saveSettings({ voiceSttProvider: choice });
     }
     // Let useVoice (and any other listeners) pick up the change without
     // requiring a full app reload.
@@ -688,17 +680,14 @@ export function SettingsModal({
   async function handleTtsProviderChange(choice: TtsProviderId) {
     setTtsProvider(choice);
     if (electron) {
-      const current = await electron.getSettings();
-      await electron.saveSettings({ ...current, voiceTtsProvider: choice });
+      await electron.saveSettings({ voiceTtsProvider: choice });
     }
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
   async function handleSaveElevenLabsVoice() {
     if (!electron) return;
-    const current = await electron.getSettings();
     await electron.saveSettings({
-      ...current,
       elevenLabsVoiceId: elevenLabsVoiceId.trim() || "JBFqnCBsd6RMkjVDRZzb",
       elevenLabsModel: elevenLabsModel.trim() || "eleven_flash_v2_5",
     });
@@ -711,9 +700,7 @@ export function SettingsModal({
     if (!electron) return;
     setVoiceTestStatus(tr("settings.status.preparingSample"));
     try {
-      const current = await electron.getSettings();
       await electron.saveSettings({
-        ...current,
         voiceTtsProvider: ttsProvider,
         elevenLabsApiKey: elevenLabsKey.trim(),
         elevenLabsVoiceId: elevenLabsVoiceId.trim() || "JBFqnCBsd6RMkjVDRZzb",
@@ -749,16 +736,14 @@ export function SettingsModal({
     setLocalModel(choice);
     setModelStatus(null);
     if (electron) {
-      const current = await electron.getSettings();
-      await electron.saveSettings({ ...current, voiceLocalModel: choice });
+      await electron.saveSettings({ voiceLocalModel: choice });
     }
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
   async function handleSaveCustomWakeWord() {
     if (!electron) return;
-    const current = await electron.getSettings();
-    await electron.saveSettings({ ...current, customWakeWord: customWakeWord.trim() });
+    await electron.saveSettings({ customWakeWord: customWakeWord.trim() });
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
     setCustomWakeWordSaved(true);
     setTimeout(() => setCustomWakeWordSaved(false), 2000);
@@ -1583,9 +1568,7 @@ export function SettingsModal({
                     const next = !codebaseIndexEnabled;
                     setCodebaseIndexEnabled(next);
                     if (electron) {
-                      const cur = await electron.getSettings();
                       await electron.saveSettings({
-                        ...cur,
                         codebaseIndexEnabled: next,
                       });
                       // Mirror the toggle into the server-side indexer state.

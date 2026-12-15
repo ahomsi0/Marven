@@ -27,9 +27,27 @@ export function hydrateMessage(raw: Record<string, unknown>): Message {
   };
 }
 
+/**
+ * A message saved mid-reply (the app quit or crashed while it streamed) still
+ * carries `isStreaming: true`, which would leave it with a typing cursor and no
+ * actions forever. Nothing can be streaming at load time, so settle it: keep it
+ * if it has content, drop it if it is still an empty bubble.
+ */
+export function settleInterruptedMessages(messages: Message[]): Message[] {
+  if (!messages.some((m) => m.isStreaming)) return messages;
+  return messages.flatMap((m) => {
+    if (!m.isStreaming) return [m];
+    const hasContent =
+      (typeof m.content === "string" && m.content.trim() !== "") ||
+      (m.attachments?.length ?? 0) > 0 ||
+      (m.versions?.length ?? 0) > 0;
+    return hasContent ? [{ ...m, isStreaming: false }] : [];
+  });
+}
+
 function hydrateConversation(raw: Record<string, unknown>): Conversation {
-  const messages = ((raw.messages as Record<string, unknown>[]) ?? []).map(
-    hydrateMessage
+  const messages = settleInterruptedMessages(
+    ((raw.messages as Record<string, unknown>[]) ?? []).map(hydrateMessage),
   );
   return {
     ...(raw as Omit<Conversation, "messages">),
