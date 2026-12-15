@@ -2,14 +2,10 @@
 // selected chunk of code. The system prompt forces the model to return ONLY
 // the replacement code (no markdown fences, no commentary). The same provider
 // stream helpers used by /api/chat are reused so the active editor provider
-// drives the rewrite.
+// drives the rewrite: a local provider stays on this computer.
 
 import { NextRequest, NextResponse } from "next/server";
-import { streamGroq, DEFAULT_MODEL as GROQ_DEFAULT_MODEL } from "@/lib/groq";
-import { streamOpenAI, DEFAULT_MODEL as OPENAI_DEFAULT_MODEL } from "@/lib/openai";
-import { streamAnthropic, DEFAULT_MODEL as ANTHROPIC_DEFAULT_MODEL } from "@/lib/anthropic";
-import { streamOpenRouter, DEFAULT_MODEL as OPENROUTER_DEFAULT_MODEL } from "@/lib/openrouter";
-import { streamNim, DEFAULT_MODEL as NIM_DEFAULT_MODEL } from "@/lib/nim";
+import { providerStreamer } from "@/lib/providerStreams";
 import type { AIProvider, HistoryMessage } from "@/types";
 
 interface InlineEditBody {
@@ -47,32 +43,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "selection is required" }, { status: 400 });
   }
 
-  const provider = (body.provider ?? "groq") as AIProvider;
-  const model =
-    body.model?.trim() ||
-    (provider === "groq"       ? GROQ_DEFAULT_MODEL :
-     provider === "nim"        ? NIM_DEFAULT_MODEL :
-     provider === "openai"     ? OPENAI_DEFAULT_MODEL :
-     provider === "anthropic"  ? ANTHROPIC_DEFAULT_MODEL :
-     provider === "openrouter" ? OPENROUTER_DEFAULT_MODEL :
-     "qwen2.5-coder");
+  const streamer = providerStreamer(body.provider);
+  if (!streamer) {
+    return NextResponse.json({ error: `Unknown provider: ${body.provider}` }, { status: 400 });
+  }
+  const model = body.model?.trim() || streamer.defaultModel;
 
   const userMessage = `Language: ${language}\nInstruction: ${instruction}\n\nCurrent code:\n${selection}`;
   const messages: HistoryMessage[] = [{ role: "user", content: userMessage }];
 
   try {
-    let stream: ReadableStream<Uint8Array>;
-    if (provider === "openai")          stream = streamOpenAI(messages, model, SYSTEM_PROMPT);
-    else if (provider === "anthropic")  stream = streamAnthropic(messages, model, SYSTEM_PROMPT);
-    else if (provider === "nim")        stream = streamNim(messages, model, SYSTEM_PROMPT);
-    else if (provider === "openrouter") stream = streamOpenRouter(messages, model, SYSTEM_PROMPT);
-    else if (provider === "ollama") {
-      return NextResponse.json(
-        { error: "Inline edit is not yet supported for Ollama. Pick a streaming provider." },
-        { status: 400 }
-      );
-    } else                              stream = streamGroq(messages, model, SYSTEM_PROMPT);
-
+    const stream = streamer.start(messages, model, SYSTEM_PROMPT, req.signal);
     return new Response(stream, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
@@ -83,6 +64,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: msg }, { status: 503 });
+    return NextResponse.json({ error: streamer.failure(msg) }, { status: 503 });
   }
 }

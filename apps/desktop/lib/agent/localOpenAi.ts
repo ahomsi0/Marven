@@ -114,6 +114,8 @@ export async function localOpenAiAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
   model: string,
+  /** Stop: cancels the request. */
+  signal?: AbortSignal,
 ): Promise<ProviderStepResult> {
   const { label, apiKey, baseUrl } = localServerInfo(provider);
 
@@ -134,8 +136,10 @@ export async function localOpenAiAgentStep(
           temperature: 0.2,
           stream: false,
         }),
+        signal,
       });
-    } catch {
+    } catch (err) {
+      if (signal?.aborted) throw err;
       throw new Error(`Could not connect to ${label} at ${baseUrl}. Make sure the server is running.`);
     }
   };

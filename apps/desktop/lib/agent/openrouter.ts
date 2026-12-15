@@ -39,7 +39,9 @@ function toOpenRouterMessages(
 export async function openrouterAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
-  model: string
+  model: string,
+  /** Stop: cancels the request. */
+  signal?: AbortSignal,
 ): Promise<ProviderStepResult> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("OPENROUTER_API_KEY is not set in settings");
@@ -59,6 +61,7 @@ export async function openrouterAgentStep(
       tool_choice: "auto",
       temperature: 0.2,
     }),
+    signal,
   });
 
   if (!res.ok) {

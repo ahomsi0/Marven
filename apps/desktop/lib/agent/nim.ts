@@ -37,7 +37,9 @@ function toNimMessages(messages: InternalMessage[]): Array<Record<string, unknow
 export async function nimAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
-  model: string
+  model: string,
+  /** Stop: cancels the request. */
+  signal?: AbortSignal,
 ): Promise<ProviderStepResult> {
   const key = process.env.NIM_API_KEY;
   if (!key) throw new Error("NIM_API_KEY is not set. Add it in Settings → API Keys.");
@@ -55,6 +57,7 @@ export async function nimAgentStep(
       tool_choice: "auto",
       temperature: 0.2,
     }),
+    signal,
   });
 
   if (!res.ok) {

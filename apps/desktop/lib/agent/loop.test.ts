@@ -435,9 +435,10 @@ describe("runAgentLoop", () => {
   });
 
   describe("context pruning", () => {
-    it("truncates old tool_result content when token estimate exceeds 3000", async () => {
-      // 12004 chars = 3001 estimated tokens (chars/4), which exceeds the 3000 threshold
-      const bigOutput = "x".repeat(12_004);
+    it("truncates the oldest tool_result once history exceeds the budget", async () => {
+      // Each result fills its 4,000-character cap (~1,000 tokens): three of
+      // them push history past the default 3,000-token budget.
+      const bigOutput = "x".repeat(4_000);
 
       const mockStep = vi.fn()
         .mockResolvedValueOnce({ type: "tool_call", callId: "c1", tool: "echo", args: { text: "a" } })
@@ -445,11 +446,7 @@ describe("runAgentLoop", () => {
         .mockResolvedValueOnce({ type: "tool_call", callId: "c3", tool: "echo", args: { text: "c" } })
         .mockResolvedValueOnce({ type: "text", content: "done" });
 
-      // First result is large; second and third are small
-      const mockExec = vi.fn()
-        .mockResolvedValueOnce(bigOutput)
-        .mockResolvedValueOnce("small result")
-        .mockResolvedValueOnce("tiny");
+      const mockExec = vi.fn().mockResolvedValue(bigOutput);
 
       const events: AgentEvent[] = [];
 
@@ -470,8 +467,8 @@ describe("runAgentLoop", () => {
       expect(toolResults.length).toBe(3);
       expect(toolResults[0].content).toMatch(/\[…truncated\]$/);
       // The last 2 results are untouched
-      expect(toolResults[1].content).toBe("small result");
-      expect(toolResults[2].content).toBe("tiny");
+      expect(toolResults[1].content).toBe(bigOutput);
+      expect(toolResults[2].content).toBe(bigOutput);
     });
 
     it("keeps last 2 tool_results intact regardless of size", async () => {

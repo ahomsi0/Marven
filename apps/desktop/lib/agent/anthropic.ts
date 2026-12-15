@@ -65,7 +65,9 @@ function toAnthropicMessages(messages: InternalMessage[]): {
 export async function anthropicAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
-  model: string
+  model: string,
+  /** Stop: cancels the request. */
+  signal?: AbortSignal,
 ): Promise<ProviderStepResult> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set in Settings");
@@ -87,7 +89,7 @@ export async function anthropicAgentStep(
       description: t.description,
       input_schema: t.parameters as Anthropic.Tool["input_schema"],
     })),
-  });
+  }, { signal });
 
   if (response.stop_reason === "refusal") {
     return { type: "text", content: ANTHROPIC_REFUSAL_MESSAGE };

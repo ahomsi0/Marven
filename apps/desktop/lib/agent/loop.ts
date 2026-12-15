@@ -15,6 +15,15 @@ import { makeFullSystemPrompt } from "./systemPrompts";
 import { normalizeAgentSafetyProfile, type AgentSafetyProfile } from "./safety";
 
 const MAX_ITERATIONS = 20;
+// History budget (estimated tokens, excluding the system prompt) when the
+// caller doesn't size one for the model: small enough for a 4k-context local
+// model. The stream route passes a per-model budget (contextBudget.ts).
+const DEFAULT_CONTEXT_BUDGET_TOKENS = 3_000;
+// The newest tool results are never pruned, whatever the budget.
+const KEEP_RECENT_TOOL_RESULTS = 2;
+// A pruned tool result keeps this much of its start, then the mark.
+const PRUNED_KEEP_CHARS = 200;
+const PRUNED_MARK = "[…truncated]";
 const TOOL_OUTPUT_CAP = 4_000;
 // A page read is text plus a numbered element list; 4,000 characters would cut
 // the list off. Any browser tool can return one: after the user takes over, the
@@ -34,20 +43,32 @@ const TERMINAL_PHRASES = ["done", "complete", "finished", "here is", "here's", "
 // "almost finished") — matching those as terminal would end the run mid-task.
 const NEGATORS = ["not", "no", "never", "hardly", "barely", "almost", "nearly"] as const;
 
+// How many words before a terminal phrase are checked for a negator: two
+// covers "not yet done" and "not quite finished".
+const NEGATOR_LOOKBACK_WORDS = 2;
+
 /**
  * Terminal-phrase detection. Single-word phrases require a word boundary so
- * "incomplete" doesn't match "complete"; a preceding negator ("not done yet")
- * disqualifies the match.
+ * "incomplete" doesn't match "complete"; a negator in the two words before an
+ * occurrence ("not done yet", "isn't quite finished") disqualifies that
+ * occurrence. Any one un-negated occurrence counts.
+ *
+ * @internal exported for tests
  */
-function isTerminalText(content: string): boolean {
-  const lower = content.toLowerCase();
+export function isTerminalText(content: string): boolean {
+  // Curly apostrophes (models write "isn’t") read the same as straight ones.
+  const lower = content.toLowerCase().replace(/\u2019/g, "'");
   return TERMINAL_PHRASES.some((p) => {
     const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(
-      `(?!\\b(?:${NEGATORS.join("|")})\\s+)\\b${escaped}\\b`,
-      "i",
-    );
-    return re.test(lower);
+    const re = new RegExp(`\\b${escaped}\\b`, "g");
+    for (const match of lower.matchAll(re)) {
+      const before = lower.slice(0, match.index).match(/[a-z']+/g) ?? [];
+      const negated = before
+        .slice(-NEGATOR_LOOKBACK_WORDS)
+        .some((w) => (NEGATORS as readonly string[]).includes(w) || w.endsWith("n't"));
+      if (!negated) return true;
+    }
+    return false;
   });
 }
 
@@ -71,6 +92,7 @@ interface LoopOptions {
   providerStep: (
     messages: InternalMessage[],
     tools: ToolDefinition[],
+    signal?: AbortSignal,
   ) => Promise<ProviderStepResult>;
   /**
    * Ordered fallback targets used when the primary step fails with a
@@ -83,10 +105,23 @@ interface LoopOptions {
     providerStep: (
       messages: InternalMessage[],
       tools: ToolDefinition[],
+      signal?: AbortSignal,
     ) => Promise<ProviderStepResult>;
   }>;
   /** Human label of the primary target, e.g. "groq/llama-3.3-70b-versatile". */
   primaryLabel?: string;
+  /**
+   * How many estimated tokens of history (system prompt excluded) the model
+   * can take before old tool results are pruned. Defaults to a small-local-model
+   * budget; see contextBudget.ts for per-model values.
+   */
+  contextBudgetTokens?: number;
+  /**
+   * Stop. Aborting it cancels the provider request in flight, kills a running
+   * command, turns down a pending approval and ends the run without another
+   * step. The loop then just returns: whoever aborted isn't listening.
+   */
+  signal?: AbortSignal;
   executeToolFn?: typeof executeTool;
   onProgress?: (callId: string, chunk: string) => void;
   requireWriteApproval?: boolean;
@@ -244,7 +279,7 @@ export async function* runAgentLoop(
     yield { type: "pending_approval", callId, tool, args, ...(preview ? { preview } : {}) };
     return options._testApprovalResult !== undefined
       ? options._testApprovalResult
-      : await registerApproval(callId, 60_000);
+      : await registerApproval(callId, 60_000, options.signal);
   }
 
   // Ends a call without running it.
@@ -256,11 +291,6 @@ export async function* runAgentLoop(
   let toolCallCount = 0;
   let retryCount = 0;
   let planApprovalDone = false;
-  // trimmedAwayTokens tracks how many tokens were in tool output that was cut by
-  // the per-tool output cap before storage. Without this, a single 50KB output
-  // would only contribute a fraction of its size to the estimate (capped chars / 4), making
-  // context pruning never trigger for large-but-capped outputs.
-  let trimmedAwayTokens = 0;
 
   // Runs one browser_* call: read-only and secret checks here, the page-side
   // checks in the main process, which answers needs_approval when the user
@@ -310,7 +340,7 @@ export async function* runAgentLoop(
       const answer =
         options._testApprovalResult !== undefined
           ? { accept: options._testApprovalResult, scope: options._testApprovalScope ?? "once" }
-          : await registerScopedApproval(callId, 60_000);
+          : await registerScopedApproval(callId, 60_000, options.signal);
       if (!answer.accept) return { output: BROWSER_DENIED };
       if (!approvedHosts.includes(approval.host)) approvedHosts.push(approval.host);
       if (approval.kind === "site" && answer.scope === "site") siteApprovals.add(approval.host);
@@ -472,7 +502,7 @@ export async function* runAgentLoop(
         tool,
         args,
       };
-      const approved = await registerApproval(callId, 60_000);
+      const approved = await registerApproval(callId, 60_000, options.signal);
       if (!approved) {
         const rejection = "Rejected by user.";
         yield {
@@ -499,7 +529,7 @@ export async function* runAgentLoop(
       const approved =
         options._testApprovalResult !== undefined
           ? options._testApprovalResult
-          : await registerApproval(callId, 60_000);
+          : await registerApproval(callId, 60_000, options.signal);
       if (!approved) {
         const rejection = "Rejected by user.";
         yield { type: "tool_result", callId, output: rejection, truncated: false };
@@ -592,6 +622,7 @@ export async function* runAgentLoop(
         try {
           result = await exec(tool, args, workspaceRoot, progressCb, recentReads, undefined, {
             followCrossHostRedirects: safetyProfile === "trusted",
+            signal: options.signal,
           });
         } finally {
           if (trackedPath && tool === "read_file") {
@@ -636,50 +667,62 @@ export async function* runAgentLoop(
       history.push(lastScreenshot);
     }
 
-    if (truncated) {
-      // Account for the content that was cut before being stored in history
-      trimmedAwayTokens += Math.ceil((output.length - cap) / 4);
-    }
   }
 
-  // Context pruning: when history grows large, truncate old tool_result content
-  // to keep the model's context window manageable for weak local models. Runs
-  // once per model turn, after every call in it: pruning mid-batch would
-  // revoke a read the model relied on when it planned the rest of the batch.
-  function pruneHistory(): void {
-    const nonSysMessages = history.filter((m) => m.role !== "system");
-    if (estimateTokens(nonSysMessages) + trimmedAwayTokens > 3_000) {
-      const toolResults = history.filter(
-        (m): m is Extract<InternalMessage, { role: "tool_result" }> => m.role === "tool_result",
-      );
-      const toTruncate = toolResults.slice(0, -2); // preserve last 2
-      for (const msg of toTruncate) {
-        if (!msg.content.endsWith("[…truncated]")) {
-          msg.content = msg.content.slice(0, 200) + " […truncated]";
-          for (const [readPath, readCallId] of fullReadCallIds) {
-            if (readCallId === msg.callId) {
-              recentReads.delete(readPath);
-              fullReadCallIds.delete(readPath);
-            }
-          }
+  // Context pruning: when history outgrows the model's budget, cut the oldest
+  // tool results to a stub until it fits. Runs once per model turn, after
+  // every call in it: pruning mid-batch would revoke a read the model relied
+  // on when it planned the rest of the batch.
+  //
+  // Never pruned: results the model hasn't been sent yet (index >= sentUpTo),
+  // or the latest few. Cutting a result before the model ever saw it meant
+  // parallel reads came back as 200-character stubs.
+  const contextBudget = options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS;
+  function pruneHistory(sentUpTo: number): void {
+    let total = estimateTokens(history.filter((m) => m.role !== "system"));
+    if (total <= contextBudget) return;
+    const toolResultIdx: number[] = [];
+    history.forEach((m, idx) => { if (m.role === "tool_result") toolResultIdx.push(idx); });
+    const prunable = toolResultIdx
+      .slice(0, -KEEP_RECENT_TOOL_RESULTS)
+      .filter((idx) => idx < sentUpTo);
+    for (const idx of prunable) {
+      if (total <= contextBudget) break;
+      const msg = history[idx] as Extract<InternalMessage, { role: "tool_result" }>;
+      if (msg.content.endsWith(PRUNED_MARK)) continue;
+      const beforeTokens = Math.ceil(msg.content.length / 4);
+      msg.content = msg.content.slice(0, PRUNED_KEEP_CHARS) + " " + PRUNED_MARK;
+      total -= beforeTokens - Math.ceil(msg.content.length / 4);
+      for (const [readPath, readCallId] of fullReadCallIds) {
+        if (readCallId === msg.callId) {
+          recentReads.delete(readPath);
+          fullReadCallIds.delete(readPath);
         }
       }
     }
   }
 
+  const stopped = () => options.signal?.aborted === true;
+
   for (let i = 0; i < MAX_ITERATIONS; i++) {
+    if (stopped()) return;
     // Provider step with failover: on a recoverable provider error, walk the
     // failover plan (each switch is surfaced as a model_fallback event) before
     // giving up. A switch does not consume an iteration.
     let result: ProviderStepResult;
+    // Everything before this index is what the model is about to see.
+    const sentUpTo = history.length;
     let activeStep = options.providerStep;
     let currentFrom = options.primaryLabel ?? "the selected model";
     let failoverIdx = 0;
     for (;;) {
       let rawResult: unknown;
       try {
-        rawResult = await activeStep(history, tools);
+        rawResult = await activeStep(history, tools, options.signal);
       } catch (err) {
+        // Stopped: the abort is the error, and failing over would start
+        // another paid request nobody asked for.
+        if (stopped()) return;
         const failoverErr = err instanceof Error ? err : new Error(String(err));
         const plan = options.failoverPlan;
         if (
@@ -778,14 +821,15 @@ export async function* runAgentLoop(
     // calls silently meant requested work never happened.
     if (result.type === "tool_calls") {
       for (const call of result.calls) {
+        if (stopped()) return;
         yield* handleToolCall(call.callId, call.tool, call.args, call.malformedError);
       }
-      pruneHistory();
+      pruneHistory(sentUpTo);
       continue;
     }
 
     yield* handleToolCall(result.callId, result.tool, result.args);
-    pruneHistory();
+    pruneHistory(sentUpTo);
   }
 
   yield {
