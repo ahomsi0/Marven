@@ -116,7 +116,9 @@ export function stepFromResponseOutput(output: ResponseOutputItem[], outputText:
 export async function openaiAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
-  model: string
+  model: string,
+  /** Stop: cancels the request. */
+  signal?: AbortSignal,
 ): Promise<ProviderStepResult> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY is not set in Settings");
@@ -139,7 +141,7 @@ export async function openaiAgentStep(
     // Stateless requests need the encrypted reasoning to replay it. The API now
     // returns it by default but still accepts asking for it explicitly.
     ...(isOpenAIReasoningModel(model) ? { include: ["reasoning.encrypted_content" as const] } : {}),
-  });
+  }, { signal });
 
   return stepFromResponseOutput(response.output, response.output_text ?? "");
 }

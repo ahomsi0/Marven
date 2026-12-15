@@ -494,10 +494,17 @@ export async function streamShellCommand(
   cwd: string,
   onChunk: (chunk: string) => void,
   timeoutMs = 30_000,
+  /** Kills the command when it aborts (Stop). */
+  signal?: AbortSignal,
 ): Promise<string> {
   return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve("[stopped before it started]");
+      return;
+    }
     let acc = "";
     let killed = false;
+    let stoppedByUser = false;
     let settled = false;
     let exitCode: number | null = null;
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -520,17 +527,27 @@ export async function streamShellCommand(
       // Stop listening to pipes a stray grandchild may still hold open.
       child.stdout?.destroy();
       child.stderr?.destroy();
-      const suffix = killed
+      signal?.removeEventListener("abort", onAbort);
+      const suffix = stoppedByUser
+        ? "\n[killed: stopped by the user]"
+        : killed
         ? `\n[killed: timed out after ${timeoutMs}ms]`
         : code === 0 ? "" : `\n[exit code: ${code}]`;
       resolve(acc.slice(0, COMMAND_OUTPUT_LIMIT - suffix.length) + suffix);
     };
 
-    const timer = setTimeout(() => {
+    const kill = () => {
+      if (killed || settled) return;
       killed = true;
       killProcessTree(child, "SIGKILL");
       graceTimer = setTimeout(() => finish(exitCode), KILL_SETTLE_MS);
-    }, timeoutMs);
+    };
+    const timer = setTimeout(kill, timeoutMs);
+    const onAbort = () => {
+      stoppedByUser = true;
+      kill();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
 
     const handle = (buf: Buffer) => {
       const chunk = buf.toString("utf8");
@@ -551,6 +568,7 @@ export async function streamShellCommand(
     child.on("error", (err) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", onAbort);
       clearTimeout(timer);
       if (graceTimer) clearTimeout(graceTimer);
       resolve(`Command failed to start: ${err.message}`);
@@ -644,6 +662,8 @@ export interface ToolRunOptions {
    * it on in the "trusted" profile.
    */
   followCrossHostRedirects?: boolean;
+  /** Stop: kills a running command. */
+  signal?: AbortSignal;
 }
 
 export async function executeTool(
@@ -840,7 +860,7 @@ export async function executeTool(
         return `SERVER LAUNCHING but no URL detected within 20s. Tell the user the server is starting in the background — they can try http://localhost:3000 or http://localhost:5173 once it's ready.`;
       }
 
-      const output = await streamShellCommand(cmd, cwd, (chunk) => onProgress?.(chunk));
+      const output = await streamShellCommand(cmd, cwd, (chunk) => onProgress?.(chunk), undefined, options.signal);
       return output || "(no output)";
     }
 

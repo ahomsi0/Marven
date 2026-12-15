@@ -74,10 +74,10 @@ describe("POST /api/chat", () => {
     expect(streamOllama).toHaveBeenCalledWith(body.messages, "llama3.2", "be brief", expect.anything());
   });
 
-  it("falls back to Groq for unknown providers, including prototype keys", async () => {
-    await POST(makeReq(chat("constructor")));
-    await POST(makeReq(chat("nonsense")));
-    expect(streamGroq).toHaveBeenCalledTimes(2);
+  it("refuses unknown providers, including prototype keys, instead of sending to Groq", async () => {
+    expect((await POST(makeReq(chat("constructor")))).status).toBe(400);
+    expect((await POST(makeReq(chat("nonsense")))).status).toBe(400);
+    expect(streamGroq).not.toHaveBeenCalled();
   });
 
   it("returns the provider's setup error as a JSON reply", async () => {

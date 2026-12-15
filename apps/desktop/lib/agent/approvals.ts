@@ -22,9 +22,15 @@ const pending = g.__marvenPending;
 
 /**
  * An approval that also says how far it reaches: "once", or "site" (this
- * site for the rest of the run, for browser actions). Rejected on timeout.
+ * site for the rest of the run, for browser actions). Rejected on timeout,
+ * and at once when `signal` aborts (Stop), so a stopped run doesn't wait out
+ * the timeout behind an approval card nobody will answer.
  */
-export function registerScopedApproval(callId: string, timeoutMs: number): Promise<ScopedAnswer> {
+export function registerScopedApproval(
+  callId: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<ScopedAnswer> {
   return new Promise((resolve) => {
     // Clean up any prior registration for this callId
     const existing = pending.get(callId);
@@ -33,18 +39,30 @@ export function registerScopedApproval(callId: string, timeoutMs: number): Promi
       existing.resolve({ accept: false, scope: "once" });
       pending.delete(callId);
     }
-    const timer = setTimeout(() => {
-      if (pending.has(callId)) {
-        pending.delete(callId);
-        resolve({ accept: false, scope: "once" });
-      }
-    }, timeoutMs);
-    pending.set(callId, { resolve, timer });
+    const deny = () => {
+      const entry = pending.get(callId);
+      if (entry?.resolve !== settle) return;
+      signal?.removeEventListener("abort", deny);
+      clearTimeout(entry.timer);
+      pending.delete(callId);
+      resolve({ accept: false, scope: "once" });
+    };
+    const settle: Resolver = (answer) => {
+      signal?.removeEventListener("abort", deny);
+      resolve(answer);
+    };
+    if (signal?.aborted) {
+      resolve({ accept: false, scope: "once" });
+      return;
+    }
+    const timer = setTimeout(deny, timeoutMs);
+    pending.set(callId, { resolve: settle, timer });
+    signal?.addEventListener("abort", deny, { once: true });
   });
 }
 
-export function registerApproval(callId: string, timeoutMs: number): Promise<boolean> {
-  return registerScopedApproval(callId, timeoutMs).then((answer) => answer.accept);
+export function registerApproval(callId: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
+  return registerScopedApproval(callId, timeoutMs, signal).then((answer) => answer.accept);
 }
 
 export function resolveApproval(callId: string, accept: boolean, scope: ApprovalScope = "once"): boolean {

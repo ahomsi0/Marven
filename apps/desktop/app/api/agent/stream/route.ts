@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { runAgentLoop } from "@/lib/agent/loop";
 import { defaultAgentModel, makeAgentProviderStep } from "@/lib/agent/providerRouting";
+import { agentContextBudget } from "@/lib/agent/contextBudget";
 import { TOOL_DEFINITIONS, executeTool } from "@/lib/agent/tools";
 import { mcpClient, mcpToolToDefinition } from "@/lib/mcpClient";
 import type { AIProvider, InternalMessage, HistoryMessage, MCPServer, ImageAttachment, Mention } from "@/types";
@@ -179,8 +180,8 @@ export async function POST(req: NextRequest) {
     .filter((t, idx, arr) => arr.findIndex((o) => o.provider === t.provider && o.model === t.model) === idx)
     .map((t) => ({
       label: `${t.provider}/${t.model}`,
-      providerStep: (msgs: InternalMessage[], tools: typeof TOOL_DEFINITIONS) =>
-        makeProviderStep(t.provider, t.model)(msgs, tools),
+      providerStep: (msgs: InternalMessage[], tools: typeof TOOL_DEFINITIONS, signal?: AbortSignal) =>
+        makeProviderStep(t.provider, t.model)(msgs, tools, signal),
     }));
 
   // Merge MCP tools from enabled servers. Read-only runs get none; in every
@@ -218,6 +219,14 @@ export async function POST(req: NextRequest) {
   // afterwards becomes a no-op and the agent loop stops early instead of
   // continuing to make paid provider calls nobody will read.
   let consumerGone = false;
+  // Stop: aborting this cancels the provider request, a running command and
+  // a pending approval inside the loop, not just the events after them.
+  const runAbort = new AbortController();
+  const endRun = () => {
+    consumerGone = true;
+    cancelBrowserCalls(runId);
+    runAbort.abort();
+  };
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -229,8 +238,7 @@ export async function POST(req: NextRequest) {
           ));
         } catch {
           // Enqueue after cancel throws — treat as disconnect.
-          consumerGone = true;
-          cancelBrowserCalls(runId);
+          endRun();
         }
       };
 
@@ -238,10 +246,8 @@ export async function POST(req: NextRequest) {
         emit("tool_progress", { type: "tool_progress", callId, chunk });
       };
 
-      const onDisconnect = () => {
-        consumerGone = true;
-        cancelBrowserCalls(runId);
-      };
+      const onDisconnect = endRun;
+      if (req.signal.aborted) endRun();
       req.signal.addEventListener("abort", onDisconnect, { once: true });
 
       try {
@@ -258,6 +264,8 @@ export async function POST(req: NextRequest) {
           safetyProfile,
           failoverPlan,
           primaryLabel: primaryLabelStr,
+          contextBudgetTokens: agentContextBudget(provider),
+          signal: runAbort.signal,
           mcpTools: mcpToolInfo,
           secrets,
           browser: browsing
@@ -296,8 +304,7 @@ export async function POST(req: NextRequest) {
       }
     },
     cancel() {
-      consumerGone = true;
-      cancelBrowserCalls(runId);
+      endRun();
     },
   });
 

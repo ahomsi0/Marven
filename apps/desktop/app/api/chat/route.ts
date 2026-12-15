@@ -1,22 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseCommand } from "@/lib/commandParser";
 import { executeCommand } from "@/lib/executeCommand";
-import { streamGroq, DEFAULT_MODEL as GROQ_DEFAULT_MODEL } from "@/lib/groq";
-import { streamOllama, DEFAULT_MODEL as OLLAMA_DEFAULT_MODEL } from "@/lib/ollama";
-import { streamNim, DEFAULT_MODEL as NIM_DEFAULT_MODEL } from "@/lib/nim";
-import { streamOpenRouter, DEFAULT_MODEL as OPENROUTER_DEFAULT_MODEL } from "@/lib/openrouter";
-import { streamOpenAI, DEFAULT_MODEL as OPENAI_DEFAULT_MODEL } from "@/lib/openai";
-import { streamAnthropic, DEFAULT_MODEL as ANTHROPIC_DEFAULT_MODEL } from "@/lib/anthropic";
-import { streamLMStudio, DEFAULT_MODEL as LMSTUDIO_DEFAULT_MODEL } from "@/lib/lmstudio";
-import { streamLlamaServer, DEFAULT_MODEL as LLAMASERVER_DEFAULT_MODEL } from "@/lib/llamaserver";
+import { providerStreamer } from "@/lib/providerStreams";
 import type { ChatRequest, ChatResponse, HistoryMessage } from "@/types";
-
-type StreamFn = (
-  messages: HistoryMessage[],
-  model: string,
-  systemPrompt: string | undefined,
-  signal: AbortSignal,
-) => ReadableStream<Uint8Array>;
 
 export async function POST(req: NextRequest) {
   let body: ChatRequest;
@@ -31,17 +17,11 @@ export async function POST(req: NextRequest) {
   }
 
   const messages: HistoryMessage[] = body.messages ?? [];
-  const provider = (body.provider ?? "groq").toLowerCase();
-  const defaultModel =
-    provider === "ollama"       ? OLLAMA_DEFAULT_MODEL :
-    provider === "nim"          ? NIM_DEFAULT_MODEL :
-    provider === "openrouter"   ? OPENROUTER_DEFAULT_MODEL :
-    provider === "openai"       ? OPENAI_DEFAULT_MODEL :
-    provider === "anthropic"    ? ANTHROPIC_DEFAULT_MODEL :
-    provider === "lmstudio"     ? LMSTUDIO_DEFAULT_MODEL :
-    provider === "llamaserver"  ? LLAMASERVER_DEFAULT_MODEL :
-    GROQ_DEFAULT_MODEL;
-  const model = body.model?.trim() || defaultModel;
+  const streamer = providerStreamer(body.provider);
+  if (!streamer) {
+    return NextResponse.json({ reply: `Unknown provider: ${body.provider}` }, { status: 400 });
+  }
+  const model = body.model?.trim() || streamer.defaultModel;
 
   // The latest user message is the last one in history
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
@@ -87,18 +67,6 @@ export async function POST(req: NextRequest) {
   // of streaming into the void. A synchronous throw (missing API key, …)
   // becomes a JSON `{ reply }`.
   const history = messages.slice(-20);
-  const streamers: Record<string, { start: StreamFn; failure: (msg: string) => string }> = {
-    ollama:      { start: streamOllama,      failure: (m) => `Marven couldn't reach Ollama: ${m}` },
-    nim:         { start: streamNim,         failure: (m) => `Marven couldn't reach NVIDIA NIM: ${m}` },
-    openrouter:  { start: streamOpenRouter,  failure: (m) => `Marven couldn't reach OpenRouter: ${m}` },
-    openai:      { start: streamOpenAI,      failure: (m) => `Marven couldn't reach OpenAI: ${m}` },
-    anthropic:   { start: streamAnthropic,   failure: (m) => `Marven couldn't reach Anthropic: ${m}` },
-    lmstudio:    { start: streamLMStudio,    failure: (m) => `LM Studio is not running. Start it and try again. (${m})` },
-    llamaserver: { start: streamLlamaServer, failure: (m) => `llama-server is not running. Start it and try again. (${m})` },
-    groq:        { start: streamGroq,        failure: (m) => `Marven couldn't reach Cloud models: ${m}` },
-  };
-  const streamer = Object.hasOwn(streamers, provider) ? streamers[provider] : streamers.groq;
-
   try {
     const stream = streamer.start(history, model, body.systemPrompt, req.signal);
     return new Response(stream, {

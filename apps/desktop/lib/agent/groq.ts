@@ -87,12 +87,28 @@ function toGroqMessages(
   }) as Array<Record<string, unknown>>;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits `ms`, or rejects with an AbortError as soon as `signal` aborts. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 export async function groqAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
   model: string,
+  /** Stop: cancels the request and any rate-limit wait. */
+  signal?: AbortSignal,
   _attempt = 0
 ): Promise<ProviderStepResult> {
   const key = process.env.GROQ_API_KEY;
@@ -111,6 +127,7 @@ export async function groqAgentStep(
       tool_choice: "auto",
       temperature: 0.2,
     }),
+    signal,
   });
 
   if (!res.ok) {
@@ -124,8 +141,8 @@ export async function groqAgentStep(
         const match = msg.match(/try again in ([\d.]+)s/i);
         if (match) waitMs = Math.ceil(parseFloat(match[1]) * 1000) + 500;
       } catch { /* ignore */ }
-      await sleep(waitMs);
-      return groqAgentStep(messages, tools, model, _attempt + 1);
+      await sleep(waitMs, signal);
+      return groqAgentStep(messages, tools, model, signal, _attempt + 1);
     }
     if (res.status === 429) {
       throw new Error("Rate limit reached. Too many retries — try again in a moment.");

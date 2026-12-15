@@ -150,7 +150,9 @@ export class OllamaToolsNotSupportedError extends Error {
 export async function ollamaAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
-  model: string
+  model: string,
+  /** Stop: cancels the request. */
+  signal?: AbortSignal,
 ): Promise<ProviderStepResult> {
   if (SMALL_MODEL_RE.test(model)) {
     throw new OllamaToolsNotSupportedError(model);
@@ -170,8 +172,10 @@ export async function ollamaAgentStep(
         tools: tools.map((t) => ({ type: "function", function: t })),
         stream: false,
       }),
+      signal,
     });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     throw new Error(`Could not connect to Ollama at ${base}. Make sure it is running: ollama serve`);
   }
 
