@@ -17,6 +17,12 @@ rebuild({
   buildPath: path.resolve(__dirname, '..'),
   electronVersion: require('../package.json').devDependencies.electron.replace(/^[^\d]*/, ''),
   onlyModules: ['better-sqlite3'],
+  // Always rebuild. @electron/rebuild skips a module whose build/Release/
+  // .forge-meta says it is already built for this Electron, but `npm rebuild`
+  // (run by `npm test`'s pretest) swaps in the plain-Node binary and leaves
+  // that marker behind, so without this the Node build is silently kept and
+  // later packaged into the app.
+  force: true,
 })
   .then(() => console.log('rebuild ok'))
   .catch((e) => {

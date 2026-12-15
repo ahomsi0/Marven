@@ -54,6 +54,17 @@ const logCapture = createLogCapture({
 });
 patchConsole(logCapture);
 
+// The embedded Next.js server runs in this process too. Log stray errors (so
+// "Report a problem" and main.log include them) instead of letting Electron
+// show its modal "A JavaScript error occurred in the main process" box, and
+// keep a rejected promise from going unnoticed.
+process.on('uncaughtException', (err) => {
+  console.error('[Marven] Uncaught exception in the main process:', err && err.stack ? err.stack : err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[Marven] Unhandled promise rejection in the main process:', reason && reason.stack ? reason.stack : reason);
+});
+
 // ── Linux: XWayland while Mini Me is on ──────────────────────────────────────
 // Under native Wayland, Mini Me can't move (setPosition/setBounds are ignored)
 // and click-through isn't reliable; under XWayland both work. The display
@@ -275,6 +286,7 @@ let tray = null;
 let companion = null;
 let isQuitting = false;
 let updateReady = false;
+const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 // Unsaved-edits guard. `unsavedCheckPassed` is set once the user has agreed to
 // quit (or nothing was unsaved); `skipUnsavedCheck` marks quits that must not
 // be blocked by a dialog (installing an update, a signal, an XWayland relaunch).
@@ -684,9 +696,21 @@ ipcMain.handle('get-recent-logs', (event) => {
   if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return [];
   return redactLines(logCapture.recent(), { homeDir: os.homedir() });
 });
+// checkForUpdates() rejects on network errors; the 'error' event already
+// reports them to the window, so only log here.
+function checkForUpdatesSafely() {
+  try {
+    const pending = autoUpdater.checkForUpdates();
+    if (pending && typeof pending.catch === 'function') {
+      pending.catch((err) => console.warn('[Marven] Update check failed:', err && err.message ? err.message : err));
+    }
+  } catch (err) {
+    console.warn('[Marven] Update check failed:', err && err.message ? err.message : err);
+  }
+}
 ipcMain.handle('check-for-updates', () => {
   if (isDev) return { status: 'dev' };
-  autoUpdater.checkForUpdates();
+  checkForUpdatesSafely();
   return { status: 'checking' };
 });
 ipcMain.handle('install-update', () => {
@@ -807,7 +831,15 @@ function createWindow() {
   mainWindow.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {
     if (!isMainFrame) return;
     if (loadRetries >= MAX_LOAD_RETRIES) {
-      console.error('[Marven] Giving up loading the app UI after', loadRetries, 'attempts (last error', code, desc, ')');
+      if (loadRetries === MAX_LOAD_RETRIES) {
+        loadRetries++; // report once
+        console.error('[Marven] Giving up loading the app UI after', MAX_LOAD_RETRIES, 'attempts (last error', code, desc, ')');
+        dialog.showErrorBox(
+          'Marven could not start',
+          `Marven's window could not reach its local server (${desc || code}).\n\n` +
+            `Quit and open Marven again. If this keeps happening, the log is in:\n${path.join(app.getPath('userData'), 'logs')}`,
+        );
+      }
       return;
     }
     loadRetries++;
@@ -817,6 +849,28 @@ function createWindow() {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.loadURL(`http://localhost:${appPort}`);
     }, 1500);
+  });
+
+  // A crashed renderer leaves a blank window: reload it, but stop after a few
+  // crashes in a minute so a page that crashes on load can't loop forever.
+  let rendererCrashTimes = [];
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    console.error('[Marven] Main window renderer gone:', details.reason, 'exit code', details.exitCode);
+    if (details.reason === 'clean-exit' || isQuitting) return;
+    const now = Date.now();
+    rendererCrashTimes = rendererCrashTimes.filter((t) => now - t < 60_000);
+    rendererCrashTimes.push(now);
+    if (rendererCrashTimes.length > 3) {
+      dialog.showErrorBox(
+        'Marven keeps crashing',
+        `Marven's window crashed ${rendererCrashTimes.length} times in a minute, so it won't reload again automatically.\n\n` +
+          `Quit and open Marven again. The log is in:\n${path.join(app.getPath('userData'), 'logs')}`,
+      );
+      return;
+    }
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.reload();
+    }, 500);
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
@@ -1405,8 +1459,9 @@ app.whenReady().then(async () => {
 
   if (!isDev) {
     // Keep automatic downloads enabled by design. electron-updater verifies
-    // provider metadata and artifact signatures when the release is signed;
-    // release CI now refuses tagged unsigned macOS/Windows artifacts.
+    // provider metadata and artifact signatures when the release is signed.
+    // Releases are not code-signed yet (build.yml sets ALLOW_UNSIGNED_RELEASE),
+    // so today only the SHA-512 in latest*.yml is checked.
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.allowDowngrade = false;
@@ -1446,7 +1501,10 @@ app.whenReady().then(async () => {
       if (mainWindow) mainWindow.webContents.send('update-status', { type: 'error', message: err.message });
     });
 
-    autoUpdater.checkForUpdates();
+    checkForUpdatesSafely();
+    // Marven often stays open for weeks in the menu bar; check again
+    // periodically instead of only at launch.
+    setInterval(checkForUpdatesSafely, UPDATE_CHECK_INTERVAL_MS);
   }
 
   // Content-Security-Policy for the renderer. The renderer only ever loads our

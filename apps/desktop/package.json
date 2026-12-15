@@ -17,7 +17,7 @@
     "test:watch": "vitest",
     "postinstall": "node scripts/fix-node-pty-perms.js && node scripts/rebuild-native.js",
     "rebuild:native": "node scripts/rebuild-native.js",
-    "electron:build": "next build && node scripts/prepare-standalone.js && node scripts/fix-node-pty-perms.js && electron-builder",
+    "electron:build": "node scripts/rebuild-native.js && next build && node scripts/prepare-standalone.js && node scripts/fix-node-pty-perms.js && electron-builder",
     "release:check": "node scripts/verify-release-config.js"
   },
   "build": {

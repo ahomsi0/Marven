@@ -61,6 +61,13 @@ jobs:
         env:
           ALLOW_UNSIGNED_RELEASE: "true"
 
+      # `npm test` (its pretest) rebuilds better-sqlite3 for plain Node, and
+      # `next build` copies node_modules into the standalone server that ships
+      # inside the app, where it runs in Electron. Rebuild for Electron again
+      # first; after-pack.js then checks the packaged copy loads in Electron.
+      - name: Rebuild native modules for Electron
+        run: npm run rebuild:native
+
       - name: Build Next.js (standalone)
         run: npm run build
 

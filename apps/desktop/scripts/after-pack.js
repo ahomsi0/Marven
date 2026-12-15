@@ -5,6 +5,7 @@
  */
 const fs   = require("fs");
 const path = require("path");
+const { verifyBetterSqlite } = require("./verify-native-runtime");
 
 function copyDir(src, dest) {
   if (!fs.existsSync(src)) return;
@@ -36,4 +37,25 @@ module.exports = async (context) => {
   copyDir(standalone, dest);
   copyDir(staticDir, path.join(dest, ".next", "static"));
   console.log("[after-pack] Done.");
+
+  // The server runs inside Electron, so its better-sqlite3 must load there.
+  // Only checkable when this machine can run the target's binaries.
+  const { Arch } = require("electron-builder");
+  const targetArch = Arch[context.arch];
+  if (targetArch !== process.arch) {
+    console.warn(`[after-pack] Skipping the native module check: building ${targetArch} on ${process.arch}.`);
+    return;
+  }
+  const result = verifyBetterSqlite(dest);
+  if (result.ok === true) {
+    console.log(`[after-pack] better-sqlite3 loads in Electron (NODE_MODULE_VERSION ${result.abi}).`);
+  } else if (result.ok === null) {
+    console.warn(`[after-pack] Could not check better-sqlite3: ${result.reason}`);
+  } else {
+    throw new Error(
+      `[after-pack] The packaged better-sqlite3 does not load in Electron, so conversation storage ` +
+        `and the codebase index would fail in this build. Run \`npm run rebuild:native\` before ` +
+        `\`next build\`.\n${result.reason}`,
+    );
+  }
 };
