@@ -31,6 +31,13 @@ export function conversationDbPath(): string {
   return path.join(base, "conversations.db");
 }
 
+/** True when timestamp `a` is strictly earlier than `b` (unparseable = not older). */
+function isOlder(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta < tb;
+}
+
 export class ConversationStore {
   private db: Database.Database;
   private nextSeqStmt: Database.Statement;
@@ -39,7 +46,6 @@ export class ConversationStore {
   private removeStmt: Database.Statement;
   private listStmt: Database.Statement;
   private countStmt: Database.Statement;
-  private allIdsStmt: Database.Statement;
 
   constructor(dbPath = conversationDbPath()) {
     this.db = new Database(dbPath);
@@ -56,7 +62,7 @@ export class ConversationStore {
     this.nextSeqStmt = this.db.prepare(
       "SELECT COALESCE(MAX(seq), 0) + 1 AS s FROM conversations",
     );
-    this.seqOfStmt = this.db.prepare("SELECT seq FROM conversations WHERE id = ?");
+    this.seqOfStmt = this.db.prepare("SELECT seq, updated_at FROM conversations WHERE id = ?");
     this.upsertStmt = this.db.prepare(
       `INSERT INTO conversations (id, seq, updated_at, data)
        VALUES (?, ?, ?, ?)
@@ -65,7 +71,6 @@ export class ConversationStore {
     this.removeStmt = this.db.prepare("DELETE FROM conversations WHERE id = ?");
     this.listStmt = this.db.prepare("SELECT data FROM conversations ORDER BY seq ASC");
     this.countStmt = this.db.prepare("SELECT COUNT(*) AS c FROM conversations");
-    this.allIdsStmt = this.db.prepare("SELECT id FROM conversations");
   }
 
   listAll(): ConversationDoc[] {
@@ -84,34 +89,35 @@ export class ConversationStore {
   }
 
   /**
-   * Full sync: upsert every conversation (first-seen order preserved via the
-   * seq column; updates keep their original position), then remove rows whose
-   * ids are absent from the payload so deletions propagate.
+   * Upsert the given conversations (first-seen order preserved via the seq
+   * column; updates keep their original position) and delete the tombstoned
+   * ids. Rows absent from the payload are left alone: a payload is not proof
+   * that anything else was deleted (a window whose local copy was empty or
+   * corrupt would otherwise wipe the whole database), and clients may send
+   * only the conversations that changed. Deletions travel as tombstones.
+   *
+   * A document older than the stored copy (by `updatedAt`) is ignored, so a
+   * stale window can't overwrite newer edits made elsewhere.
    */
-  replaceAll(convs: ConversationDoc[], deletedIds: string[] = []): void {
+  upsertMany(convs: ConversationDoc[], deletedIds: string[] = []): void {
     const deleted = new Set(deletedIds);
     const tx = this.db.transaction((docs: ConversationDoc[]) => {
       for (const doc of docs) {
         if (!doc || typeof doc.id !== "string" || !doc.id) continue;
-        // Tombstoned by the client: never (re-)insert, the sweep below drops it.
+        // Tombstoned by the client: never (re-)insert.
         if (deleted.has(doc.id)) continue;
         const updatedAt =
           typeof doc.updatedAt === "string" && doc.updatedAt
             ? doc.updatedAt
             : new Date().toISOString();
-        const existing = this.seqOfStmt.get(doc.id) as { seq: number } | undefined;
+        const existing = this.seqOfStmt.get(doc.id) as
+          | { seq: number; updated_at: string }
+          | undefined;
+        if (existing && isOlder(updatedAt, existing.updated_at)) continue;
         const seq = existing?.seq ?? (this.nextSeqStmt.get() as { s: number }).s;
         this.upsertStmt.run(doc.id, seq, updatedAt, JSON.stringify(doc));
       }
-      // Deletion sync: anything not in the incoming payload is gone.
-      const keep = new Set(
-        docs
-          .map((d) => d?.id)
-          .filter((id): id is string => typeof id === "string" && !deleted.has(id)),
-      );
-      for (const row of this.allIdsStmt.all() as Array<{ id: string }>) {
-        if (!keep.has(row.id)) this.removeStmt.run(row.id);
-      }
+      for (const id of deleted) this.removeStmt.run(id);
     });
     tx(convs);
   }

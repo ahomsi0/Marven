@@ -10,9 +10,11 @@ import {
  *
  * GET  → { conversations: [...] }   full list in stored order
  * PUT  → body { conversations, tombstones? }
- *          full sync (upsert + deletion propagation). `tombstones` lists
- *          client-side deletions ({ id, deletedAt }[]): those ids are removed
- *          and never re-inserted from a stale payload.
+ *          upsert the given conversations (usually only the changed ones;
+ *          rows not in the payload are kept, and a copy older than the stored
+ *          one is ignored). `tombstones` lists client-side deletions
+ *          ({ id, deletedAt }[]): those ids are removed and never re-inserted
+ *          from a stale payload. Deletion happens ONLY through tombstones.
  *        body { tombstones } (no conversations)
  *          delete-only request, used when a full payload is too large to send
  *          while the page is unloading.
@@ -72,7 +74,7 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    getConversationStore().replaceAll(incoming as ConversationDoc[], deletedIds);
+    getConversationStore().upsertMany(incoming as ConversationDoc[], deletedIds);
     return NextResponse.json({ ok: true, count: incoming.length });
   } catch (err) {
     return NextResponse.json(

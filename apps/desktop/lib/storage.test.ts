@@ -70,3 +70,31 @@ describe("saveConversations", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe("loadConversations: messages saved mid-reply", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("clears the streaming flag and drops empty interrupted bubbles", () => {
+    localStorage.setItem(
+      "marven_conversations",
+      JSON.stringify([
+        {
+          id: "c1",
+          name: "x",
+          mode: "chat",
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-01T00:00:00Z",
+          messages: [
+            { id: "u", role: "user", content: "hi", timestamp: "2026-01-01T00:00:00Z" },
+            { id: "a", role: "assistant", content: "partial answer", isStreaming: true, timestamp: "2026-01-01T00:00:01Z" },
+            { id: "e", role: "assistant", content: "  ", isStreaming: true, timestamp: "2026-01-01T00:00:02Z" },
+          ],
+        },
+      ]),
+    );
+    const [c] = loadConversations();
+    expect(c.messages.map((m) => m.id)).toEqual(["u", "a"]);
+    expect(c.messages[1].isStreaming).toBe(false);
+    expect(c.messages[1].content).toBe("partial answer");
+  });
+});

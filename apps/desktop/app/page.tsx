@@ -66,6 +66,7 @@ import {
   readChatReply,
 } from "@/lib/chatErrors";
 import { parseChatStream } from "@/lib/chatStream";
+import { listUnsavedFiles } from "@/lib/unsavedFiles";
 import { getSystemPrompt } from "@/lib/systemPrompt";
 import { parseRememberCommand } from "@/lib/memoryHelpers";
 import { parseTimer, detectClipboardAction, clipboardPrompt } from "@/lib/chatIntents";
@@ -183,6 +184,8 @@ const SCREEN_RE = /^(?:what(?:'s| is) on (?:my )?(?:screen|display)|analyze (?:m
 
 /** How long a Mini Me hand-off waits for its conversation to settle before falling back to filling in the input. */
 const AUTOSTART_TIMEOUT_MS = 15_000;
+// While a reply streams, write conversations to localStorage at most this often.
+const STREAMING_LOCAL_SAVE_MS = 1_000;
 
 // ─── Weather detection regex ──────────────────────────────────────────────────
 const WEATHER_RE = /what(?:'s| is) the weather|how(?:'s| is) the weather|weather today/i;
@@ -380,6 +383,25 @@ export default function Home() {
   const memoriesFetchSeqRef = useRef(0);
 
   const persistAgentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The debounced agent-session write that hasn't run yet; flushed on quit so
+  // the last 450ms of edits (tabs, unsaved buffers, agent thread) aren't lost.
+  const persistAgentWriteRef = useRef<(() => void) | null>(null);
+
+  // Quit guard: the main process asks for this list before quitting or closing
+  // the window, and warns when files have edits that aren't saved to disk.
+  const fileBuffersRef = useRef(fileBuffers);
+  fileBuffersRef.current = fileBuffers;
+  useEffect(() => {
+    const w = window as typeof window & { __marvenUnsavedFiles?: () => string[] };
+    w.__marvenUnsavedFiles = () =>
+      listUnsavedFiles([
+        fileBuffersRef.current,
+        ...[...agentEditorByConvRef.current.values()].map((e) => e.fileBuffers),
+      ]);
+    return () => {
+      delete w.__marvenUnsavedFiles;
+    };
+  }, []);
   const watchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWatchPathsRef = useRef<Set<string>>(new Set());
   const ignoreWorkspaceEventsRef = useRef<Set<string>>(new Set());
@@ -487,17 +509,19 @@ export default function Home() {
     if (convs.length > 0) {
       setActiveConversationId(convs[convs.length - 1].id);
     }
-    // SQLite hydration: merge the durable server copy with the local snapshot.
-    // Per-conversation updatedAt comparison means newer edits on either side
-    // win, so this is safe even if the user starts typing before it resolves.
+    // SQLite hydration: merge the durable server copy into the CURRENT list
+    // (not the snapshot loaded above), so chats created, messages sent or the
+    // greeting added while the request was in flight survive. Per-conversation
+    // updatedAt comparison means newer edits on either side win.
     hydrateConversationsFromServer(convs)
-      .then((merged) => {
-        if (merged && merged.length > 0) {
-          setConversations(merged);
-          setActiveConversationId((cur) =>
-            merged.some((c) => c.id === cur) ? cur : merged[merged.length - 1].id,
-          );
-        }
+      .then((apply) => {
+        if (!apply) return;
+        setConversations(apply);
+        setActiveConversationId((cur) => {
+          const merged = apply(conversationsRef.current);
+          if (cur && merged.some((c) => c.id === cur)) return cur;
+          return merged.length > 0 ? merged[merged.length - 1].id : cur;
+        });
       })
       .catch(() => {});
     setFolders(loadConversationFolders());
@@ -592,6 +616,39 @@ export default function Home() {
   }, [workspaceRoot, activeConversationId, memoryRefreshTick]);
 
   // ─── Persist conversations on change ───────────────────────────────────────
+  // localStorage writes are synchronous and serialize every conversation, so
+  // while a reply streams they're throttled to one per second (trailing, latest
+  // state wins) instead of one per token. Anything still pending is written on
+  // the way out (pagehide / beforeunload) so a quit mid-reply loses nothing.
+  const pendingLocalSaveRef = useRef<Conversation[] | null>(null);
+  const localSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const writeConversationsLocally = useCallback((list: Conversation[]) => {
+    const result = saveConversations(list);
+    if (result.trimmed) {
+      setStorageWarning(
+        "Storage is nearly full — image and document attachments won't be saved across restarts. Older conversations still persist as text.",
+      );
+    }
+  }, []);
+  const flushLocalConversationSave = useCallback(() => {
+    if (localSaveTimerRef.current) {
+      clearTimeout(localSaveTimerRef.current);
+      localSaveTimerRef.current = null;
+    }
+    const pending = pendingLocalSaveRef.current;
+    pendingLocalSaveRef.current = null;
+    if (pending) writeConversationsLocally(pending);
+  }, [writeConversationsLocally]);
+  useEffect(() => {
+    window.addEventListener("pagehide", flushLocalConversationSave);
+    window.addEventListener("beforeunload", flushLocalConversationSave);
+    return () => {
+      window.removeEventListener("pagehide", flushLocalConversationSave);
+      window.removeEventListener("beforeunload", flushLocalConversationSave);
+      flushLocalConversationSave();
+    };
+  }, [flushLocalConversationSave]);
+
   useEffect(() => {
     // Skip the first run (mount): it corresponds to the initial empty state and
     // the value just loaded from storage — persisting either is pointless, and
@@ -602,16 +659,27 @@ export default function Home() {
       conversationsHydratedRef.current = true;
       return;
     }
-    const result = saveConversations(conversations);
-    if (result.trimmed) {
-      setStorageWarning(
-        "Storage is nearly full — image and document attachments won't be saved across restarts. Older conversations still persist as text.",
-      );
-    }
-    // Durable copy → SQLite (debounced). localStorage stays as the fast local
-    // snapshot; the server database removes the ~5MB quota ceiling.
+    // Durable copy → SQLite (debounced, changed conversations only).
+    // localStorage stays as the fast local snapshot; the server database
+    // removes the ~5MB quota ceiling.
     scheduleServerPush(conversations);
-  }, [conversations]);
+
+    const streaming = conversations.some((c) => c.messages[c.messages.length - 1]?.isStreaming);
+    if (streaming) {
+      pendingLocalSaveRef.current = conversations;
+      if (!localSaveTimerRef.current) {
+        localSaveTimerRef.current = setTimeout(() => {
+          localSaveTimerRef.current = null;
+          const pending = pendingLocalSaveRef.current;
+          pendingLocalSaveRef.current = null;
+          if (pending) writeConversationsLocally(pending);
+        }, STREAMING_LOCAL_SAVE_MS);
+      }
+      return;
+    }
+    pendingLocalSaveRef.current = conversations;
+    flushLocalConversationSave();
+  }, [conversations, writeConversationsLocally, flushLocalConversationSave]);
 
   useEffect(() => {
     if (!activeConversationId) {
@@ -648,8 +716,7 @@ export default function Home() {
     const owner = lastAgentConvIdRef.current;
     if (!owner) return;
     if (persistAgentTimerRef.current) clearTimeout(persistAgentTimerRef.current);
-    persistAgentTimerRef.current = setTimeout(() => {
-      persistAgentTimerRef.current = null;
+    const write = () => {
       const file = loadAgentSessionsFile();
       saveAgentSessionsFile(
         upsertPersistedSession(file, owner, {
@@ -659,11 +726,37 @@ export default function Home() {
           buffers: buffersToEntries(fileBuffers),
         }),
       );
+    };
+    persistAgentWriteRef.current = write;
+    persistAgentTimerRef.current = setTimeout(() => {
+      persistAgentTimerRef.current = null;
+      persistAgentWriteRef.current = null;
+      write();
     }, 450);
     return () => {
+      // Cancel only the timer: the next run replaces the pending write, and
+      // the unload listener below still flushes it if the app quits first.
       if (persistAgentTimerRef.current) clearTimeout(persistAgentTimerRef.current);
     };
   }, [agentStreamMessages, openTabs, activeTabIndex, fileBuffers, activeConversationId, activeMode]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (persistAgentTimerRef.current) {
+        clearTimeout(persistAgentTimerRef.current);
+        persistAgentTimerRef.current = null;
+      }
+      const write = persistAgentWriteRef.current;
+      persistAgentWriteRef.current = null;
+      write?.();
+    };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+    };
+  }, []);
 
   // When the active conversation changes (or we enter agent mode), swap the
   // agent stream's messages AND the editor state (tabs, buffers, workspace
@@ -2433,6 +2526,7 @@ export default function Home() {
         clearTimeout(persistAgentTimerRef.current);
         persistAgentTimerRef.current = null;
       }
+      persistAgentWriteRef.current = null;
     }
     agentMessagesByConvRef.current.delete(id);
     agentEditorByConvRef.current.delete(id);

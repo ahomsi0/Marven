@@ -7,10 +7,12 @@
 // Hydration merges both sources per-conversation by `updatedAt` so offline or
 // pre-upgrade local history is never clobbered by an older server snapshot.
 // Pushes are debounced — the persist effect fires on every streamed delta —
-// and flushed (keepalive) when the page is hidden or unloading.
+// send only the conversations that changed since the last successful push, and
+// are flushed (keepalive) when the page is hidden or unloading. The server
+// never infers deletions from a payload: they travel only as tombstones.
 
 import type { Conversation } from "@/types";
-import { hydrateMessage } from "@/lib/storage";
+import { hydrateMessage, settleInterruptedMessages } from "@/lib/storage";
 
 const PUSH_DEBOUNCE_MS = 800;
 const SYNC_URL = "/api/storage/conversations";
@@ -139,7 +141,7 @@ function asConversation(raw: unknown): Conversation | null {
     ...(r as unknown as Conversation),
     // JSON carries timestamps as ISO strings; the UI expects Date objects.
     messages: Array.isArray(r.messages)
-      ? (r.messages as Record<string, unknown>[]).map(hydrateMessage)
+      ? settleInterruptedMessages((r.messages as Record<string, unknown>[]).map(hydrateMessage))
       : [],
   };
 }
@@ -182,16 +184,27 @@ export function mergeConversations(
 }
 
 /**
- * Fetch the server copy and merge it with the freshly-loaded localStorage
- * list. Returns the list to adopt, or null when the server is unavailable
- * (caller keeps its local-only state).
+ * Turns the current conversation list into the merged one. Apply it inside a
+ * state updater (`setConversations(apply)`) so anything created or edited
+ * while the server request was in flight is merged rather than overwritten.
+ */
+export type ApplyServerMerge = (current: Conversation[]) => Conversation[];
+
+/**
+ * Fetch the server copy and return a function that merges it into whatever the
+ * conversation list is by the time it resolves. Returns null when there is
+ * nothing to adopt (server unavailable, or empty and being migrated from
+ * `local`); the caller keeps its local state.
+ *
+ * `local` is the list loaded from localStorage at startup: it seeds deletion
+ * tracking and is what gets migrated to an empty server.
  *
  * See `mergeConversations` for the merge rules; tombstoned (user-deleted)
  * ids are excluded from the result.
  */
 export async function hydrateConversationsFromServer(
   local: Conversation[],
-): Promise<Conversation[] | null> {
+): Promise<ApplyServerMerge | null> {
   // Baseline for deletion detection: anything that later disappears from the
   // list was deleted by the user. Tombstoned ids never enter the baseline.
   const initialTombstoned = tombstoneIdSet();
@@ -218,15 +231,23 @@ export async function hydrateConversationsFromServer(
   }
 
   const tombstoned = tombstoneIdSet();
-  const merged = mergeConversations(local, serverDocs, tombstoned);
 
   // The server still holds conversations the user deleted: tell it to drop them.
   if (serverDocs.some((d) => typeof d.id === "string" && tombstoned.has(d.id))) {
     void sendDeletions();
   }
 
-  lastKnownIds = new Set(merged.map((c) => c.id));
-  return merged;
+  return (current) => {
+    // Re-read tombstones: the user may have deleted something meanwhile.
+    const merged = mergeConversations(current, serverDocs, tombstoneIdSet());
+    const fromCurrent = new Set(current);
+    for (const c of merged) {
+      // Adopted server copies are already stored: don't upload them again.
+      if (!fromCurrent.has(c)) pushedConversations.add(c);
+    }
+    for (const c of merged) lastKnownIds?.add(c.id);
+    return merged;
+  };
 }
 
 // ─── Push ────────────────────────────────────────────────────────────────────
@@ -234,20 +255,42 @@ export async function hydrateConversationsFromServer(
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPayload: Conversation[] | null = null;
 
+// Conversation objects the server is known to hold. State updates replace a
+// changed conversation with a new object, so anything not in here changed
+// since the last successful push. Streaming a reply then uploads one
+// conversation instead of rewriting every row.
+let pushedConversations = new WeakSet<Conversation>();
+// Tombstone list as last acknowledged by the server, to skip no-op pushes.
+let lastSentTombstones = "[]";
+
+function changedSince(convs: Conversation[]): Conversation[] {
+  return convs.filter((c) => !pushedConversations.has(c));
+}
+
+function tombstonesJson(): string {
+  return JSON.stringify(loadTombstones());
+}
+
 function buildBody(convs: Conversation[]): string {
   return JSON.stringify({ conversations: convs, tombstones: loadTombstones() });
 }
 
 async function doPush(convs: Conversation[]): Promise<void> {
+  const changed = changedSince(convs);
+  const tombs = tombstonesJson();
+  if (changed.length === 0 && tombs === lastSentTombstones) return;
   try {
     const res = await fetch(SYNC_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: buildBody(convs),
+      body: buildBody(changed),
     });
     if (!res.ok) {
       console.warn("[Marven] conversation sync failed:", res.status);
+      return; // not marked as pushed: the next change retries them
     }
+    for (const c of changed) pushedConversations.add(c);
+    lastSentTombstones = tombs;
   } catch {
     console.warn("[Marven] conversation sync unavailable (server unreachable)");
   }
@@ -296,9 +339,10 @@ export async function pushConversationsToServer(convs: Conversation[]): Promise<
 
 /**
  * Send any pending debounced push right now using a keepalive request so it
- * survives the page being closed. Browsers cap keepalive bodies at 64KB; when
- * the full list is larger, only the (small) deletions go out — localStorage
- * already holds the full snapshot and the next launch merges it.
+ * survives the page being closed. Only changed conversations are sent, so this
+ * is usually small; browsers cap keepalive bodies at 64KB, and when it is
+ * larger only the deletions go out — localStorage already holds the full
+ * snapshot and the next launch merges it.
  */
 export function flushPendingPush(): void {
   if (!pushTimer && !pendingPayload) return;
@@ -310,7 +354,9 @@ export function flushPendingPush(): void {
   pendingPayload = null;
   if (!payload || typeof fetch !== "function") return;
 
-  const body = buildBody(payload);
+  const changed = changedSince(payload);
+  if (changed.length === 0 && tombstonesJson() === lastSentTombstones) return;
+  const body = buildBody(changed);
   if (body.length > KEEPALIVE_BODY_LIMIT) {
     void sendDeletions(true);
     return;
@@ -334,6 +380,8 @@ export function __resetSyncStateForTests(): void {
   pendingPayload = null;
   tombstones = null;
   lastKnownIds = null;
+  pushedConversations = new WeakSet();
+  lastSentTombstones = "[]";
 }
 
 // Flush on the way out. visibilitychange→hidden is the most reliable signal;

@@ -36,36 +36,56 @@ describe("ConversationStore (SQLite)", () => {
   });
 
   it("round-trips conversations preserving array order", () => {
-    store.replaceAll([conv("a"), conv("b"), conv("c")]);
+    store.upsertMany([conv("a"), conv("b"), conv("c")]);
     expect(store.listAll().map((c) => c.id)).toEqual(["a", "b", "c"]);
     expect(store.count()).toBe(3);
   });
 
   it("keeps an updated conversation's original position", () => {
-    store.replaceAll([conv("a"), conv("b"), conv("c")]);
-    store.replaceAll([conv("a"), conv("b", "2026-02-02T00:00:00Z", { name: "conv b v2" }), conv("c")]);
+    store.upsertMany([conv("a"), conv("b"), conv("c")]);
+    store.upsertMany([conv("a"), conv("b", "2026-02-02T00:00:00Z", { name: "conv b v2" }), conv("c")]);
     const list = store.listAll();
     expect(list.map((c) => c.id)).toEqual(["a", "b", "c"]);
     expect(list[1].name).toBe("conv b v2");
     expect(list[1].updatedAt).toBe("2026-02-02T00:00:00Z");
   });
 
-  it("propagates deletions (ids absent from the payload are removed)", () => {
-    store.replaceAll([conv("a"), conv("b")]);
-    store.replaceAll([conv("b")]);
+  it("keeps conversations that are absent from the payload", () => {
+    store.upsertMany([conv("a"), conv("b")]);
+    store.upsertMany([conv("b")]);
+    expect(store.listAll().map((c) => c.id)).toEqual(["a", "b"]);
+  });
+
+  it("an empty payload deletes nothing (a window with empty local storage can't wipe the database)", () => {
+    store.upsertMany([conv("a"), conv("b")]);
+    store.upsertMany([]);
+    expect(store.count()).toBe(2);
+  });
+
+  it("deletes tombstoned ids", () => {
+    store.upsertMany([conv("a"), conv("b")]);
+    store.upsertMany([], ["a"]);
     expect(store.listAll().map((c) => c.id)).toEqual(["b"]);
-    expect(store.count()).toBe(1);
+  });
+
+  it("ignores a copy older than the stored one", () => {
+    store.upsertMany([conv("a", "2026-05-01T00:00:00Z", { name: "newer" })]);
+    store.upsertMany([conv("a", "2026-01-01T00:00:00Z", { name: "stale" })]);
+    expect(store.listAll()[0].name).toBe("newer");
+    // Same timestamp still applies (edits that don't bump updatedAt).
+    store.upsertMany([conv("a", "2026-05-01T00:00:00Z", { name: "renamed" })]);
+    expect(store.listAll()[0].name).toBe("renamed");
   });
 
   it("appends newly seen conversations after existing ones", () => {
-    store.replaceAll([conv("a")]);
-    store.replaceAll([conv("a"), conv("new")]);
+    store.upsertMany([conv("a")]);
+    store.upsertMany([conv("a"), conv("new")]);
     expect(store.listAll().map((c) => c.id)).toEqual(["a", "new"]);
   });
 
   it("preserves heavy payloads like base64 attachments verbatim", () => {
     const bigAttachment = "data:image/png;base64," + "A".repeat(300_000); // far past localStorage quota
-    store.replaceAll([
+    store.upsertMany([
       conv("img", "2026-01-01T00:00:00Z", {
         messages: [{ id: "m1", role: "user", content: "pic", attachments: [{ base64: bigAttachment }] }],
       }),
@@ -76,7 +96,7 @@ describe("ConversationStore (SQLite)", () => {
   });
 
   it("skips corrupt rows instead of failing the listing", async () => {
-    store.replaceAll([conv("good")]);
+    store.upsertMany([conv("good")]);
     // Corrupt the row directly through a second handle.
     const { default: Database } = await import("better-sqlite3");
     const raw = new Database(dbPath);
@@ -89,7 +109,7 @@ describe("ConversationStore (SQLite)", () => {
   });
 
   it("ignores malformed docs in the incoming payload", () => {
-    store.replaceAll([
+    store.upsertMany([
       conv("ok"),
       null as unknown as { id: string },
       { nope: true } as unknown as { id: string },
@@ -99,14 +119,14 @@ describe("ConversationStore (SQLite)", () => {
   });
 
   it("deleteMany removes only the listed ids", () => {
-    store.replaceAll([conv("a"), conv("b"), conv("c")]);
+    store.upsertMany([conv("a"), conv("b"), conv("c")]);
     store.deleteMany(["a", "c", "missing"]);
     expect(store.listAll().map((c) => c.id)).toEqual(["b"]);
   });
 
-  it("replaceAll never re-inserts tombstoned ids from a stale payload", () => {
-    store.replaceAll([conv("a"), conv("b")]);
-    store.replaceAll([conv("a"), conv("b"), conv("c")], ["b"]);
+  it("upsertMany never re-inserts tombstoned ids from a stale payload", () => {
+    store.upsertMany([conv("a"), conv("b")]);
+    store.upsertMany([conv("a"), conv("b"), conv("c")], ["b"]);
     expect(store.listAll().map((c) => c.id)).toEqual(["a", "c"]);
   });
 });
