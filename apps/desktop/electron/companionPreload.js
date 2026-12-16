@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     onPosition: subscribe('companion:position'),
     onOpenInput: subscribe('companion:open-input'),
     onListen: subscribe('companion:listen'),
+    onOtherSpeaking: subscribe('companion:other-speaking'),
     onSettings: subscribe('companion:settings'),
   },
 });

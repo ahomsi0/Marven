@@ -83,6 +83,7 @@ import {
   saveAgentModelMap,
 } from "@/lib/modelPrefs";
 import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
+import { isStopCommand } from "@/lib/voice/stopCommand";
 import { formatBeforeSave, getFormatOnSave, isFormattable } from "@/lib/formatOnSave";
 import { createRestRequest } from "@/lib/restStorage";
 import {
@@ -2490,6 +2491,14 @@ export default function Home() {
   // ── Voice command ref ──────────────────────────────────────────────────────
   sendVoiceCommandRef.current = (text: string) => {
     if (!text) return;
+    // "Hey Marven, stop" while busy stops the run (it used to be dropped).
+    const busy = activeMode === "agent" ? agentStreamIsRunning : isLoading;
+    if (busy && isStopCommand(text)) {
+      markVoiceCommand(text);
+      if (activeMode === "agent") agentStreamStop();
+      else handleStopChat();
+      return;
+    }
     if (activeMode === "agent" && !agentStreamIsRunning) {
       markVoiceCommand(text);
       agentStreamSend(text);

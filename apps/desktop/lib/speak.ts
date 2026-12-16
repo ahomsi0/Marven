@@ -88,20 +88,41 @@ function pickVoice(text: string): SpeechSynthesisVoice | null {
   );
 }
 
+/** How long to wait for the system's voices to load before giving up. */
+const VOICES_WAIT_MS = 1500;
+
 function speakFallback(text: string, onEnd?: () => void): void {
-  if (!window.speechSynthesis) return;
+  // onEnd must run exactly once whatever happens: the wake word is paused
+  // while Marven speaks and only resumes from it. Linux often has no system
+  // voices at all, and then nothing here would ever finish.
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    currentUtterance = null;
+    onEnd?.();
+  };
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    finish();
+    return;
+  }
 
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = 0.92;
   utterance.pitch = 1.0;
   utterance.volume = 1.0;
-
-  utterance.onend = () => {
-    currentUtterance = null;
-    onEnd?.();
+  utterance.onend = finish;
+  // A newer speak() or Stop cancels this utterance: that caller takes over,
+  // so don't report this one as finished (same as before onerror was handled).
+  utterance.onerror = (e) => {
+    if (e.error === "interrupted" || e.error === "canceled") return;
+    finish();
   };
 
+  let started = false;
   const go = () => {
+    if (started || finished) return;
+    started = true;
     const voice = pickVoice(text);
     if (voice) {
       utterance.voice = voice;
@@ -110,13 +131,21 @@ function speakFallback(text: string, onEnd?: () => void): void {
       utterance.lang = "ar";
     }
     currentUtterance = utterance;
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      finish();
+    }
   };
 
   if (window.speechSynthesis.getVoices().length > 0) {
     go();
   } else {
     window.speechSynthesis.addEventListener("voiceschanged", go, { once: true });
+    // No voices ever arrive on some systems: don't leave the caller waiting.
+    window.setTimeout(() => {
+      if (!started) finish();
+    }, VOICES_WAIT_MS);
   }
 }
 
@@ -134,6 +163,7 @@ export async function speak(text: string, onEnd?: () => void, opts?: { forceLang
     onEnd?.();
     return;
   }
+  let fellBack = false;
 
   try {
     const res = await fetch("/api/tts", {
@@ -162,15 +192,18 @@ export async function speak(text: string, onEnd?: () => void, opts?: { forceLang
     };
 
     audio.onerror = () => {
-      if (myToken !== speakToken) return;
+      if (myToken !== speakToken || fellBack) return;
+      fellBack = true;
       cleanupAudio();
       speakFallback(clean, onEnd);
     };
 
     await audio.play();
   } catch {
-    // API unavailable (e.g. server not running) — fall back gracefully
-    if (myToken !== speakToken) return;
+    // API unavailable (e.g. server not running, or no `say` on this system)
+    // — fall back gracefully, once (a failed play() also fires onerror).
+    if (myToken !== speakToken || fellBack) return;
+    fellBack = true;
     speakFallback(clean, onEnd);
   }
 }
