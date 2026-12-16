@@ -10,6 +10,7 @@ import { useTheme } from "@/lib/theme";
 import { getFormatOnSave, setFormatOnSave } from "@/lib/formatOnSave";
 import { getSystemPrompt, setSystemPrompt } from "@/lib/systemPrompt";
 import { useT } from "@/lib/i18n";
+import { BackupSection } from "./BackupSection";
 import { useOverlayGuard } from "@/lib/overlays";
 import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { SearchEnginePicker } from "./SearchEnginePicker";
@@ -1818,6 +1819,8 @@ export function SettingsModal({
                 </div>
               )}
             </div>
+
+            <BackupSection appVersion={packageJson.version} />
           </div>
         )}
 

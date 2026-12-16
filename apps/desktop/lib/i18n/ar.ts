@@ -43,6 +43,11 @@ const ar: Shape<typeof en> = {
     delete: "حذف",
     moreOptions: "خيارات إضافية",
     deleteFolder: "حذف المجلد",
+    confirmDeleteChat: "حذف «{{name}}»؟",
+    confirmDeleteChatHint: "تُحذف المحادثة ورسائلها نهائيًا. للاحتفاظ بنسخة، نزّل نسخة احتياطية أولًا (الإعدادات ← عام).",
+    confirmDeleteFolder: "حذف المجلد «{{name}}»؟",
+    confirmDeleteFolderHint: "لا تُحذف محادثاته، بل تُنقل خارج المجلد.",
+    cancel: "إلغاء",
     dropToUnfile: "أفلِت هنا للإزالة من المجلد",
   },
   account: {
