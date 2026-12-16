@@ -11,6 +11,12 @@
 // Kept free of Electron imports so it can be unit-tested.
 
 const PREVIEW_PREFIX = '/api/workspace/preview/';
+// Other routes the editor shows in an iframe: a page outside the workspace
+// folder (serve) and raw file bytes (images, PDFs). They set their own policy.
+const FRAMED_PATHS = ['/api/workspace/serve', '/api/workspace/files/raw'];
+// Raw bytes may be a PDF, which Chromium's viewer won't render in a sandboxed
+// document; that route decides itself (it sandboxes everything but PDFs).
+const NO_FORCED_SANDBOX = ['/api/workspace/files/raw'];
 const FALLBACK_PREVIEW_CSP = "sandbox allow-scripts; default-src 'self' data: blob:";
 
 // Mini Me's preview window shows the project server (electron/projectServer.js,
@@ -26,13 +32,18 @@ function isMiniMePreviewPage(url, appOrigin) {
   }
 }
 
+function pathOf(url) {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+
 function isPreviewUrl(url, appOrigin) {
   if (!url.startsWith(appOrigin)) return false;
-  try {
-    return new URL(url).pathname.startsWith(PREVIEW_PREFIX);
-  } catch {
-    return false;
-  }
+  const p = pathOf(url);
+  return p.startsWith(PREVIEW_PREFIX) || FRAMED_PATHS.includes(p);
 }
 
 /**
@@ -53,7 +64,8 @@ function withAppCsp(url, headers, { appOrigin, csp }) {
     else rest[key] = value;
   }
   let policy = own.trim() || FALLBACK_PREVIEW_CSP;
-  if (!/(^|;)\s*sandbox\b/.test(policy)) policy = `sandbox allow-scripts; ${policy}`;
+  const maySkipSandbox = own.trim() !== '' && NO_FORCED_SANDBOX.includes(pathOf(url));
+  if (!maySkipSandbox && !/(^|;)\s*sandbox\b/.test(policy)) policy = `sandbox allow-scripts; ${policy}`;
   policy = policy
     .split(';')
     .map((d) => d.trim())

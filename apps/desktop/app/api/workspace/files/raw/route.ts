@@ -52,8 +52,14 @@ export async function GET(req: NextRequest) {
         // CSP, fetched HTML/SVG would execute as a same-origin document with
         // full access to every local API route (same gap the serve/preview
         // routes already close).
+        // PDFs are the exception: Chromium's PDF viewer refuses to render in
+        // a sandboxed document (the preview was always blank), and a PDF
+        // can't run script in this origin anyway. The app's CSP layer
+        // (electron/appCsp.js) limits framing to Marven's own window.
         "Content-Security-Policy":
-          "sandbox; default-src 'none'; img-src data: blob:; media-src data: blob:; object-src 'none'; script-src 'none'; style-src 'none'; frame-ancestors 'none'",
+          mime === "application/pdf"
+            ? "default-src 'none'; object-src 'self'"
+            : "sandbox; default-src 'none'; img-src data: blob:; media-src data: blob:; object-src 'none'; script-src 'none'; style-src 'none'",
         "X-Content-Type-Options": "nosniff",
       },
     });

@@ -53,7 +53,8 @@ describe("LspManager (framing + transport)", () => {
     expect(result.status).toBe("ready");
     expect(fakeSpawn).toHaveBeenCalledTimes(1);
     const [cmd, args] = fakeSpawn.mock.calls[0];
-    expect(cmd).toMatch(/typescript-language-server$/);
+    // On Windows, with no package.json in this fake install, it falls back to the .cmd shim.
+    expect(cmd).toMatch(/typescript-language-server(\.cmd)?$/);
     expect(args).toEqual(["--stdio"]);
   });
 

@@ -15,12 +15,42 @@ const DEFAULT_INSTALL_ROOT = path.join(os.homedir(), ".marven", "lsp");
 // server on every file switch.
 const DEFAULT_IDLE_SHUTDOWN_MS = 30_000;
 
+/** One argument for cmd.exe: quoted when it has spaces or special characters. */
+function quoteForCmd(arg) {
+  const s = String(arg);
+  if (/^[\w@./:\\=-]+$/.test(s)) return s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+/**
+ * How to start a language server installed under `installDir`. The
+ * node_modules/.bin entry is a shell script elsewhere but a .cmd shim on
+ * Windows, which can't be spawned without a shell; there, run the package's
+ * own JS entry with node instead.
+ */
+function serverLaunch(installDir, command, args, platform = process.platform) {
+  const bin = path.join(installDir, "node_modules", ".bin", command);
+  if (platform !== "win32") return { file: bin, args };
+  try {
+    const pkgDir = path.join(installDir, "node_modules", command);
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+    const entry = typeof pkg.bin === "string" ? pkg.bin : pkg.bin && pkg.bin[command];
+    if (entry) return { file: "node", args: [path.join(pkgDir, entry), ...args] };
+  } catch {
+    /* fall through to the shim */
+  }
+  return { file: `${bin}.cmd`, args, shell: true };
+}
+
 function defaultRunNpmInstall(languageId, { installDir, npmPackages }) {
   return new Promise((resolve) => {
     // --ignore-scripts: the pinned packages need no install scripts, and a
     // compromised dependency can't run code at install time.
     const args = ["install", ...npmPackages, "--prefix", installDir, "--no-audit", "--no-fund", "--ignore-scripts"];
-    const child = spawn("npm", args, { stdio: ["ignore", "pipe", "pipe"], env: sanitizedEnv() });
+    // On Windows npm is npm.cmd, which Node only runs through a shell.
+    const child = process.platform === "win32"
+      ? spawn("npm", args.map(quoteForCmd), { stdio: ["ignore", "pipe", "pipe"], env: sanitizedEnv(), shell: true, windowsHide: true })
+      : spawn("npm", args, { stdio: ["ignore", "pipe", "pipe"], env: sanitizedEnv() });
     let stderr = "";
     child.stderr.on("data", (b) => { stderr += b.toString("utf8"); });
     child.on("exit", (code) => resolve({ code: code ?? 1, stderr }));
@@ -59,7 +89,8 @@ class LspManager extends EventEmitter {
   _isInstalled(languageId) {
     if (this._isInstalledOverride) return this._isInstalledOverride(languageId);
     try {
-      return fs.existsSync(this._binPath(languageId));
+      const bin = this._binPath(languageId);
+      return fs.existsSync(bin) || (process.platform === "win32" && fs.existsSync(`${bin}.cmd`));
     } catch {
       return false;
     }
@@ -97,9 +128,12 @@ class LspManager extends EventEmitter {
 
   _spawn(languageId) {
     const spec = LSP_SERVERS[languageId];
-    const child = this._spawnFn(this._binPath(languageId), spec.args, {
+    const launch = serverLaunch(path.join(this.installRoot, languageId), spec.command, spec.args);
+    const child = this._spawnFn(launch.file, launch.args, {
       stdio: "pipe",
       env: sanitizedEnv(),
+      ...(launch.shell ? { shell: true } : {}),
+      ...(process.platform === "win32" ? { windowsHide: true } : {}),
     });
     const state = {
       languageId,
@@ -437,4 +471,8 @@ class LspManager extends EventEmitter {
   }
 }
 
-module.exports = { LspManager };
+module.exports = {
+  serverLaunch,
+  quoteForCmd,
+  LspManager,
+};

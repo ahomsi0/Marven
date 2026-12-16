@@ -6,6 +6,9 @@ import { crossOriginRejection } from "@/lib/apiGuards";
 const execAsync = execSanitized;
 const execFileAsync = execFileSanitized;
 
+/** The user-made Shortcuts shortcut Marven runs to turn on Do Not Disturb. */
+const DND_SHORTCUT_NAME = "Turn On Do Not Disturb";
+
 export async function GET(req: NextRequest) {
   const action = req.nextUrl.searchParams.get("action");
 
@@ -128,8 +131,23 @@ export async function POST(req: NextRequest) {
       }
 
       case "dnd-on": {
-        await execAsync(`defaults write com.apple.notificationcenterui doNotDisturb -bool true && killall NotificationCenter`);
-        return NextResponse.json({ ok: true, message: "Do Not Disturb enabled." });
+        // The old `defaults write …doNotDisturb` key has done nothing since
+        // macOS 12 (Focus replaced it), so this always claimed success. Apps
+        // can't switch Focus directly; a user-made shortcut can.
+        if (process.platform !== "darwin") {
+          return NextResponse.json({ ok: false, error: "Do Not Disturb can only be turned on from Marven on macOS." });
+        }
+        try {
+          await execFileAsync("shortcuts", ["run", DND_SHORTCUT_NAME], { timeout: 10_000 });
+          return NextResponse.json({ ok: true, message: "Do Not Disturb is on." });
+        } catch {
+          return NextResponse.json({
+            ok: false,
+            error:
+              `macOS doesn't let apps turn on Focus directly. In the Shortcuts app, make a shortcut named "${DND_SHORTCUT_NAME}" ` +
+              "with the action Set Focus → Do Not Disturb → On, and Marven will use it. Or turn it on from Control Center.",
+          });
+        }
       }
 
       default:
