@@ -10,7 +10,7 @@ import { parseOpenAiStyleToolCall } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { extractJsonToolCall } from "./ollama";
-import { readOpenAiChatStream, type OnText } from "./stepStream";
+import { readOpenAiChatStream, usageFromOpenAi, type OnText, type OnUsage } from "./stepStream";
 
 export type LocalOpenAiProvider = "lmstudio" | "llamaserver";
 
@@ -120,6 +120,8 @@ export async function localOpenAiAgentStep(
   signal?: AbortSignal,
   /** Streams the reply text as it's written (the result is the same either way). */
   onText?: OnText,
+  /** Receives the provider's token counts for this call. */
+  onUsage?: OnUsage,
 ): Promise<ProviderStepResult> {
   const { label, apiKey, baseUrl } = localServerInfo(provider);
 
@@ -166,5 +168,7 @@ export async function localOpenAiAgentStep(
   }
 
   const data = onText ? await readOpenAiChatStream(res, onText) : await res.json();
+  const usage = usageFromOpenAi(data.usage);
+  if (usage) onUsage?.(usage);
   return parseLocalCompletion(data, provider);
 }

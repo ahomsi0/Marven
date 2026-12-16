@@ -11,6 +11,7 @@ import { getAgentBrowsing } from "@/lib/agentSettings";
 import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { setBrowserApprovalWaiting } from "@/lib/browserApprovalWait";
 import { consumeSse } from "@/lib/agent/sse";
+import { callCostUsd } from "@/lib/modelPricing";
 
 const STOP_CANCEL_NOTE = "Stopped before this finished.";
 
@@ -255,6 +256,17 @@ export function useAgentStream({
     let wroteFiles = false;
     let streamHadError = false;
     let completionChars = 0;
+    // Real counts from the providers ("usage" events), when they send them.
+    const real = { input: 0, output: 0, lastInput: 0, cost: 0, costKnown: true, seen: false };
+    const recordUsage = (event: Extract<AgentEvent, { type: "usage" }>) => {
+      real.seen = true;
+      real.input += event.inputTokens;
+      real.output += event.outputTokens;
+      real.lastInput = event.inputTokens;
+      const cost = callCostUsd(event);
+      if (cost === null) real.costKnown = false;
+      else real.cost += cost;
+    };
     const promptEstimate = estimateTokens([
       memory ?? "",
       prompt,
@@ -396,6 +408,11 @@ export function useAgentStream({
 
         // The loop takes back streamed text that turned out to be narration
         // before a tool call, or a reply it's retrying.
+        if (event.type === "usage") {
+          recordUsage(event);
+          return;
+        }
+
         if (event.type === "text_retract") {
           completionChars = Math.max(0, completionChars - event.chars);
           updateLastAssistant((msg) => ({
@@ -518,6 +535,11 @@ export function useAgentStream({
             return;
           }
 
+          if (event.type === "usage") {
+            recordUsage(event);
+            return;
+          }
+
           if (event.type === "text_retract") {
             completionChars = Math.max(0, completionChars - event.chars);
             updateLastAssistant((msg) => ({
@@ -539,13 +561,26 @@ export function useAgentStream({
         });
       }
 
-      const completionEstimate = Math.max(0, Math.ceil(completionChars / 4));
-      onUsage?.({
-        promptTokens: promptEstimate,
-        completionTokens: completionEstimate,
-        totalTokens: promptEstimate + completionEstimate,
-        source: "estimated",
-      });
+      if (real.seen) {
+        // Every model call in the run counts: an agent run re-sends the
+        // conversation on each step, so this is what was actually used.
+        onUsage?.({
+          promptTokens: real.input,
+          completionTokens: real.output,
+          totalTokens: real.input + real.output,
+          source: "actual",
+          contextTokens: real.lastInput,
+          ...(real.costKnown ? { costUsd: real.cost } : {}),
+        });
+      } else {
+        const completionEstimate = Math.max(0, Math.ceil(completionChars / 4));
+        onUsage?.({
+          promptTokens: promptEstimate,
+          completionTokens: completionEstimate,
+          totalTokens: promptEstimate + completionEstimate,
+          source: "estimated",
+        });
+      }
     } catch (err) {
       if (err instanceof Error && err.name !== "AbortError") {
         setError(err.message);

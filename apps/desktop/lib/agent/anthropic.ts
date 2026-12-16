@@ -6,7 +6,7 @@ import type { ProviderStepResult } from "./groq";
 import { buildAnthropicContent } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { ANTHROPIC_REFUSAL_MESSAGE } from "@/lib/anthropic";
-import type { OnText } from "./stepStream";
+import type { OnText, OnUsage } from "./stepStream";
 
 /** Extract system prompt and convert remaining messages to Anthropic format. */
 function toAnthropicMessages(messages: InternalMessage[]): {
@@ -71,6 +71,8 @@ export async function anthropicAgentStep(
   signal?: AbortSignal,
   /** Streams the reply text as it's written (the result is the same either way). */
   onText?: OnText,
+  /** Receives the provider's token counts for this call. */
+  onUsage?: OnUsage,
 ): Promise<ProviderStepResult> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set in Settings");
@@ -100,6 +102,19 @@ export async function anthropicAgentStep(
     response = await stream.finalMessage();
   } else {
     response = await client.messages.create(params, { signal });
+  }
+  {
+    // input_tokens counts only uncached input: add the cached parts so the
+    // total is the real prompt size.
+    const u = response.usage;
+    const cacheRead = u.cache_read_input_tokens ?? 0;
+    const cacheWrite = u.cache_creation_input_tokens ?? 0;
+    onUsage?.({
+      inputTokens: u.input_tokens + cacheRead + cacheWrite,
+      outputTokens: u.output_tokens,
+      ...(cacheRead ? { cacheReadTokens: cacheRead } : {}),
+      ...(cacheWrite ? { cacheWriteTokens: cacheWrite } : {}),
+    });
   }
 
   if (response.stop_reason === "refusal") {

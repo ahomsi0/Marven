@@ -3,7 +3,7 @@ import type { ProviderStepResult } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { ollamaBaseUrl } from "@/lib/ollama";
-import { readOllamaChatStream, type OnText } from "./stepStream";
+import { readOllamaChatStream, type OnText, type OnUsage } from "./stepStream";
 
 interface JsonToolCall { name: string; args: Record<string, unknown> }
 
@@ -163,6 +163,8 @@ export async function ollamaAgentStep(
   signal?: AbortSignal,
   /** Streams the reply text as it's written (the result is the same either way). */
   onText?: OnText,
+  /** Receives the provider's token counts for this call. */
+  onUsage?: OnUsage,
 ): Promise<ProviderStepResult> {
   if (SMALL_MODEL_RE.test(model)) {
     throw new OllamaToolsNotSupportedError(model);
@@ -204,6 +206,9 @@ export async function ollamaAgentStep(
   }
 
   const data = onText ? await readOllamaChatStream(res, onText) : await res.json();
+  if (typeof data.prompt_eval_count === "number" && typeof data.eval_count === "number") {
+    onUsage?.({ inputTokens: data.prompt_eval_count, outputTokens: data.eval_count });
+  }
   const msg = data.message;
 
   if (msg?.tool_calls?.length) {

@@ -12,7 +12,7 @@ import type { ProviderStepResult } from "./groq";
 import { parseOpenAiStyleToolCall } from "./groq";
 import { buildResponsesUserContent, isOpenAIReasoningModel, OPENAI_REFUSAL_MESSAGE } from "@/lib/openai";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
-import type { OnText } from "./stepStream";
+import type { OnText, OnUsage } from "./stepStream";
 
 /**
  * Reasoning models want the reasoning items that came with a tool call sent
@@ -123,6 +123,8 @@ export async function openaiAgentStep(
   signal?: AbortSignal,
   /** Streams the reply text as it's written (the result is the same either way). */
   onText?: OnText,
+  /** Receives the provider's token counts for this call. */
+  onUsage?: OnUsage,
 ): Promise<ProviderStepResult> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY is not set in Settings");
@@ -153,6 +155,14 @@ export async function openaiAgentStep(
     response = await stream.finalResponse();
   } else {
     response = await client.responses.create(params, { signal });
+  }
+  if (response.usage) {
+    const cached = response.usage.input_tokens_details?.cached_tokens ?? 0;
+    onUsage?.({
+      inputTokens: response.usage.input_tokens,
+      outputTokens: response.usage.output_tokens,
+      ...(cached ? { cacheReadTokens: cached } : {}),
+    });
   }
 
   return stepFromResponseOutput(response.output, response.output_text ?? "");

@@ -162,11 +162,15 @@ function zeroUsage(source: TokenUsage["source"] = "actual"): TokenUsage {
 function mergeUsage(prev: TokenUsage | undefined, next: TokenUsage | undefined): TokenUsage {
   const base = prev ?? zeroUsage(next?.source ?? "actual");
   if (!next) return base;
+  // Cost adds up only while every part of it is known.
+  const costKnown = (base.totalTokens === 0 || base.costUsd !== undefined) && next.costUsd !== undefined;
   return {
     promptTokens: base.promptTokens + next.promptTokens,
     completionTokens: base.completionTokens + next.completionTokens,
     totalTokens: base.totalTokens + next.totalTokens,
     source: next.source ?? base.source ?? "actual",
+    contextTokens: next.contextTokens ?? base.contextTokens,
+    ...(costKnown ? { costUsd: (base.costUsd ?? 0) + (next.costUsd ?? 0) } : {}),
   };
 }
 

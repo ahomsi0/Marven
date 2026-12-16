@@ -3,7 +3,7 @@ import type { ProviderStepResult } from "./groq";
 import { parseOpenAiStyleToolCall } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
-import { readOpenAiChatStream, type OnText } from "./stepStream";
+import { readOpenAiChatStream, usageFromOpenAi, type OnText, type OnUsage } from "./stepStream";
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -45,6 +45,8 @@ export async function openrouterAgentStep(
   signal?: AbortSignal,
   /** Streams the reply text as it's written (the result is the same either way). */
   onText?: OnText,
+  /** Receives the provider's token counts for this call. */
+  onUsage?: OnUsage,
 ): Promise<ProviderStepResult> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("OPENROUTER_API_KEY is not set in settings");
@@ -63,7 +65,8 @@ export async function openrouterAgentStep(
       tools: tools.map((t) => ({ type: "function", function: t })),
       tool_choice: "auto",
       temperature: 0.2,
-      ...(onText ? { stream: true } : {}),
+      // Usage arrives on the stream's last chunk only when asked for.
+      ...(onText ? { stream: true, stream_options: { include_usage: true } } : {}),
     }),
     signal,
   });
@@ -74,6 +77,8 @@ export async function openrouterAgentStep(
   }
 
   const data = onText ? await readOpenAiChatStream(res, onText) : await res.json();
+  const usage = usageFromOpenAi(data.usage);
+  if (usage) onUsage?.(usage);
   const choice = data.choices?.[0];
 
   if (choice?.finish_reason === "tool_calls" && choice.message?.tool_calls?.length) {

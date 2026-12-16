@@ -5,6 +5,27 @@
 /** Called with each piece of reply text as the model writes it. */
 export type OnText = (delta: string) => void;
 
+/** Tokens one model call used, as the provider reported them. */
+export interface StepUsage {
+  /** Prompt tokens, including any read from or written to the provider's cache. */
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}
+
+/** Called once per model call with the provider's own token counts. */
+export type OnUsage = (usage: StepUsage) => void;
+
+/** Usage from an OpenAI-style `usage` object (chat completions), if present. */
+export function usageFromOpenAi(u: unknown): StepUsage | null {
+  if (!u || typeof u !== "object") return null;
+  const o = u as { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+  if (typeof o.prompt_tokens !== "number" || typeof o.completion_tokens !== "number") return null;
+  const cached = o.prompt_tokens_details?.cached_tokens;
+  return { inputTokens: o.prompt_tokens, outputTokens: o.completion_tokens, ...(cached ? { cacheReadTokens: cached } : {}) };
+}
+
 /** An error the provider sent inside the stream (after a 200 response). */
 export class ProviderStreamError extends Error {
   /** The provider's error object, as JSON text (same as an error response body). */
@@ -48,8 +69,10 @@ interface StreamedToolCall {
  */
 export async function readOpenAiChatStream(res: Response, onText: OnText): Promise<{
   choices: Array<{ message: { content: string; tool_calls?: StreamedToolCall[] }; finish_reason: string | null }>;
+  usage?: unknown;
 }> {
   let content = "";
+  let usage: unknown;
   let finish: string | null = null;
   const calls: StreamedToolCall[] = [];
   for await (const line of lines(res)) {
@@ -58,6 +81,8 @@ export async function readOpenAiChatStream(res: Response, onText: OnText): Promi
     if (!data || data === "[DONE]") continue;
     let chunk: {
       error?: unknown;
+      usage?: unknown;
+      x_groq?: { usage?: unknown };
       choices?: Array<{
         delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> };
         finish_reason?: string | null;
@@ -69,6 +94,10 @@ export async function readOpenAiChatStream(res: Response, onText: OnText): Promi
       continue;
     }
     if (chunk.error) throw new ProviderStreamError(JSON.stringify({ error: chunk.error }));
+    // Usage arrives on the last chunk (stream_options.include_usage), or in
+    // Groq's x_groq field.
+    if (chunk.usage) usage = chunk.usage;
+    else if (chunk.x_groq?.usage) usage = chunk.x_groq.usage;
     const choice = chunk.choices?.[0];
     if (!choice) continue;
     const delta = choice.delta;
@@ -93,6 +122,7 @@ export async function readOpenAiChatStream(res: Response, onText: OnText): Promi
       message: { content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
       finish_reason: finish,
     }],
+    ...(usage ? { usage } : {}),
   };
 }
 
@@ -102,12 +132,16 @@ export async function readOpenAiChatStream(res: Response, onText: OnText): Promi
  */
 export async function readOllamaChatStream(res: Response, onText: OnText): Promise<{
   message: { content: string; tool_calls?: unknown[] };
+  prompt_eval_count?: number;
+  eval_count?: number;
 }> {
   let content = "";
+  let promptEval: number | undefined;
+  let evalCount: number | undefined;
   const toolCalls: unknown[] = [];
   for await (const line of lines(res)) {
     if (!line.trim()) continue;
-    let chunk: { error?: unknown; message?: { content?: string; tool_calls?: unknown[] } };
+    let chunk: { error?: unknown; message?: { content?: string; tool_calls?: unknown[] }; prompt_eval_count?: number; eval_count?: number };
     try {
       chunk = JSON.parse(line);
     } catch {
@@ -120,6 +154,12 @@ export async function readOllamaChatStream(res: Response, onText: OnText): Promi
       onText(piece);
     }
     if (Array.isArray(chunk.message?.tool_calls)) toolCalls.push(...chunk.message.tool_calls);
+    if (typeof chunk.prompt_eval_count === "number") promptEval = chunk.prompt_eval_count;
+    if (typeof chunk.eval_count === "number") evalCount = chunk.eval_count;
   }
-  return { message: { content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) } };
+  return {
+    message: { content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
+    ...(promptEval !== undefined ? { prompt_eval_count: promptEval } : {}),
+    ...(evalCount !== undefined ? { eval_count: evalCount } : {}),
+  };
 }

@@ -1,7 +1,7 @@
 import type { ToolDefinition, InternalMessage } from "@/types";
 import { groqUserMessageContent } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
-import { ProviderStreamError, readOpenAiChatStream, type OnText } from "./stepStream";
+import { ProviderStreamError, readOpenAiChatStream, usageFromOpenAi, type OnText, type OnUsage } from "./stepStream";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
@@ -129,6 +129,8 @@ export async function groqAgentStep(
   signal?: AbortSignal,
   /** Streams the reply text as it's written (the result is the same either way). */
   onText?: OnText,
+  /** Receives the provider's token counts for this call. */
+  onUsage?: OnUsage,
   _attempt = 0
 ): Promise<ProviderStepResult> {
   const key = process.env.GROQ_API_KEY;
@@ -163,7 +165,7 @@ export async function groqAgentStep(
         if (match) waitMs = Math.ceil(parseFloat(match[1]) * 1000) + 500;
       } catch { /* ignore */ }
       await sleep(waitMs, signal);
-      return groqAgentStep(messages, tools, model, signal, onText, _attempt + 1);
+      return groqAgentStep(messages, tools, model, signal, onText, onUsage, _attempt + 1);
     }
     if (res.status === 429) {
       throw new Error("Rate limit reached. Too many retries — try again in a moment.");
@@ -193,6 +195,8 @@ export async function groqAgentStep(
   } else {
     data = await res.json();
   }
+  const usage = usageFromOpenAi(data.usage);
+  if (usage) onUsage?.(usage);
   const choice = data.choices?.[0];
 
   if (choice?.finish_reason === "tool_calls" && choice.message?.tool_calls?.length) {
