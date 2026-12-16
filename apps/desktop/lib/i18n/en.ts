@@ -41,6 +41,11 @@ const en = {
     delete: "Delete",
     moreOptions: "More options",
     deleteFolder: "Delete folder",
+    confirmDeleteChat: "Delete “{{name}}”?",
+    confirmDeleteChatHint: "The chat and its messages are removed for good. To keep a copy, download a backup first (Settings → General).",
+    confirmDeleteFolder: "Delete the folder “{{name}}”?",
+    confirmDeleteFolderHint: "Its chats aren't deleted: they move out of the folder.",
+    cancel: "Cancel",
     dropToUnfile: "Drop here to remove from folder",
   },
   account: {
