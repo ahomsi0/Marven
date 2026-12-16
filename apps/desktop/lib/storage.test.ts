@@ -98,3 +98,15 @@ describe("loadConversations: messages saved mid-reply", () => {
     expect(c.messages[1].content).toBe("partial answer");
   });
 });
+
+describe("nextConversationAfterDelete", () => {
+  const c = (id: string, mode: "chat" | "agent", updatedAt: string) =>
+    ({ id, name: id, mode, messages: [], createdAt: updatedAt, updatedAt }) as never;
+  it("opens the most recent conversation of the same kind", async () => {
+    const { nextConversationAfterDelete } = await import("./storage");
+    const list = [c("a1", "agent", "2026-01-01"), c("c1", "chat", "2026-03-01"), c("a2", "agent", "2026-02-01"), c("a3", "agent", "2026-04-01")];
+    expect(nextConversationAfterDelete(list, "a3")).toBe("a2");
+    expect(nextConversationAfterDelete(list, "c1")).toBe("a3"); // no chats left: most recent of any kind
+    expect(nextConversationAfterDelete([c("x", "chat", "2026-01-01")], "x")).toBeNull();
+  });
+});

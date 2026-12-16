@@ -373,6 +373,23 @@ export function flushPendingPush(): void {
   }
 }
 
+/**
+ * Send any pending push now, as a normal awaited request with no size cap.
+ * The main process calls this (through window.__marvenFlushConversations)
+ * before quitting, so edits too large for a keepalive request still reach
+ * SQLite instead of waiting for the next launch.
+ */
+export async function flushPendingPushNow(): Promise<void> {
+  if (pushTimer) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+  }
+  const payload = pendingPayload;
+  pendingPayload = null;
+  if (!payload) return;
+  await doPush(payload);
+}
+
 /** Test-only: forget module state. */
 export function __resetSyncStateForTests(): void {
   if (pushTimer) clearTimeout(pushTimer);
@@ -390,6 +407,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   const w = window as typeof window & { __marvenSyncFlushInstalled?: boolean };
   if (!w.__marvenSyncFlushInstalled) {
     w.__marvenSyncFlushInstalled = true;
+    (window as typeof window & { __marvenFlushConversations?: () => Promise<void> }).__marvenFlushConversations =
+      flushPendingPushNow;
     window.addEventListener("pagehide", flushPendingPush);
     window.addEventListener("beforeunload", flushPendingPush);
     document.addEventListener("visibilitychange", () => {

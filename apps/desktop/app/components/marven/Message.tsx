@@ -7,6 +7,7 @@ import type { AIProvider, Message as ChatMessage } from "@/types";
 import { useT } from "@/lib/i18n";
 import { PROVIDER_LABELS, shortModelName } from "./ModelSelector";
 import { RetryModelMenu } from "./RetryModelMenu";
+import { getSettingsCached } from "@/lib/settingsCache";
 
 /** A ‹ n/m › switcher for an edited / retried message. */
 export interface MessageVersionSwitch {
@@ -90,12 +91,11 @@ export function Message({
   const [preferredBrowser, setPreferredBrowser] = useState<string>("default");
 
   useEffect(() => {
-    const electron = (window as any).marvenElectron;
-    if (electron?.getSettings) {
-      electron.getSettings().then((s: any) => {
-        if (s?.preferredBrowser) setPreferredBrowser(s.preferredBrowser);
-      });
-    }
+    let alive = true;
+    void getSettingsCached().then((s) => {
+      if (alive && typeof s?.preferredBrowser === "string") setPreferredBrowser(s.preferredBrowser);
+    });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {

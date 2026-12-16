@@ -171,6 +171,22 @@ export function createConversationWithMode(
   };
 }
 
+/**
+ * Which conversation to open after deleting `deletedId` (when it was open):
+ * the most recently active one of the same kind (chat or agent), so deleting
+ * an agent thread doesn't drop you into some old chat. Null when none is left.
+ */
+export function nextConversationAfterDelete(conversations: Conversation[], deletedId: string): string | null {
+  const deleted = conversations.find((c) => c.id === deletedId);
+  const mode = deleted?.mode ?? "chat";
+  const remaining = conversations.filter((c) => c.id !== deletedId);
+  const sameKind = remaining.filter((c) => (c.mode ?? "chat") === mode);
+  const pool = sameKind.length > 0 ? sameKind : remaining;
+  if (pool.length === 0) return null;
+  const time = (c: Conversation) => Date.parse(c.updatedAt ?? c.createdAt ?? "") || 0;
+  return pool.reduce((best, c) => (time(c) > time(best) ? c : best)).id;
+}
+
 export function deleteConversation(
   conversations: Conversation[],
   id: string

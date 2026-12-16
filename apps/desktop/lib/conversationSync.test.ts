@@ -4,6 +4,7 @@ import {
   scheduleServerPush,
   pushConversationsToServer,
   flushPendingPush,
+  flushPendingPushNow,
   mergeConversations,
   pruneTombstones,
   TOMBSTONE_TTL_MS,
@@ -392,6 +393,18 @@ describe("deletion tracking and flush", () => {
     expect((puts[0].init as RequestInit & { keepalive?: boolean }).keepalive).toBe(true);
 
     // The debounce timer was cancelled: no duplicate push.
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(puts).toHaveLength(1);
+  });
+
+  it("flushPendingPushNow sends a change too big for keepalive, in full, before quit", async () => {
+    const puts = stubFetch();
+    const big = { ...conv("big", "2026-01-02T00:00:00Z"), messages: [{ id: "m", role: "user", content: "x".repeat(100_000), timestamp: 1 }] } as unknown as Conversation;
+    scheduleServerPush([big]);
+    await flushPendingPushNow();
+    expect(puts).toHaveLength(1);
+    expect((puts[0].init as RequestInit & { keepalive?: boolean }).keepalive).toBeUndefined();
+    expect(JSON.stringify(puts[0].body)).toContain("x".repeat(100_000));
     await vi.advanceTimersByTimeAsync(2000);
     expect(puts).toHaveLength(1);
   });
