@@ -1,6 +1,6 @@
 {
   "name": "marven",
-  "version": "2.20.2",
+  "version": "2.21.0",
   "description": "Marven - Local AI Desktop Assistant",
   "main": "electron/main.js",
   "scripts": {
@@ -57,6 +57,7 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
+      "minimumSystemVersion": "13.0",
       "target": [
         {
           "target": "dmg",
