@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import path from "path";
+import { approvedIndexRoot, indexFilePath } from "../_root";
 import { getIndexer, isEnabled } from "../_state";
 
 interface Body {
@@ -15,15 +15,15 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const workspaceRoot = body.workspaceRoot?.trim();
+  const approved = approvedIndexRoot(body.workspaceRoot);
+  if ("error" in approved) return approved.error;
+  const workspaceRoot = approved.root;
   const rel = body.path?.trim();
-  if (!workspaceRoot || !rel) {
-    return NextResponse.json(
-      { error: "workspaceRoot and path are required" },
-      { status: 400 },
-    );
+  if (!rel) {
+    return NextResponse.json({ error: "path is required" }, { status: 400 });
   }
-  const abs = path.isAbsolute(rel) ? rel : path.join(workspaceRoot, rel);
+  const abs = indexFilePath(workspaceRoot, rel);
+  if (!abs) return NextResponse.json({ error: "Path outside workspace" }, { status: 400 });
   try {
     await getIndexer(workspaceRoot).deleteFile(abs);
     return NextResponse.json({ ok: true });

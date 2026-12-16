@@ -20,7 +20,9 @@ const {
   isAppOriginUrl,
   withApiToken,
   createRequestHeaderHandler,
+  isTrustedIpcSender,
 } = require("./apiToken") as {
+  isTrustedIpcSender: (event: unknown, port: number) => boolean;
   API_TOKEN_HEADER: string;
   createApiToken: () => string;
   appOriginPatterns: (port: number) => string[];
@@ -207,5 +209,28 @@ describe("createRequestHeaderHandler: which frames get the token", () => {
       cb,
     );
     expect(cb.mock.calls[0][0].requestHeaders).toEqual({});
+  });
+});
+
+describe("isTrustedIpcSender", () => {
+  const top = (url: string) => {
+    const mainFrame = { url, parent: null };
+    return { sender: { mainFrame }, senderFrame: mainFrame };
+  };
+
+  it("accepts the top frame of a page on the app origin", () => {
+    expect(isTrustedIpcSender(top("http://localhost:47891/"), 47891)).toBe(true);
+    expect(isTrustedIpcSender(top("http://127.0.0.1:47891/companion"), 47891)).toBe(true);
+  });
+
+  it("refuses other origins, subframes and missing or disposed frames", () => {
+    expect(isTrustedIpcSender(top("https://evil.example/"), 47891)).toBe(false);
+    expect(isTrustedIpcSender(top("http://localhost:3000/"), 47891)).toBe(false);
+    expect(isTrustedIpcSender(top("file:///tmp/x.html"), 47891)).toBe(false);
+    const ev = top("http://localhost:47891/");
+    expect(isTrustedIpcSender({ ...ev, senderFrame: { url: "http://localhost:47891/", parent: ev.senderFrame } }, 47891)).toBe(false);
+    expect(isTrustedIpcSender({ sender: ev.sender, senderFrame: null }, 47891)).toBe(false);
+    const disposed = { sender: { mainFrame: {} }, get senderFrame(): never { throw new Error("disposed"); } };
+    expect(isTrustedIpcSender(disposed, 47891)).toBe(false);
   });
 });

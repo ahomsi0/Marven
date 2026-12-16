@@ -2300,6 +2300,13 @@ export function SettingsModal({
                         enabled: true,
                         trusted: true,
                       };
+                      // The main process asks the user to confirm the command
+                      // in a native dialog; /api/mcp refuses it otherwise.
+                      const electronApi = (window as unknown as { marvenElectron?: { mcpTrust?: (c: string) => Promise<boolean> } }).marvenElectron;
+                      if (electronApi?.mcpTrust && !(await electronApi.mcpTrust(newServer.command))) {
+                        setMcpError(tr("settings.connectors.failedConnect"));
+                        return;
+                      }
                       setMcpLoading(newServer.id);
                       const res = await fetch("/api/mcp", {
                         method: "POST",

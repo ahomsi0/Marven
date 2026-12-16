@@ -43,6 +43,13 @@ export function readPersistedSettings(): Record<string, unknown> | null {
   return data;
 }
 
+/** Uncached read, for checks that must see a change made a moment ago. */
+export function readPersistedSettingsNow(): Record<string, unknown> | null {
+  const data = readSettingsUncached();
+  g.__marvenSettingsCache = { data, readAt: Date.now() };
+  return data;
+}
+
 /** Test-only: drop the cache so injected env/files take effect immediately. */
 export function __resetSettingsCacheForTests(): void {
   g.__marvenSettingsCache = undefined;

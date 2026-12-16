@@ -156,7 +156,25 @@ function createRequestHeaderHandler({ port, token, speechOrigin, isAppWebContent
   };
 }
 
+/**
+ * Whether an IPC message comes from the top-level frame of a Marven page
+ * served by the app's own server. Preloads run only in top frames, but a
+ * window that navigated (or was made to navigate) somewhere else keeps its
+ * preload, so the frame's current URL is what counts.
+ */
+function isTrustedIpcSender(event, port) {
+  try {
+    const frame = event && event.senderFrame;
+    if (!frame || !event.sender || frame !== event.sender.mainFrame) return false;
+    return isAppOriginUrl(frame.url, port);
+  } catch {
+    // WebFrameMain throws once its frame is disposed.
+    return false;
+  }
+}
+
 module.exports = {
+  isTrustedIpcSender,
   API_TOKEN_HEADER,
   createApiToken,
   appOriginPatterns,

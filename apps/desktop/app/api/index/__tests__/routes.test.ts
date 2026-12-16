@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { approveWorkspaceRoot } from "@/lib/workspaceState";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
@@ -55,7 +56,8 @@ describe("/api/index/* route handlers", () => {
   let tmp: string;
   beforeEach(async () => {
     __resetForTests();
-    tmp = await fs.mkdtemp(path.join(os.tmpdir(), "marven-routes-"));
+    tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "marven-routes-")));
+    approveWorkspaceRoot(tmp);
   });
   afterEach(async () => {
     __resetForTests();
@@ -164,5 +166,27 @@ describe("/api/index/* route handlers", () => {
     await setEnabledPost(
       makeReq("http://x/api/index/set-enabled", { enabled: true }),
     );
+  });
+});
+
+describe("/api/index/* only serves folders the user opened", () => {
+  it("refuses an unapproved root and a path outside the workspace", async () => {
+    const outside = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "marven-unapproved-")));
+    const approved = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "marven-approved-")));
+    approveWorkspaceRoot(approved);
+    try {
+      const { POST: runFull } = await import("../run-full/route");
+      const { POST: updateFile } = await import("../update-file/route");
+      const { POST: clear } = await import("../clear/route");
+      const { POST: search } = await import("../search/route");
+      expect((await runFull(makeReq("http://x/api/index/run-full", { workspaceRoot: outside, stream: false }))).status).toBe(403);
+      expect((await clear(makeReq("http://x/api/index/clear", { workspaceRoot: outside }))).status).toBe(403);
+      expect((await search(makeReq("http://x/api/index/search", { workspaceRoot: outside, query: "q" }))).status).toBe(403);
+      expect((await updateFile(makeReq("http://x/api/index/update-file", { workspaceRoot: approved, path: "/etc/passwd" }))).status).toBe(400);
+      expect((await updateFile(makeReq("http://x/api/index/update-file", { workspaceRoot: approved, path: "../escape.ts" }))).status).toBe(400);
+    } finally {
+      await fs.rm(outside, { recursive: true, force: true });
+      await fs.rm(approved, { recursive: true, force: true });
+    }
   });
 });

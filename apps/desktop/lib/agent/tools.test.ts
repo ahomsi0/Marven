@@ -586,12 +586,12 @@ describe("executeTool – fetch_url redirects", () => {
   it("follows a redirect on the same host", async () => {
     stubRedirects({ "http://127.0.0.1:3000/old": "/new" });
     const out = await executeTool("fetch_url", { url: "http://127.0.0.1:3000/old" }, tmpDir);
-    expect(out).toBe("final page");
+    expect(out).toContain("\nfinal page\n</untrusted>");
   });
 
   it("follows cross-host redirects when allowed (trusted)", async () => {
     stubRedirects({ "http://127.0.0.1:3000/login": "http://8.8.8.8/" });
     const out = await executeTool("fetch_url", { url: "http://127.0.0.1:3000/login" }, tmpDir, undefined, undefined, undefined, { followCrossHostRedirects: true });
-    expect(out).toBe("final page");
+    expect(out).toContain("\nfinal page\n</untrusted>");
   });
 });

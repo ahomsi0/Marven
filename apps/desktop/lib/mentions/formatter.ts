@@ -1,4 +1,5 @@
 import type { Mention, ResolvedMention } from "./types";
+import { untrustedBlock } from "@/lib/agent/untrusted";
 
 const HEADER =
   "The user attached the following context. Use it when answering. Do NOT use tools to re-read these files unless content changed.";
@@ -20,7 +21,8 @@ export function formatContextBlock(resolved: ResolvedMention[]): string {
   const parts: string[] = [HEADER, ""];
   for (const r of resolved) {
     if (r.ok) {
-      parts.push(r.body);
+      // A web page is outside content: label it so the model treats it as data.
+      parts.push(r.mention.kind === "web" ? untrustedBlock(r.mention.url, r.body) : r.body);
     } else {
       parts.push(`[Attachment failed: ${r.mention.kind} ${refOf(r.mention)} — ${r.error ?? "unknown error"}]`);
     }

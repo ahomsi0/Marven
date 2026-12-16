@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { startRun, subscribe, isEnabled, type IndexEvent } from "../_state";
+import { approvedIndexRoot } from "../_root";
 
 interface Body {
   workspaceRoot?: string;
@@ -19,10 +20,9 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const workspaceRoot = body.workspaceRoot?.trim();
-  if (!workspaceRoot) {
-    return NextResponse.json({ error: "workspaceRoot is required" }, { status: 400 });
-  }
+  const approved = approvedIndexRoot(body.workspaceRoot);
+  if ("error" in approved) return approved.error;
+  const workspaceRoot = approved.root;
 
   const { handle, started } = startRun(workspaceRoot);
 

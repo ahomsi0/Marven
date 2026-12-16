@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchCodebase } from "@/lib/index/search";
 import { isEnabled } from "../_state";
+import { approvedIndexRoot } from "../_root";
 
 interface Body {
   workspaceRoot?: string;
@@ -16,13 +17,12 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const workspaceRoot = body.workspaceRoot?.trim();
+  const approved = approvedIndexRoot(body.workspaceRoot);
+  if ("error" in approved) return approved.error;
+  const workspaceRoot = approved.root;
   const query = body.query?.trim();
-  if (!workspaceRoot || !query) {
-    return NextResponse.json(
-      { error: "workspaceRoot and query are required" },
-      { status: 400 },
-    );
+  if (!query) {
+    return NextResponse.json({ error: "query is required" }, { status: 400 });
   }
   try {
     const results = await searchCodebase({

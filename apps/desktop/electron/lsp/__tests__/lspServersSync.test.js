@@ -12,7 +12,8 @@ describe("electron/lsp/lspServers.js", () => {
     expect(ts.command).toBe("typescript-language-server");
     expect(ts.args).toEqual(["--stdio"]);
     expect(Array.isArray(ts.npmPackages)).toBe(true);
-    expect(ts.npmPackages).toContain("typescript-language-server");
+    expect(ts.npmPackages).toContain("typescript-language-server@6.1.0");
+    for (const p of ts.npmPackages) expect(p).toMatch(/@\d+\.\d+\.\d+$/);
     expect(ts.extensions).toEqual(
       expect.arrayContaining(["ts", "tsx", "js", "jsx", "mjs", "cjs"])
     );

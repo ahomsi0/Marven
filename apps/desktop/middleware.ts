@@ -13,7 +13,12 @@ import { apiTokenRejection, crossOriginRejection, hostHeaderRejection } from "@/
 //   MARVEN_API_TOKEN is unset (dev, where `next dev` is a separate process).
 export function middleware(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith("/api/")) {
-    const rejection = hostHeaderRejection(req) ?? crossOriginRejection(req) ?? apiTokenRejection(req);
+    // /api/health is the startup check the main process runs before it trusts
+    // the port: it must not need (and so never send) the API token. It answers
+    // only with an HMAC proof (app/api/health/route.ts).
+    const isHealthCheck = req.nextUrl.pathname === "/api/health" && req.method === "GET";
+    const rejection =
+      hostHeaderRejection(req) ?? crossOriginRejection(req) ?? (isHealthCheck ? null : apiTokenRejection(req));
     if (rejection) {
       return NextResponse.json({ error: rejection }, { status: 403 });
     }

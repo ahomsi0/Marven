@@ -144,7 +144,7 @@ describe("LspManager (install)", () => {
     expect(r.status).toBe("ready");
     expect(runInstall).toHaveBeenCalledWith(
       "typescript",
-      expect.objectContaining({ npmPackages: expect.arrayContaining(["typescript-language-server"]) })
+      expect.objectContaining({ npmPackages: expect.arrayContaining(["typescript-language-server@6.1.0"]) })
     );
     expect(events.map((e) => e.state)).toEqual(["installing", "installed"]);
   });

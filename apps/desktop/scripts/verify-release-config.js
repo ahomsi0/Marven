@@ -11,6 +11,19 @@ if (build.publish?.provider !== "github") errors.push("GitHub publishing is not 
 if (!build.mac?.entitlements || !fs.existsSync(path.join(__dirname, "..", build.mac.entitlements))) {
   errors.push("macOS entitlements file is missing.");
 }
+const fuses = build.electronFuses || {};
+if (fuses.runAsNode !== false || fuses.enableNodeOptionsEnvironmentVariable !== false || fuses.enableNodeCliInspectArguments !== false) {
+  errors.push("Electron fuses must turn off runAsNode, NODE_OPTIONS and --inspect (build.electronFuses).");
+}
+if (fuses.resetAdHocDarwinSignature !== true) {
+  errors.push("build.electronFuses.resetAdHocDarwinSignature must be true, or unsigned Apple Silicon builds won't launch.");
+}
+if (process.env.GITHUB_REF?.startsWith("refs/tags/v")) {
+  const tagVersion = process.env.GITHUB_REF.slice("refs/tags/v".length);
+  if (tagVersion !== pkg.version) {
+    errors.push(`Tag v${tagVersion} does not match package.json version ${pkg.version}.`);
+  }
+}
 if (process.env.CI === "true" && process.env.GITHUB_REF?.startsWith("refs/tags/v")) {
   if (process.platform === "darwin" && !process.env.CSC_LINK && !process.env.CSC_NAME) {
     const message = "macOS release will be unsigned because CSC_LINK/CSC_NAME is not configured.";

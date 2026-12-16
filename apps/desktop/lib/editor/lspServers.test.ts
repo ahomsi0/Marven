@@ -5,7 +5,7 @@ describe("lspServers registry", () => {
   it("registers typescript with the expected npm packages and command", () => {
     const ts = LSP_SERVERS.typescript;
     expect(ts.languageId).toBe("typescript");
-    expect(ts.npmPackages).toEqual(["typescript", "typescript-language-server"]);
+    expect(ts.npmPackages).toEqual(["typescript@6.0.3", "typescript-language-server@6.1.0"]);
     expect(ts.command).toBe("typescript-language-server");
     expect(ts.args).toEqual(["--stdio"]);
     expect(ts.extensions).toEqual(
