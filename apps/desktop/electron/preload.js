@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
   close: () => ipcRenderer.send('window-close'),
+  // Bounce the Dock icon / flash the taskbar when a notification can't show.
+  requestAttention: () => ipcRenderer.send('window-request-attention'),
   openFolderDialog: () => ipcRenderer.invoke('dialog-open-folder'),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   /** Last ~300 redacted log lines (main process + renderer warnings/errors). */

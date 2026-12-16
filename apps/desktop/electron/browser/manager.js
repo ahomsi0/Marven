@@ -452,7 +452,8 @@ function createBrowserManager({ dir, getWindow, appPort }) {
         forward: () => tab.command('forward'),
         reload: () => tab.command('reload'),
         openTab: (url) => newTab(url, { afterId: tab.id, activate: false }),
-        copyText: (text) => clipboard.writeText(text),
+        // Async since Electron 44; a failed copy just does nothing.
+        copyText: (text) => { Promise.resolve(clipboard.writeText(text)).catch(() => {}); },
         download: (url) => wc.downloadURL(url),
         copyImageAt: (x, y) => wc.copyImageAt(x, y),
         edit: (name) => wc[name](),
