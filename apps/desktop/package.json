@@ -1,6 +1,6 @@
 {
   "name": "marven",
-  "version": "2.20.1",
+  "version": "2.20.2",
   "description": "Marven - Local AI Desktop Assistant",
   "main": "electron/main.js",
   "scripts": {
@@ -182,6 +182,7 @@
   },
   "overrides": {
     "protobufjs": "8.8.1",
+    "semver@^7.0.0": "^7.8.6",
     "js-yaml": "4.3.2",
     "postcss": "^8.5.26",
     "sharp": "^0.35.3",

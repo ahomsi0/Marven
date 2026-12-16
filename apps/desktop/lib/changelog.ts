@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.20.2",
+    items: [
+      { tag: "fix", label: "The agent remembers the files it read on long tasks, instead of losing them as the conversation grows, and keeps much more with Claude, OpenAI, NIM and OpenRouter" },
+      { tag: "fix", label: "With a local model (Ollama, LM Studio or llama-server), summarising a conversation and inline edits now run on that model instead of being sent to Groq" },
+      { tag: "new", label: "Inline edit works with Ollama" },
+      { tag: "fix", label: "The agent no longer stops early when it says it is not done yet" },
+      { tag: "fix", label: "Stop really stops the agent: it cancels the model's reply, ends a running command and turns down a waiting approval straight away" },
+      { tag: "fix", label: "Security update for a component used by the updater" },
+    ],
+  },
+  {
     version: "2.20.1",
     items: [
       { tag: "fix", label: "Conversations no longer go missing: a chat you start while Marven is loading is kept, and one copy of your history can no longer erase chats saved by another" },
