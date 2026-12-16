@@ -394,6 +394,17 @@ export function useAgentStream({
           return;
         }
 
+        // The loop takes back streamed text that turned out to be narration
+        // before a tool call, or a reply it's retrying.
+        if (event.type === "text_retract") {
+          completionChars = Math.max(0, completionChars - event.chars);
+          updateLastAssistant((msg) => ({
+            ...msg,
+            content: msg.content.slice(0, Math.max(0, msg.content.length - event.chars)),
+          }));
+          return;
+        }
+
         if (event.type === "model_fallback") {
           const note = `\n\n> ⚡ ${event.from} was unavailable (${event.reason}) — continuing with **${event.to}**.\n`;
           completionChars += note.length;
@@ -503,6 +514,15 @@ export function useAgentStream({
             updateLastAssistant((msg) => ({
               ...msg,
               content: msg.content + event.delta,
+            }));
+            return;
+          }
+
+          if (event.type === "text_retract") {
+            completionChars = Math.max(0, completionChars - event.chars);
+            updateLastAssistant((msg) => ({
+              ...msg,
+              content: msg.content.slice(0, Math.max(0, msg.content.length - event.chars)),
             }));
             return;
           }

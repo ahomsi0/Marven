@@ -3,6 +3,7 @@ import type { ProviderStepResult } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { ollamaBaseUrl } from "@/lib/ollama";
+import { readOllamaChatStream, type OnText } from "./stepStream";
 
 interface JsonToolCall { name: string; args: Record<string, unknown> }
 
@@ -160,6 +161,8 @@ export async function ollamaAgentStep(
   model: string,
   /** Stop: cancels the request. */
   signal?: AbortSignal,
+  /** Streams the reply text as it's written (the result is the same either way). */
+  onText?: OnText,
 ): Promise<ProviderStepResult> {
   if (SMALL_MODEL_RE.test(model)) {
     throw new OllamaToolsNotSupportedError(model);
@@ -177,7 +180,7 @@ export async function ollamaAgentStep(
         model,
         messages: toOllamaMessages(messages),
         tools: tools.map((t) => ({ type: "function", function: t })),
-        stream: false,
+        stream: !!onText,
         // Ollama's default context (2–4k tokens) is smaller than Marven's
         // system prompt plus tool definitions, and it truncates silently, so
         // the model never sees its instructions. 8k fits them plus the
@@ -200,7 +203,7 @@ export async function ollamaAgentStep(
     throw new Error(`Ollama error (${res.status}): ${text || "unknown"}`);
   }
 
-  const data = await res.json();
+  const data = onText ? await readOllamaChatStream(res, onText) : await res.json();
   const msg = data.message;
 
   if (msg?.tool_calls?.length) {

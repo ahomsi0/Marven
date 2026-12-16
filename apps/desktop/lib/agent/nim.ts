@@ -3,6 +3,7 @@ import type { ProviderStepResult } from "./groq";
 import { parseOpenAiStyleToolCall } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
+import { readOpenAiChatStream, type OnText } from "./stepStream";
 
 const NIM_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 
@@ -40,6 +41,8 @@ export async function nimAgentStep(
   model: string,
   /** Stop: cancels the request. */
   signal?: AbortSignal,
+  /** Streams the reply text as it's written (the result is the same either way). */
+  onText?: OnText,
 ): Promise<ProviderStepResult> {
   const key = process.env.NIM_API_KEY;
   if (!key) throw new Error("NIM_API_KEY is not set. Add it in Settings → API Keys.");
@@ -56,6 +59,7 @@ export async function nimAgentStep(
       tools: tools.map((t) => ({ type: "function", function: t })),
       tool_choice: "auto",
       temperature: 0.2,
+      ...(onText ? { stream: true } : {}),
     }),
     signal,
   });
@@ -65,7 +69,7 @@ export async function nimAgentStep(
     throw new Error(`NIM error (${res.status}): ${text || "unknown"}`);
   }
 
-  const data = await res.json();
+  const data = onText ? await readOpenAiChatStream(res, onText) : await res.json();
   const choice = data.choices?.[0];
 
   // Dispatch native tool_calls whenever they're present — NIM sometimes

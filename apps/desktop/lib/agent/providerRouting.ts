@@ -18,6 +18,8 @@ export type AgentProviderStep = (
   tools: ToolDefinition[],
   /** Stop: cancels the provider request. */
   signal?: AbortSignal,
+  /** Streams the reply text as it's written. */
+  onText?: (delta: string) => void,
 ) => Promise<ProviderStepResult>;
 
 /**
@@ -41,16 +43,16 @@ export function defaultAgentModel(provider: AIProvider): string {
 
 /** Build the agent step for a provider/model pair. */
 export function makeAgentProviderStep(provider: AIProvider, model: string): AgentProviderStep {
-  return (msgs, tools, signal) => {
+  return (msgs, tools, signal, onText) => {
     switch (provider) {
-      case "groq": return groqAgentStep(msgs, tools, model, signal);
-      case "nim": return nimAgentStep(msgs, tools, model, signal);
-      case "openrouter": return openrouterAgentStep(msgs, tools, model, signal);
-      case "openai": return openaiAgentStep(msgs, tools, model, signal);
-      case "anthropic": return anthropicAgentStep(msgs, tools, model, signal);
-      case "lmstudio": return localOpenAiAgentStep("lmstudio", msgs, tools, model, signal);
-      case "llamaserver": return localOpenAiAgentStep("llamaserver", msgs, tools, model, signal);
-      default: return ollamaAgentStep(msgs, tools, model, signal);
+      case "groq": return groqAgentStep(msgs, tools, model, signal, onText);
+      case "nim": return nimAgentStep(msgs, tools, model, signal, onText);
+      case "openrouter": return openrouterAgentStep(msgs, tools, model, signal, onText);
+      case "openai": return openaiAgentStep(msgs, tools, model, signal, onText);
+      case "anthropic": return anthropicAgentStep(msgs, tools, model, signal, onText);
+      case "lmstudio": return localOpenAiAgentStep("lmstudio", msgs, tools, model, signal, onText);
+      case "llamaserver": return localOpenAiAgentStep("llamaserver", msgs, tools, model, signal, onText);
+      default: return ollamaAgentStep(msgs, tools, model, signal, onText);
     }
   };
 }
