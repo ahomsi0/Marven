@@ -12,6 +12,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.22.0",
+    items: [
+      { tag: "new", label: "Agent replies appear as they're written, with every provider, instead of all at once at the end" },
+      { tag: "imp", label: "What the agent says before using a tool is cleared once the tool runs, so only its real answer stays" },
+    ],
+  },
+  {
     version: "2.21.0",
     items: [
       { tag: "imp", label: "Marven now runs on Electron 45, a supported version that keeps getting security fixes" },
