@@ -185,8 +185,13 @@ export async function POST(req: NextRequest) {
     .filter((t, idx, arr) => arr.findIndex((o) => o.provider === t.provider && o.model === t.model) === idx)
     .map((t) => ({
       label: `${t.provider}/${t.model}`,
-      providerStep: (msgs: InternalMessage[], tools: typeof TOOL_DEFINITIONS, signal?: AbortSignal, onText?: (delta: string) => void) =>
-        makeProviderStep(t.provider, t.model)(msgs, tools, signal, onText),
+      providerStep: (
+        msgs: InternalMessage[],
+        tools: typeof TOOL_DEFINITIONS,
+        signal?: AbortSignal,
+        onText?: (delta: string) => void,
+        onUsage?: Parameters<ReturnType<typeof makeProviderStep>>[4],
+      ) => makeProviderStep(t.provider, t.model)(msgs, tools, signal, onText, onUsage),
     }));
 
   // Merge MCP tools from enabled servers. Read-only runs get none; in every

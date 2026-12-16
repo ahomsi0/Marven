@@ -91,6 +91,10 @@ export interface TokenUsage {
   completionTokens: number;
   totalTokens: number;
   source?: "actual" | "estimated";
+  /** Size of the latest prompt the model saw: how full its context is. */
+  contextTokens?: number;
+  /** Cost in USD so far, when every call's price was known. */
+  costUsd?: number;
 }
 
 export interface ChatResponse {
@@ -252,6 +256,7 @@ export type AgentEventType =
   | "checkpoint"
   | "text_delta"
   | "text_retract"
+  | "usage"
   | "model_fallback"
   | "done"
   | "error";
@@ -266,6 +271,8 @@ export type AgentEvent =
   | { type: "text_delta"; delta: string }
   /** Remove the last `chars` characters of streamed text (narration before a tool call, or a retried reply). */
   | { type: "text_retract"; chars: number }
+  /** Real token counts for one model call, as the provider reported them. `model` is "provider/model". */
+  | { type: "usage"; model: string; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number }
   | { type: "model_fallback"; from: string; to: string; reason: string }
   | { type: "done"; toolCallCount: number }
   | { type: "error"; code: string; message: string; suggestions?: string[] };

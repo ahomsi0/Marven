@@ -13,6 +13,7 @@ import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch } from "./applyPat
 import type { WritePreview } from "@/types";
 import { makeFullSystemPrompt } from "./systemPrompts";
 import { normalizeAgentSafetyProfile, type AgentSafetyProfile } from "./safety";
+import type { OnUsage, StepUsage } from "./stepStream";
 
 const MAX_ITERATIONS = 20;
 // History budget (estimated tokens, excluding the system prompt) when the
@@ -214,6 +215,7 @@ export type ProviderStepFn = (
   tools: ToolDefinition[],
   signal?: AbortSignal,
   onText?: (delta: string) => void,
+  onUsage?: OnUsage,
 ) => Promise<ProviderStepResult>;
 
 export async function* runAgentLoop(
@@ -727,7 +729,8 @@ async function* runAgentLoopBody(
   // parallel reads came back as 200-character stubs.
   const contextBudget = options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS;
   function pruneHistory(sentUpTo: number, budget = contextBudget, keepRecent = KEEP_RECENT_TOOL_RESULTS): void {
-    let total = estimateTokens(history.filter((m) => m.role !== "system"));
+    // The character estimate, scaled by how far off it was on the last call.
+    let total = Math.round(estimateTokens(history.filter((m) => m.role !== "system")) * tokenRatio);
     if (total <= budget) return;
     const toolResultIdx: number[] = [];
     history.forEach((m, idx) => { if (m.role === "tool_result") toolResultIdx.push(idx); });
@@ -740,7 +743,7 @@ async function* runAgentLoopBody(
       if (msg.content.endsWith(PRUNED_MARK)) continue;
       const beforeTokens = Math.ceil(msg.content.length / 4);
       msg.content = msg.content.slice(0, PRUNED_KEEP_CHARS) + " " + PRUNED_MARK;
-      total -= beforeTokens - Math.ceil(msg.content.length / 4);
+      total -= (beforeTokens - Math.ceil(msg.content.length / 4)) * tokenRatio;
       for (const [readPath, readCallId] of fullReadCallIds) {
         if (readCallId === msg.callId) {
           recentReads.delete(readPath);
@@ -754,18 +757,45 @@ async function* runAgentLoopBody(
 
   // Text streamed to the client during the current model call.
   let stepStreamed = "";
+  // Real prompt tokens per estimated token, from the provider's own count on
+  // the last call (characters/4 is often off by 30% or more, e.g. for code).
+  // Pruning uses it so the budget means real tokens.
+  let tokenRatio = 1;
 
   // Runs one model call, passing on its text as it streams in.
-  async function* callStep(step: ProviderStepFn): AsyncGenerator<AgentEvent, ProviderStepResult> {
+  async function* callStep(step: ProviderStepFn, label: string): AsyncGenerator<AgentEvent, ProviderStepResult> {
     stepStreamed = "";
-    if (!options.streamText) return await step(history, tools, options.signal);
+    const estimated = estimateTokens(history) + Math.ceil(JSON.stringify(tools).length / 4);
+    let usage: StepUsage | null = null;
+    const onUsage: OnUsage = (u) => { usage = u; };
+    // Reports the call's real token counts once it has finished.
+    function* report(): Generator<AgentEvent> {
+      const u = usage as StepUsage | null;
+      if (!u) return;
+      if (estimated > 0 && u.inputTokens > 0) {
+        tokenRatio = Math.min(3, Math.max(0.5, u.inputTokens / estimated));
+      }
+      yield {
+        type: "usage",
+        model: label,
+        inputTokens: u.inputTokens,
+        outputTokens: u.outputTokens,
+        ...(u.cacheReadTokens ? { cacheReadTokens: u.cacheReadTokens } : {}),
+        ...(u.cacheWriteTokens ? { cacheWriteTokens: u.cacheWriteTokens } : {}),
+      };
+    }
+    if (!options.streamText) {
+      const result = await step(history, tools, options.signal, undefined, onUsage);
+      yield* report();
+      return result;
+    }
     const pending: string[] = [];
     let wake: (() => void) | null = null;
     let finished = false;
     const call = step(history, tools, options.signal, (delta) => {
       pending.push(delta);
       wake?.();
-    }).finally(() => {
+    }, onUsage).finally(() => {
       finished = true;
       wake?.();
     });
@@ -783,7 +813,9 @@ async function* runAgentLoopBody(
       });
       wake = null;
     }
-    return await call;
+    const result = await call;
+    yield* report();
+    return result;
   }
 
   // Takes back text streamed by the current call (it was narration before a
@@ -824,7 +856,7 @@ async function* runAgentLoopBody(
     for (;;) {
       let rawResult: unknown;
       try {
-        rawResult = yield* callStep(activeStep);
+        rawResult = yield* callStep(activeStep, currentFrom);
       } catch (err) {
         // Stopped: the abort is the error, and failing over would start
         // another paid request nobody asked for.

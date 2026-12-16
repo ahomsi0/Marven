@@ -8,6 +8,7 @@ import { openrouterAgentStep } from "./openrouter";
 import { openaiAgentStep } from "./openai";
 import { anthropicAgentStep } from "./anthropic";
 import { localOpenAiAgentStep } from "./localOpenAi";
+import type { OnUsage } from "./stepStream";
 import { DEFAULT_MODEL as GROQ_DEFAULT_MODEL } from "@/lib/groq";
 import { DEFAULT_MODEL as NIM_DEFAULT_MODEL } from "@/lib/nim";
 import { DEFAULT_MODEL as OPENAI_DEFAULT_MODEL } from "@/lib/openai";
@@ -20,6 +21,8 @@ export type AgentProviderStep = (
   signal?: AbortSignal,
   /** Streams the reply text as it's written. */
   onText?: (delta: string) => void,
+  /** Receives the provider's token counts for the call. */
+  onUsage?: OnUsage,
 ) => Promise<ProviderStepResult>;
 
 /**
@@ -43,16 +46,16 @@ export function defaultAgentModel(provider: AIProvider): string {
 
 /** Build the agent step for a provider/model pair. */
 export function makeAgentProviderStep(provider: AIProvider, model: string): AgentProviderStep {
-  return (msgs, tools, signal, onText) => {
+  return (msgs, tools, signal, onText, onUsage) => {
     switch (provider) {
-      case "groq": return groqAgentStep(msgs, tools, model, signal, onText);
-      case "nim": return nimAgentStep(msgs, tools, model, signal, onText);
-      case "openrouter": return openrouterAgentStep(msgs, tools, model, signal, onText);
-      case "openai": return openaiAgentStep(msgs, tools, model, signal, onText);
-      case "anthropic": return anthropicAgentStep(msgs, tools, model, signal, onText);
-      case "lmstudio": return localOpenAiAgentStep("lmstudio", msgs, tools, model, signal, onText);
-      case "llamaserver": return localOpenAiAgentStep("llamaserver", msgs, tools, model, signal, onText);
-      default: return ollamaAgentStep(msgs, tools, model, signal, onText);
+      case "groq": return groqAgentStep(msgs, tools, model, signal, onText, onUsage);
+      case "nim": return nimAgentStep(msgs, tools, model, signal, onText, onUsage);
+      case "openrouter": return openrouterAgentStep(msgs, tools, model, signal, onText, onUsage);
+      case "openai": return openaiAgentStep(msgs, tools, model, signal, onText, onUsage);
+      case "anthropic": return anthropicAgentStep(msgs, tools, model, signal, onText, onUsage);
+      case "lmstudio": return localOpenAiAgentStep("lmstudio", msgs, tools, model, signal, onText, onUsage);
+      case "llamaserver": return localOpenAiAgentStep("llamaserver", msgs, tools, model, signal, onText, onUsage);
+      default: return ollamaAgentStep(msgs, tools, model, signal, onText, onUsage);
     }
   };
 }
