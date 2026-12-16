@@ -367,12 +367,34 @@ async function unsavedFilesInMainWindow() {
   }
 }
 
+/**
+ * Let the window finish saving conversations to SQLite before it goes away.
+ * Its unload-time save is a keepalive request capped at 64 KB, so a large
+ * change could otherwise wait until the next launch. Never blocks for long.
+ */
+async function flushConversationsInMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    await Promise.race([
+      mainWindow.webContents.executeJavaScript(
+        'typeof window.__marvenFlushConversations === "function" ? window.__marvenFlushConversations().then(() => true) : true',
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  } catch {
+    /* the keepalive save and localStorage still cover it */
+  }
+}
+
 /** Resolves true when it's fine to quit/close (nothing unsaved, or the user said so). */
 function confirmDiscardUnsaved() {
   if (unsavedCheckInFlight) return unsavedCheckInFlight;
   unsavedCheckInFlight = (async () => {
     const files = await unsavedFilesInMainWindow();
-    if (files.length === 0 || !mainWindow || mainWindow.isDestroyed()) return true;
+    if (files.length === 0 || !mainWindow || mainWindow.isDestroyed()) {
+      await flushConversationsInMainWindow();
+      return true;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     const shown = files.slice(0, 10).join('\n') + (files.length > 10 ? `\n…and ${files.length - 10} more` : '');
@@ -386,6 +408,7 @@ function confirmDiscardUnsaved() {
         : `You have unsaved changes in ${files.length} files.`,
       detail: `${shown}\n\nChanges that haven't been saved to disk may be lost.`,
     });
+    if (response === 1) await flushConversationsInMainWindow();
     return response === 1;
   })().finally(() => {
     unsavedCheckInFlight = null;

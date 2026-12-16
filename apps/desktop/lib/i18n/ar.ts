@@ -93,6 +93,10 @@ const ar: Shape<typeof en> = {
     errorProvider: "أعاد {{provider}} خطأً: {{detail}}",
     errorProviderStatus: "أعاد {{provider}} خطأً ({{status}}): {{detail}}",
     errorStreamInterrupted: "انقطع الرد قبل أن يكتمل. حاول مرة أخرى.",
+    greetingMorning: "صباح الخير",
+    greetingAfternoon: "مساء الخير",
+    greetingEvening: "مساء الخير",
+    greeting: "{{timeOfDay}} يا {{name}}. كيف يمكنني مساعدتك اليوم؟",
   },
   input: {
     placeholder: "راسل Marven... أو اكتب / للأوامر",

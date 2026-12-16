@@ -8,6 +8,7 @@
 import { Embedder } from "@/lib/index/embedder";
 import { IndexStore } from "@/lib/index/store";
 import { Indexer } from "@/lib/index/indexer";
+import { readPersistedSettings } from "@/lib/serverSettings";
 import type { IndexProgress, IndexStats } from "@/types";
 
 export interface IndexRunHandle {
@@ -54,6 +55,8 @@ interface IndexState {
   // the search route also returns [] when disabled.
   enabled: boolean;
   excludePatterns: string[];
+  /** True once /api/index/set-options set them this run. */
+  excludePatternsSet?: boolean;
 }
 
 const g = globalThis as typeof globalThis & { __marvenIndexState?: IndexState };
@@ -80,10 +83,20 @@ export function setEnabled(v: boolean): void {
 }
 
 export function getExcludePatterns(): string[] {
+  // Until Settings sends them this run, use the saved ones: they used to live
+  // only in memory, so after a restart indexing ignored them until Settings
+  // was opened.
+  if (!state.excludePatternsSet) {
+    const saved = readPersistedSettings()?.indexExcludePatterns;
+    if (typeof saved === "string") {
+      return [...new Set(saved.split(/\r?\n/).map((p) => p.trim()).filter(Boolean))].slice(0, 100);
+    }
+  }
   return [...state.excludePatterns];
 }
 
 export function setExcludePatterns(patterns: string[]): void {
+  state.excludePatternsSet = true;
   state.excludePatterns = [...new Set(patterns.map((p) => p.trim()).filter(Boolean))];
   // Recreate indexers so future runs use the new policy while retaining the
   // existing SQLite stores for fast incremental updates.
@@ -106,7 +119,7 @@ export function getIndexer(workspaceRoot: string): Indexer {
     const store = getStore(workspaceRoot);
     const embedder = new Embedder();
     state.embedders.set(workspaceRoot, embedder);
-    idx = new Indexer({ workspaceRoot, store, embedder, excludePatterns: state.excludePatterns });
+    idx = new Indexer({ workspaceRoot, store, embedder, excludePatterns: getExcludePatterns() });
     state.indexers.set(workspaceRoot, idx);
   }
   return idx;
@@ -284,6 +297,7 @@ export function __resetForTests(): void {
   state.embedders.clear();
   state.enabled = true;
   state.excludePatterns = [];
+  state.excludePatternsSet = false;
 }
 
 // Test-only: inject custom store/indexer factories so unit tests can use the

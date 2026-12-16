@@ -42,7 +42,7 @@ import {
   saveConversations,
   createConversation,
   createConversationWithMode,
-  deleteConversation,
+  deleteConversation, nextConversationAfterDelete,
   loadCustomShortcuts,
   saveCustomShortcuts,
   loadConversationFolders,
@@ -84,6 +84,7 @@ import {
 } from "@/lib/modelPrefs";
 import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
 import { isStopCommand } from "@/lib/voice/stopCommand";
+import i18n from "@/lib/i18n";
 import { formatBeforeSave, getFormatOnSave, isFormattable } from "@/lib/formatOnSave";
 import { createRestRequest } from "@/lib/restStorage";
 import {
@@ -108,7 +109,6 @@ import {
   userIndexBefore,
   type PendingVersion,
 } from "@/lib/messageVersions";
-import i18n from "@/lib/i18n";
 import { openSettingsPage } from "@/lib/settingsNav";
 
 /** Options for one chat send. Edit / retry pass the thread and the original turn's files. */
@@ -174,11 +174,16 @@ function combineScopedMemories(memories: ScopedMemories): string[] {
 }
 
 // ─── Time-of-day greeting ─────────────────────────────────────────────────────
+// Read at call time, so the greeting follows the app language.
 function getGreeting(): string {
   const hour = new Date().getHours();
-  if (hour >= 5 && hour < 12) return "Good morning";
-  if (hour >= 12 && hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour >= 5 && hour < 12) return i18n.t("chat.greetingMorning");
+  if (hour >= 12 && hour < 18) return i18n.t("chat.greetingAfternoon");
+  return i18n.t("chat.greetingEvening");
+}
+
+function greetingLine(timeOfDay: string, name: string): string {
+  return i18n.t("chat.greeting", { timeOfDay, name });
 }
 
 // ─── Screen awareness regex ───────────────────────────────────────────────────
@@ -566,7 +571,7 @@ export default function Home() {
       sessionStorage.setItem('marven_greeted', '1');
       hasGreetedRef.current = true;
       const tod = getGreeting();
-      const greetingText = `${tod}, ${profile.name}. How can I assist you today?`;
+      const greetingText = greetingLine(tod, profile.name);
       setTimeout(() => {
         setConversations((prev) => {
           const convs2 = prev.length > 0 ? prev : [createConversation("greeting")];
@@ -2060,7 +2065,7 @@ export default function Home() {
     hasGreetedRef.current = true;
     const tod = getGreeting();
     const convId = ensureActiveConversation("greeting");
-    addMessageToConversation(convId, createMessage("assistant", `${tod}, ${name}. How can I assist you today?`));
+    addMessageToConversation(convId, createMessage("assistant", greetingLine(tod, name)));
     speakReply(`${tod}, ${name}.`);
   }
 
@@ -2559,8 +2564,7 @@ export default function Home() {
       return updated;
     });
     if (activeConversationId === id) {
-      const remaining = conversations.filter((c) => c.id !== id);
-      setActiveConversationId(remaining.length > 0 ? remaining[remaining.length - 1].id : null);
+      setActiveConversationId(nextConversationAfterDelete(conversations, id));
     }
   }
 

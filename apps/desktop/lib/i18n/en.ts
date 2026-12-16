@@ -91,6 +91,10 @@ const en = {
     errorProvider: "{{provider}} returned an error: {{detail}}",
     errorProviderStatus: "{{provider}} returned an error ({{status}}): {{detail}}",
     errorStreamInterrupted: "The reply was cut off before it finished. Try again.",
+    greetingMorning: "Good morning",
+    greetingAfternoon: "Good afternoon",
+    greetingEvening: "Good evening",
+    greeting: "{{timeOfDay}}, {{name}}. How can I assist you today?",
   },
   input: {
     placeholder: "Message Marven... or type / for commands",
