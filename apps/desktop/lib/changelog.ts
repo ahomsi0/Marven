@@ -19,6 +19,7 @@ export const CHANGELOG: Release[] = [
       { tag: "new", label: "Inline edit works with Ollama" },
       { tag: "fix", label: "The agent no longer stops early when it says it is not done yet" },
       { tag: "fix", label: "Stop really stops the agent: it cancels the model's reply, ends a running command and turns down a waiting approval straight away" },
+      { tag: "fix", label: "Security update for a component used by the updater" },
     ],
   },
   {
