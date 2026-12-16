@@ -91,6 +91,18 @@ export default function CompanionPage() {
 
   // ── Brain and voice ────────────────────────────────────────────────────────
   const voiceRef = useRef<{ pause: () => void; resume: () => void }>({ pause: () => {}, resume: () => {} });
+  // Who is speaking aloud right now: Mini Me's chat reply, a build update, or
+  // Marven's main window. The wake listener stays paused while any of them is,
+  // so it never hears "Hey Marven" in speech that came from Marven itself.
+  const speakingSourcesRef = useRef(new Set<string>());
+  const setSpeaking = useCallback((source: string, on: boolean) => {
+    const sources = speakingSourcesRef.current;
+    const wasQuiet = sources.size === 0;
+    if (on) sources.add(source);
+    else sources.delete(source);
+    if (wasQuiet && sources.size > 0) voiceRef.current.pause();
+    else if (!wasQuiet && sources.size === 0) voiceRef.current.resume();
+  }, []);
   // Destructured so the callbacks below depend on the hook's stable functions,
   // not on the object it returns (which is new every render).
   const { reply, busy, send, retry, dismiss, history, announce, setProject, getProject, forgetCurrentProject, recordExchange } =
@@ -98,7 +110,7 @@ export default function CompanionPage() {
       speakReplies: settings.speak,
       personality: settings.personality,
       onEvent: (e: BrainEvent) => dispatch({ type: e, now: Date.now() }),
-      onSpeakingChange: (speaking) => (speaking ? voiceRef.current.pause() : voiceRef.current.resume()),
+      onSpeakingChange: (speaking) => setSpeaking("reply", speaking),
       onNotify: () => openBubble(false),
       // No questions: a build or a change starts (or queues) straight away.
       onBuild: (request, name) => buildSubmit({ kind: "build", request, name }),
@@ -142,7 +154,7 @@ export default function CompanionPage() {
   } = useCompanionBuild({
     projectsDir: settings.projectsDir,
     speakReplies: settings.speak,
-    onSpeakingChange: (speaking) => (speaking ? voiceRef.current.pause() : voiceRef.current.resume()),
+    onSpeakingChange: (speaking) => setSpeaking("build", speaking),
     onAttention: (reason: BuildAttention) => {
       // Bring the bubble up without stealing focus, then react.
       if (!bubbleOpenRef.current) openBubble(false);
@@ -272,6 +284,7 @@ export default function CompanionPage() {
     voiceState,
     voiceError,
     wakeEnabled,
+    micDenied,
     toggleWakeWord,
     startManualListen,
     pauseVoiceCapture,
@@ -297,10 +310,13 @@ export default function CompanionPage() {
 
   // "Listen for Hey Marven" setting drives this window's wake listener.
   useEffect(() => {
+    // After the mic was refused, don't keep asking for it on every render;
+    // the user turns the wake word on again once they've allowed it.
+    if (micDenied && settings.wakeWord) return;
     if (settings.wakeWord !== wakeEnabled) toggleWakeWord();
     // toggleWakeWord is recreated every render; only the two flags matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.wakeWord, wakeEnabled]);
+  }, [settings.wakeWord, wakeEnabled, micDenied]);
 
   // ── Wiring to the main process ─────────────────────────────────────────────
   useEffect(() => {
@@ -325,6 +341,7 @@ export default function CompanionPage() {
       bridge.onOpenInput(() => openBubble(true)),
       bridge.onPreviewOpenInMarven((root) => void openProjectInMarvenRef.current(root)),
       bridge.onPreviewClosed(() => setPreviewOpen(false)),
+      ...(bridge.onOtherSpeaking ? [bridge.onOtherSpeaking((speaking) => setSpeaking("main", speaking))] : []),
       bridge.onListen(() => {
         openBubble(false, true);
         startListenRef.current();

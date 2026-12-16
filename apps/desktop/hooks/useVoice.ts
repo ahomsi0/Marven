@@ -2,7 +2,10 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { findWake } from "@/lib/voice/wake";
-import { wakeSegmentAction, WAKE_OVERLAP_MS } from "@/lib/voice/segments";
+import {
+  wakeSegmentAction, WAKE_OVERLAP_MS, followAction, joinTranscripts, nextNoiseFloor, speechThreshold, MIN_VOICED_MS,
+} from "@/lib/voice/segments";
+import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
 
 export type VoiceState = "idle" | "wake-listening" | "command-listening";
@@ -10,7 +13,6 @@ export type SttProvider = "groq" | "local";
 
 // Wake-phrase matching lives in lib/voice/wake.ts (findWake).
 
-const SPEECH_THRESHOLD = 0.006; // RMS above = speaking
 const CMD_SILENCE_MS   = 2000;  // ms of silence that ends command recording
 const CMD_MAX_MS       = 12000; // hard stop if the mic opens and no clear end arrives
 // The mic level is sampled on a timer, not requestAnimationFrame: rAF stops
@@ -156,6 +158,13 @@ export function useVoice(
   const wakeOldRecsRef = useRef<Set<MediaRecorder>>(new Set());
   const wakeRollTimersRef = useRef<Set<number>>(new Set());
 
+  // True between pauseVoiceCapture (Marven speaking) and resumeWakeWord: a
+  // reconnected mic must not restart listening while Marven is talking.
+  const pausedRef = useRef(false);
+  // True once the microphone was refused: until the user turns the wake word
+  // on again, nothing (a settings sync, a relaunch) keeps asking for it.
+  const [micDenied, setMicDenied] = useState(false);
+
   // ── Command state ─────────────────────────────────────────────────────────
   const cmdActiveRef   = useRef(false);
   const cmdStreamRef   = useRef<MediaStream | null>(null);
@@ -165,12 +174,14 @@ export function useVoice(
   const cmdAudioRef    = useRef<{ ctx: AudioContext; analyser: AnalyserNode; buf: Float32Array } | null>(null);
   const cmdSilStart    = useRef<number>(0);
   const cmdSpeaking    = useRef(false);
+  const cmdSessionRef  = useRef(0);
 
   useEffect(() => { setIsSupported(!!navigator.mediaDevices?.getUserMedia); }, []);
 
   // ── Stop wake ──────────────────────────────────────────────────────────────
   const stopWakeListener = useCallback(() => {
     wakeActiveRef.current = false;
+    wakeSessionRef.current++; // a mic still opening is closed when it arrives
     cancelTick(wakeTickRef.current);
     if (wakeAudioRef.current) {
       try { wakeAudioRef.current.ctx.close(); } catch { /**/ }
@@ -191,6 +202,7 @@ export function useVoice(
   // ── Stop command ───────────────────────────────────────────────────────────
   const stopCommandCapture = useCallback(() => {
     cmdActiveRef.current = false;
+    cmdSessionRef.current++; // a mic still opening is closed when it arrives
     cancelTick(cmdTickRef.current);
     if (cmdAudioRef.current) {
       try { cmdAudioRef.current.ctx.close(); } catch { /**/ }
@@ -201,19 +213,69 @@ export function useVoice(
     cmdStreamRef.current = null; cmdRecRef.current = null; cmdChunksRef.current = [];
   }, []);
 
-  // ── Start a fresh MediaRecorder on the shared stream ──────────────────────
-  // Strategy: one stream, one AudioContext (VAD), new MediaRecorder per utterance.
-  // Stopping the recorder flushes a *complete* valid WebM blob — no header issues.
+  // A refused or missing microphone: say so plainly and turn the wake word
+  // off, rather than showing it as on while nothing is listening.
+  function handleMicError(err: unknown) {
+    const name = (err as { name?: string })?.name ?? "";
+    const denied = name === "NotAllowedError" || name === "SecurityError";
+    const missing = name === "NotFoundError" || name === "OverconstrainedError";
+    setVoiceError(
+      denied
+        ? "Microphone access is off for Marven. Allow it in your system's privacy settings, then turn the wake word on again."
+        : missing
+          ? "No microphone found. Connect one and turn the wake word on again."
+          : ((err as { message?: string })?.message ?? "Could not open the microphone"),
+    );
+    if (denied || missing) {
+      setMicDenied(true);
+      wakeEnabledRef.current = false;
+      setWakeEnabled(false);
+      setWakeWordOn(false);
+    }
+    setVoiceState("idle");
+    onInterimRef.current?.("");
+  }
+
+  // The mic going away (unplugged, another app took it) ends its track. Stop
+  // cleanly and say so; the devicechange listener below starts again when a
+  // microphone comes back.
+  function watchMicTrack(stream: MediaStream, session: number) {
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener("ended", () => {
+        if (wakeSessionRef.current !== session) return;
+        console.warn("[wake] microphone track ended");
+        stopWakeListener();
+        setVoiceError("The microphone was disconnected. Marven will listen again when one is connected.");
+        setVoiceState("idle");
+      }, { once: true });
+    }
+  }
+
+  // ── Wake listener ──────────────────────────────────────────────────────────
+  // One stream, one AudioContext (VAD), a new MediaRecorder per piece of audio.
+  // Stopping a recorder flushes a complete, valid WebM blob. After the wake
+  // phrase the same stream keeps going and the following pieces become the
+  // command (lib/voice/segments.ts, followAction), so nothing is lost to a
+  // closed-and-reopened mic or a piece boundary.
   const startWakeListener = useCallback(() => {
     if (wakeActiveRef.current) return;
     wakeActiveRef.current = true;
     wakeSpeaking.current  = false;
     wakeSilStart.current  = 0;
+    pausedRef.current = false;
+    // Taken before the mic opens: a stop (or a stop and a new start) while
+    // getUserMedia is pending makes this attempt stale, and its stream is
+    // closed instead of becoming a second listener nobody can stop.
+    const session = ++wakeSessionRef.current;
 
     navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
-      if (!wakeActiveRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
+      if (!wakeActiveRef.current || wakeSessionRef.current !== session) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
       wakeStreamRef.current = stream;
       wakeMime.current = preferredMime();
+      watchMicTrack(stream, session);
 
       // ── AudioContext VAD ───────────────────────────────────────────────────
       const ctx      = new AudioContext();
@@ -223,57 +285,85 @@ export function useVoice(
       src.connect(analyser);
       const buf = new Float32Array(analyser.fftSize);
       wakeAudioRef.current = { ctx, analyser, buf };
+      let noiseFloor = 0;
 
       // ── Pieces of audio to transcribe ──────────────────────────────────────
-      // One recorder per piece, each with its own chunks. A piece ends at a
-      // pause, or is cut after WAKE_SEGMENT_MS of constant sound with the old
-      // recorder running WAKE_OVERLAP_MS past the cut (lib/voice/segments.ts).
-      const session = ++wakeSessionRef.current;
-      type Piece = { mr: MediaRecorder; chunks: Blob[] };
-      function startPiece(): Piece {
+      // A piece ends at a pause, or is cut after WAKE_SEGMENT_MS of constant
+      // sound with the old recorder running WAKE_OVERLAP_MS past the cut.
+      // `overlapped` marks a piece whose start overlaps the previous piece's tail.
+      type Piece = { mr: MediaRecorder; chunks: Blob[]; overlapped: boolean; voicedMs: number };
+      function startPiece(overlapped: boolean): Piece {
         const mime = wakeMime.current;
         const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-        const piece: Piece = { mr, chunks: [] };
+        const piece: Piece = { mr, chunks: [], overlapped, voicedMs: 0 };
         mr.ondataavailable = e => { if (e.data.size > 0) piece.chunks.push(e.data); };
         mr.start(100);
         wakeRecRef.current = mr;
         return piece;
       }
-      // stop() flushes a final dataavailable before 'stop', so the piece's
-      // chunks are complete in onstop: a whole, valid WebM recording.
-      function finishPiece(piece: Piece) {
-        piece.mr.onstop = () => {
-          wakeOldRecsRef.current.delete(piece.mr);
-          const blob = new Blob(piece.chunks, { type: wakeMime.current || "audio/webm" });
-          console.log("[wake] blob", blob.size, "bytes,", piece.chunks.length, "chunks");
-          queueWakeCheck(blob);
-        };
-        try { piece.mr.stop(); } catch { /* already stopped */ }
+      // Resolves with the piece's whole recording once its recorder stops.
+      function stopPiece(piece: Piece): Promise<Blob> {
+        return new Promise(resolve => {
+          piece.mr.onstop = () => {
+            wakeOldRecsRef.current.delete(piece.mr);
+            resolve(new Blob(piece.chunks, { type: wakeMime.current || "audio/webm" }));
+          };
+          if (piece.mr.state === "inactive") resolve(new Blob(piece.chunks, { type: wakeMime.current || "audio/webm" }));
+          else try { piece.mr.stop(); } catch { resolve(new Blob(piece.chunks)); }
+        });
       }
+      // Pieces cut mid-sound keep recording for the overlap; this stops them
+      // early (when a command ends) without changing their place in the queue.
+      const lingering = new Set<() => void>();
 
-      // Pieces are transcribed one at a time, in order. If transcription falls
-      // behind (a slow model with constant sound), extra pieces are dropped
-      // rather than piling up minutes of delay.
+      // Pieces are transcribed one at a time, in the order they were cut (not
+      // the order their recorders happen to stop). While listening for the
+      // wake phrase, extra pieces are dropped if transcription falls behind;
+      // a command in progress keeps all of its pieces.
       let queue: Promise<void> = Promise.resolve();
       let pending = 0;
-      const MAX_PENDING = 2;
-      function queueWakeCheck(blob: Blob) {
+      const MAX_PENDING_WAKE = 2;
+      const MAX_PENDING_COMMAND = 8;
+      function enqueue(blob: Promise<Blob>, piece: Piece) {
         if (wakeSessionRef.current !== session) return;
-        if (pending >= MAX_PENDING) { console.warn("[wake] transcription is behind; skipping a piece"); return; }
+        const limit = follow ? MAX_PENDING_COMMAND : MAX_PENDING_WAKE;
+        if (pending >= limit) { console.warn("[wake] transcription is behind; skipping a piece"); return; }
         pending++;
-        queue = queue.then(() => checkWake(blob)).catch(() => {}).finally(() => { pending--; });
+        queue = queue
+          .then(async () => handlePiece(await blob, piece))
+          .catch(() => {})
+          .finally(() => { pending--; });
       }
 
-      async function checkWake(blob: Blob) {
+      // ── The command after the wake phrase ──────────────────────────────────
+      let follow: null | {
+        text: string;
+        overlappedNext: boolean;
+        since: number;
+        heardSpeech: boolean;
+        silenceStart: number;
+        finishing: boolean;
+      } = null;
+
+      async function handlePiece(blob: Blob, piece: Piece) {
         if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
-        const customPhrase = customWakePhraseRef.current.trim();
+        // Whisper makes up words ("Hey Marven", "Thank you") from near-silence.
+        if (piece.voicedMs < MIN_VOICED_MS) return;
+        if (follow) {
+          const { text, error } = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current);
+          if (wakeSessionRef.current !== session || !follow) return;
+          if (error) { setVoiceError(error); return; }
+          follow.text = joinTranscripts(follow.text, text, piece.overlapped);
+          onInterimRef.current?.(follow.text || "Listening...");
+          return;
+        }
         // Whisper/Groq uses `prompt` as a vocabulary / style prior. Listing
         // the user's custom wake here caused false tokens (e.g. hearing
         // "doby" after "Hey Marven") when only the default wake was spoken.
-        // Custom phrases are still detected via `findWake` on the
-        // unbiased transcript.
-        const wakePrompt = "Hey Marven, Hey Marvin";
-        const { text, error } = await transcribeBlob(blob, wakePrompt, sttProviderRef.current, localModelRef.current);
+        // Custom phrases are still detected via `findWake` on the unbiased
+        // transcript.
+        const customPhrase = customWakePhraseRef.current.trim();
+        const { text, error } = await transcribeBlob(blob, "Hey Marven, Hey Marvin", sttProviderRef.current, localModelRef.current);
         if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
         if (error) {
           console.error("[wake] transcribe error:", error);
@@ -281,42 +371,84 @@ export function useVoice(
           return;
         }
         console.log("[wake] whisper →", JSON.stringify(text));
-
         const wake = findWake(text, customPhrase);
-        if (!wake) return;
-        const rest = wake.command;
-        const wakeLabel = wake.custom ? customPhrase : "Hey Marven";
-        setLastHeard(rest.length > 0 ? `${wakeLabel} · ${rest}` : wakeLabel);
-        stopWakeListener();
+        if (!wake || follow) return;
+        setLastHeard(wake.custom ? customPhrase : "Hey Marven");
         onWakeRef.current?.();
-        if (rest.length > 1) {
+        setVoiceState("command-listening");
+        onInterimRef.current?.(wake.command || "Listening...");
+        follow = {
+          text: wake.command,
+          overlappedNext: false,
+          since: Date.now(),
+          heardSpeech: false,
+          silenceStart: 0,
+          finishing: false,
+        };
+      }
+
+      function deliverCommand() {
+        if (wakeSessionRef.current !== session || !follow) return;
+        const heard = follow.text.trim();
+        follow = null;
+        // The wake phrase may be repeated inside the command ("hey marven, hey marven open…").
+        const again = findWake(heard, customWakePhraseRef.current.trim());
+        const cmd = (again ? again.command : heard).trim();
+        onInterimRef.current?.("");
+        setVoiceState(wakeActiveRef.current ? "wake-listening" : "idle");
+        if (cmd.length > 1) {
+          setLastHeard(cmd);
           const now = Date.now();
           if (now - lastCommandTimeRef.current >= 2500) {
             lastCommandTimeRef.current = now;
-            onCommandRef.current(rest);
+            onCommandRef.current(cmd);
           }
-          setTimeout(() => { if (wakeEnabledRef.current) startWakeListener(); }, 500);
-        } else {
-          startCommandCapture();
         }
       }
 
-      let current = startPiece();
+      let current = startPiece(false);
 
       // ── VAD loop ──────────────────────────────────────────────────────────
       const tick = () => {
-        if (!wakeActiveRef.current) return;
+        if (!wakeActiveRef.current || wakeSessionRef.current !== session) return;
 
         analyser.getFloatTimeDomainData(buf);
         const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
         const now = Date.now();
+        noiseFloor = nextNoiseFloor(noiseFloor, rms);
+        const voiced = rms > speechThreshold(noiseFloor);
+        if (voiced) current.voicedMs += VAD_TICK_MS;
 
-        if (rms > SPEECH_THRESHOLD) {
+        if (voiced) {
           if (!wakeSpeaking.current) wakeSoundStart.current = now;
           wakeSpeaking.current = true;
           wakeSilStart.current = 0;
         } else if (wakeSpeaking.current && !wakeSilStart.current) {
           wakeSilStart.current = now;
+        }
+
+        if (follow && !follow.finishing) {
+          if (voiced) { follow.heardSpeech = true; follow.silenceStart = 0; }
+          else if (follow.heardSpeech && !follow.silenceStart) follow.silenceStart = now;
+          const action = followAction({
+            heardSpeech: follow.heardSpeech,
+            silenceMs: follow.silenceStart ? now - follow.silenceStart : 0,
+            elapsedMs: now - follow.since,
+            hasCommand: follow.text.trim().length > 0,
+          });
+          if (action === "finish") {
+            // Send what's still recording, in order, then the command.
+            follow.finishing = true;
+            for (const stopNow of [...lingering]) stopNow();
+            const last = current;
+            current = startPiece(false);
+            wakeSpeaking.current = false;
+            wakeSilStart.current = 0;
+            enqueue(stopPiece(last), last);
+            queue = queue.then(deliverCommand);
+          }
+          wakeTickRef.current = scheduleTick(tick);
+          return;
         }
 
         const action = wakeSegmentAction({
@@ -329,18 +461,25 @@ export function useVoice(
           const done = current;
           wakeSpeaking.current = false;
           wakeSilStart.current = 0;
-          current = startPiece();
-          finishPiece(done);
+          current = startPiece(false);
+          enqueue(stopPiece(done), done);
         } else if (action === "roll") {
           const old = current;
-          current = startPiece();
+          current = startPiece(true);
           wakeSoundStart.current = now;
           wakeOldRecsRef.current.add(old.mr);
-          const timer = window.setTimeout(() => {
+          let resolveStop: (b: Blob) => void = () => {};
+          const stopped = new Promise<Blob>(r => { resolveStop = r; });
+          const stopNow = () => {
+            if (!lingering.delete(stopNow)) return;
+            window.clearTimeout(timer);
             wakeRollTimersRef.current.delete(timer);
-            finishPiece(old);
-          }, WAKE_OVERLAP_MS);
+            void stopPiece(old).then(resolveStop);
+          };
+          const timer = window.setTimeout(stopNow, WAKE_OVERLAP_MS);
+          lingering.add(stopNow);
           wakeRollTimersRef.current.add(timer);
+          enqueue(stopped, old);
         }
 
         wakeTickRef.current = scheduleTick(tick);
@@ -348,9 +487,9 @@ export function useVoice(
       wakeTickRef.current = scheduleTick(tick);
 
     }).catch(err => {
+      if (wakeSessionRef.current !== session) return;
       wakeActiveRef.current = false;
-      setVoiceError(err?.message ?? "mic-denied");
-      setVoiceState("idle");
+      handleMicError(err);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopWakeListener]);
@@ -363,14 +502,16 @@ export function useVoice(
     setVoiceState("command-listening");
     onInterimRef.current?.("Listening...");
 
-    // Reuse the wake stream if available (avoids mic re-acquisition gap)
+    // Manual listening (the mic button). After "Hey Marven" the wake listener
+    // records the command itself on its open stream.
     const existingStream = wakeStreamRef.current;
     const streamPromise = existingStream
       ? Promise.resolve(existingStream)
       : navigator.mediaDevices.getUserMedia({ audio: true });
+    const session = ++cmdSessionRef.current;
 
     streamPromise.then(stream => {
-      if (!cmdActiveRef.current) {
+      if (!cmdActiveRef.current || cmdSessionRef.current !== session) {
         if (!existingStream) stream.getTracks().forEach(t => t.stop());
         return;
       }
@@ -424,17 +565,19 @@ export function useVoice(
       const buf2 = new Float32Array(analyser2.fftSize);
       cmdAudioRef.current = { ctx: ctx2, analyser: analyser2, buf: buf2 };
       const startedAt = Date.now();
+      let floor2 = 0;
 
       const cmdTick = () => {
-        if (!cmdActiveRef.current) return;
+        if (!cmdActiveRef.current || cmdSessionRef.current !== session) return;
         analyser2.getFloatTimeDomainData(buf2);
         const rms2 = Math.sqrt(buf2.reduce((s, v) => s + v * v, 0) / buf2.length);
         const now2 = Date.now();
+        floor2 = nextNoiseFloor(floor2, rms2);
         if (now2 - startedAt >= CMD_MAX_MS) {
           if (mr.state !== "inactive") try { mr.stop(); } catch { /**/ }
           return;
         }
-        if (rms2 > SPEECH_THRESHOLD) { cmdSpeaking.current = true; cmdSilStart.current = 0; }
+        if (rms2 > speechThreshold(floor2)) { cmdSpeaking.current = true; cmdSilStart.current = 0; }
         else if (cmdSpeaking.current) {
           if (!cmdSilStart.current) cmdSilStart.current = now2;
           if (now2 - cmdSilStart.current >= CMD_SILENCE_MS) {
@@ -448,10 +591,9 @@ export function useVoice(
       cmdTickRef.current = scheduleTick(cmdTick);
 
     }).catch(err => {
+      if (cmdSessionRef.current !== session) return;
       cmdActiveRef.current = false;
-      setVoiceError(err?.message ?? "mic-denied");
-      setVoiceState("idle");
-      onInterimRef.current?.("");
+      handleMicError(err);
     });
   }, [startWakeListener]);
 
@@ -465,6 +607,7 @@ export function useVoice(
 
   function enableWakeWord() {
     warmLocalModel();
+    setMicDenied(false);
     wakeEnabledRef.current = true; setWakeEnabled(true); setVoiceError(null);
     setVoiceState("wake-listening"); startWakeListener();
   }
@@ -484,16 +627,33 @@ export function useVoice(
     } else { stopWakeListener(); startCommandCapture(); }
   }
   function pauseVoiceCapture() {
+    pausedRef.current = true;
     stopWakeListener(); stopCommandCapture(); onInterimRef.current?.(""); setVoiceState("idle");
   }
   function resumeWakeWord() {
+    pausedRef.current = false;
     if (!wakeEnabledRef.current || wakeActiveRef.current) return;
     setVoiceState("wake-listening"); startWakeListener();
   }
+
+  // A microphone plugged in (or back) while the wake word is on but not
+  // listening, e.g. after the last one was unplugged: start again.
+  useEffect(() => {
+    const devices = navigator.mediaDevices;
+    if (!devices?.addEventListener) return;
+    const onChange = () => {
+      if (!wakeEnabledRef.current || wakeActiveRef.current || cmdActiveRef.current || pausedRef.current) return;
+      setVoiceError(null);
+      setVoiceState("wake-listening");
+      startWakeListener();
+    };
+    devices.addEventListener("devicechange", onChange);
+    return () => devices.removeEventListener("devicechange", onChange);
+  }, [startWakeListener]);
 
   useEffect(() => () => {
     wakeEnabledRef.current = false; stopWakeListener(); stopCommandCapture();
   }, [stopWakeListener, stopCommandCapture]);
 
-  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
+  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, micDenied, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
 }

@@ -642,10 +642,21 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
     return true;
   }
 
+  // Marven's main window speaking aloud: Mini Me's wake listener pauses too,
+  // or it hears "Hey Marven" in the reply and runs the rest as a command.
+  let otherSpeaking = false;
+  function setOtherSpeaking(on) {
+    const next = !!on;
+    if (next === otherSpeaking) return;
+    otherSpeaking = next;
+    if (alive()) win.webContents.send('companion:other-speaking', next);
+  }
+
   return {
     applySettings,
     status,
     triggerListen,
+    setOtherSpeaking,
     webContentsId: () => (alive() ? win.webContents.id : null),
   };
 }

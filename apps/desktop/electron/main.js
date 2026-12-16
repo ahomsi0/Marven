@@ -755,7 +755,9 @@ const notch = createNotch({
 });
 notch.registerIpc(ipcMain);
 ipc.on('notch:update', (event, status) => {
-  if (fromMainFrame(event)) notch.update(status);
+  if (!fromMainFrame(event)) return;
+  notch.update(status);
+  if (companion) companion.setOtherSpeaking(!!(status && status.speaking));
 });
 ipc.on('voice:set-background-listening', (event, on) => {
   if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);

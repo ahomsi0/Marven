@@ -44,3 +44,11 @@ describe("findWake", () => {
     expect(findWake("hey marvin doby mute", "doby")).toEqual({ command: "mute", custom: true });
   });
 });
+
+describe("findWake: near misses", () => {
+  it("needs the whole name, and isn't fooled by Marvin Gaye", () => {
+    expect(findWake("ok marv, what time is it")).toBeNull();
+    expect(findWake("hey marvin gaye is playing")).toBeNull();
+    expect(findWake("hey marvin, what time is it")?.command).toBe("what time is it");
+  });
+});

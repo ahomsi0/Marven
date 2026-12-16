@@ -17,7 +17,7 @@ export interface WakeMatch {
 const BEFORE = String.raw`(?<![\p{L}\p{N}])`;
 const AFTER = String.raw`(?![\p{L}\p{N}])`;
 const DEFAULT_WAKE = new RegExp(
-  `${BEFORE}(?:hey|ok|okay)\\s*[,.]?\\s*(?:marv|merv)(?:en|in|yn|on|an)?${AFTER}`,
+  `${BEFORE}(?:hey|ok|okay)\\s*[,.]?\\s*(?:marv|merv)(?:en|in|yn|on|an)${AFTER}(?!\\s*gaye)`,
   "giu",
 );
 
