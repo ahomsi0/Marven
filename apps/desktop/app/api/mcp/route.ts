@@ -2,6 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { mcpClient } from "@/lib/mcpClient";
 import type { MCPServer } from "@/types";
 import { crossOriginRejection } from "@/lib/apiGuards";
+import { readPersistedSettingsNow } from "@/lib/serverSettings";
+
+/**
+ * Whether the user approved this exact command in the native trust dialog
+ * (electron/main.js, mcp-trust). Skipped under plain `next dev`, which has no
+ * Electron main process or settings file.
+ */
+function commandIsTrusted(command: string): boolean {
+  if (!process.env.MARVEN_API_TOKEN) return true;
+  const list = readPersistedSettingsNow()?.trustedMcpCommands;
+  return Array.isArray(list) && list.includes(command);
+}
 
 export async function GET() {
   try {
@@ -33,6 +45,12 @@ export async function POST(req: NextRequest) {
   // explicit trust flag. Checking `=== false` would let a caller simply omit it.
   if (body.action !== "stop" && body.server.trusted !== true) {
     return NextResponse.json({ ok: false, error: "MCP server is not trusted. Review and trust it before connecting." }, { status: 403 });
+  }
+  if (body.action !== "stop" && !commandIsTrusted(body.server.command)) {
+    return NextResponse.json(
+      { ok: false, needsTrust: true, error: "Confirm this MCP server in Marven's prompt before connecting." },
+      { status: 403 },
+    );
   }
 
   try {

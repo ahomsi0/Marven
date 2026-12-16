@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { execFile } from "child_process";
-import { promisify } from "util";
+import { execFileSanitized } from "@/lib/agent/sanitizedEnv";
 import fs from "fs";
 import path from "path";
 import os from "os";
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = execFileSanitized;
 const ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 const DEFAULT_ELEVENLABS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 const DEFAULT_ELEVENLABS_MODEL = "eleven_flash_v2_5";

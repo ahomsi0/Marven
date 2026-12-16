@@ -333,11 +333,23 @@ export default function Home() {
       }
       if (cancelled || !enabled) return;
       try {
-        await fetch("/api/index/run-full", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ workspaceRoot, stream: false }),
-        });
+        const runFull = () =>
+          fetch("/api/index/run-full", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ workspaceRoot, stream: false }),
+          });
+        const res = await runFull();
+        // The index routes only serve folders the server knows were opened. On
+        // startup this can run before the restored folder is re-announced.
+        if (res.status === 403 && !cancelled) {
+          await fetch("/api/workspace/files", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ root: workspaceRoot }),
+          });
+          if (!cancelled) await runFull();
+        }
       } catch {
         /* indexer unavailable — non-fatal */
       }

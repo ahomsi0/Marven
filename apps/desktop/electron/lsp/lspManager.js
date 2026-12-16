@@ -17,7 +17,9 @@ const DEFAULT_IDLE_SHUTDOWN_MS = 30_000;
 
 function defaultRunNpmInstall(languageId, { installDir, npmPackages }) {
   return new Promise((resolve) => {
-    const args = ["install", ...npmPackages, "--prefix", installDir, "--no-audit", "--no-fund"];
+    // --ignore-scripts: the pinned packages need no install scripts, and a
+    // compromised dependency can't run code at install time.
+    const args = ["install", ...npmPackages, "--prefix", installDir, "--no-audit", "--no-fund", "--ignore-scripts"];
     const child = spawn("npm", args, { stdio: ["ignore", "pipe", "pipe"], env: sanitizedEnv() });
     let stderr = "";
     child.stderr.on("data", (b) => { stderr += b.toString("utf8"); });

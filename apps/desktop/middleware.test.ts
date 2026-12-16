@@ -46,8 +46,14 @@ describe("middleware API token check", () => {
     });
 
     it("checks GETs too", () => {
-      expect(middleware(apiReq("/api/health", {}, "GET")).status).toBe(403);
-      expect(passedThrough(middleware(apiReq("/api/health", { "x-marven-token": TOKEN }, "GET")))).toBe(true);
+      expect(middleware(apiReq("/api/mcp", {}, "GET")).status).toBe(403);
+      expect(passedThrough(middleware(apiReq("/api/mcp", { "x-marven-token": TOKEN }, "GET")))).toBe(true);
+    });
+
+    it("lets the startup health check through without the token (it never sends it)", () => {
+      expect(passedThrough(middleware(apiReq("/api/health", {}, "GET")))).toBe(true);
+      expect(middleware(apiReq("/api/health", {}, "POST")).status).toBe(403);
+      expect(middleware(apiReq("/api/health", { origin: "https://evil.example" }, "GET")).status).toBe(403);
     });
 
     it("still applies the Origin and Host checks with a valid token", () => {

@@ -3,11 +3,10 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import crypto from "crypto";
-import { exec } from "child_process";
-import { promisify } from "util";
+import { execSanitized } from "@/lib/agent/sanitizedEnv";
 import { GROQ_VISION_MODEL } from "@/lib/imageHelpers";
 
-const execAsync = promisify(exec);
+const execAsync = execSanitized;
 
 export async function POST(req: NextRequest) {
   // Unpredictable per-request filename — a fixed /tmp path let any local user

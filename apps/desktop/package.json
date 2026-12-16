@@ -25,6 +25,12 @@
     "productName": "Marven",
     "asar": false,
     "afterPack": "scripts/after-pack.js",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "resetAdHocDarwinSignature": true
+    },
     "afterSign": "scripts/after-sign.js",
     "asarUnpack": [
       "node_modules/node-pty/**/*",

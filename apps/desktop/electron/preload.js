@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   /** Last ~300 redacted log lines (main process + renderer warnings/errors). */
   getRecentLogs: () => ipcRenderer.invoke('get-recent-logs'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
+  // Asks the user, in a native dialog, to trust an MCP server command.
+  mcpTrust: (command) => ipcRenderer.invoke('mcp-trust', command),
   openExternal: (url, browser) => ipcRenderer.invoke('open-external', url, browser),
   openFolderInBrowser: (root, relPath) => ipcRenderer.invoke('open-folder-in-browser', root, relPath),
   getVersion: () => ipcRenderer.invoke('get-version'),

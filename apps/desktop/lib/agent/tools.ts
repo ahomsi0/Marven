@@ -10,6 +10,7 @@ import { runGit } from "./git";
 import { RedirectNotFollowedError, safeFetch } from "@/lib/ssrfGuard";
 import { assertRealpathInsideWorkspace } from "@/lib/workspacePaths";
 import { sanitizedChildEnv } from "./sanitizedEnv";
+import { untrustedBlock } from "./untrusted";
 import { isLongRunningServerCommand, killProcessTree, registerAgentProcess } from "./agentProcesses";
 import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch, unescapeModelString } from "./applyPatch";
 
@@ -246,6 +247,20 @@ export function rememberScope(args: Record<string, unknown>, workspaceRoot: stri
   return requested === "global" || requested === "project" || requested === "conversation"
     ? requested
     : workspaceRoot ? "project" : "global";
+}
+
+/**
+ * Whether a path looks like a file holding secrets (keys, credentials, env
+ * files). Used to keep git_commit from committing them by accident.
+ */
+export function looksLikeSecretFile(file: string): boolean {
+  const base = file.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  if (/^\.env(\..+)?$/.test(base) && !/\.(example|sample|template|dist)$/.test(base)) return true;
+  if (/\.(pem|key|p12|pfx|jks|keystore|ppk|asc|gpg)$/.test(base)) return true;
+  if (/^id_(rsa|dsa|ecdsa|ed25519)$/.test(base)) return true;
+  if (/^(credentials|secrets?)(\.(json|ya?ml|toml|txt))?$/.test(base)) return true;
+  if (base === ".npmrc" || base === ".pypirc" || base === ".netrc" || base === ".htpasswd") return true;
+  return false;
 }
 
 export function formatWebSearchResult(data: {
@@ -908,7 +923,7 @@ export async function executeTool(
           AbstractURL?: string;
           RelatedTopics?: Array<{ Text?: string; FirstURL?: string; Topics?: unknown[] }>;
         };
-        return formatWebSearchResult(data);
+        return untrustedBlock(`web search: ${query}`, formatWebSearchResult(data));
       } catch (err) {
         return `Search failed: ${err instanceof Error ? err.message : String(err)}`;
       }
@@ -941,9 +956,10 @@ export async function executeTool(
           .replace(/<[^>]+>/g, " ")
           .replace(/\s+/g, " ")
           .trim();
-        return stripped.length > 8_000
-          ? stripped.slice(0, 8_000) + "\n[truncated]"
-          : stripped;
+        return untrustedBlock(
+          url,
+          stripped.length > 8_000 ? stripped.slice(0, 8_000) + "\n[truncated]" : stripped,
+        );
       } catch (err) {
         if (err instanceof RedirectNotFollowedError) {
           return `Not followed: ${url} redirects to ${err.location}, which is on a different host. If you need that page, call fetch_url on ${err.location} directly (it may need the user's approval).`;
@@ -983,7 +999,20 @@ export async function executeTool(
       if (!message) return "git_commit failed: message is required.";
       const addOut = await runGit(["add", "-A"], workspaceRoot);
       if (addOut.startsWith("Git error:") || addOut.startsWith("Not a git repository") || addOut.startsWith("Git is not installed")) return addOut;
-      return runGit(["commit", "-m", message], workspaceRoot);
+      // `add -A` would also pick up new files nobody meant to commit, such as
+      // a .env with keys. Leave out newly added files that look like secrets
+      // (already-tracked files are the user's call and stay staged).
+      const added = await runGit(["diff", "--cached", "--name-only", "--diff-filter=A", "-z"], workspaceRoot);
+      const leftOut = added.startsWith("Git error:") ? [] : added.split("\0").filter((f) => f && looksLikeSecretFile(f));
+      if (leftOut.length > 0) await runGit(["reset", "-q", "--", ...leftOut], workspaceRoot);
+      const staged = await runGit(["diff", "--cached", "--name-only"], workspaceRoot);
+      const commitOut = await runGit(["commit", "-m", message], workspaceRoot);
+      const notes: string[] = [];
+      if (!staged.startsWith("Git error:") && staged.trim()) notes.push(`Committed files:\n${staged.trim()}`);
+      if (leftOut.length > 0) {
+        notes.push(`Left out because they look like secrets (commit them yourself if you mean to): ${leftOut.join(", ")}`);
+      }
+      return notes.length > 0 ? `${commitOut}\n\n${notes.join("\n\n")}` : commitOut;
     }
 
     case "git_branch": {

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { exec, execFile } from "child_process";
-import { promisify } from "util";
+import { execFileSanitized, execSanitized } from "@/lib/agent/sanitizedEnv";
 import { crossOriginRejection } from "@/lib/apiGuards";
 
-const execAsync = promisify(exec);
-const execFileAsync = promisify(execFile);
+// Launched apps and helpers must not inherit provider keys or the API token.
+const execAsync = execSanitized;
+const execFileAsync = execFileSanitized;
 
 export async function GET(req: NextRequest) {
   const action = req.nextUrl.searchParams.get("action");

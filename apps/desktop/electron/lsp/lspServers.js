@@ -6,7 +6,9 @@ const LSP_SERVERS = {
   typescript: {
     languageId: "typescript",
     extensions: ["ts", "tsx", "js", "jsx", "mjs", "cjs"],
-    npmPackages: ["typescript", "typescript-language-server"],
+    // Exact versions: whatever npm calls "latest" on the day would otherwise
+    // be installed (TypeScript 7 ships no tsserver, which this server needs).
+    npmPackages: ["typescript@6.0.3", "typescript-language-server@6.1.0"],
     command: "typescript-language-server",
     args: ["--stdio"],
     initializationOptions: {

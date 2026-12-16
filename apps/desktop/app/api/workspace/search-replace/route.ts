@@ -7,6 +7,7 @@ import {
 } from "@/lib/workspaceState";
 import { resolveWorkspacePath } from "@/lib/workspacePaths";
 import { crossOriginRejection } from "@/lib/apiGuards";
+import { execFileSanitized } from "@/lib/agent/sanitizedEnv";
 
 interface ReplaceRequest {
   query: string;
@@ -52,9 +53,7 @@ export async function POST(req: NextRequest) {
   let targetFiles = files;
   if (!targetFiles) {
     // Run the search endpoint logic inline: grep for matching files
-    const { execFile } = await import("child_process");
-    const { promisify } = await import("util");
-    const execFileAsync = promisify(execFile);
+    const execFileAsync = execFileSanitized;
     const EXCLUDED_DIRS = ["node_modules", ".git", ".next", "dist", "build", ".turbo", ".cache", "target", "vendor", ".venv", "__pycache__"];
     const args = ["-r", "-l", "-I", "--binary-files=without-match"];
     for (const dir of EXCLUDED_DIRS) args.push(`--exclude-dir=${dir}`);

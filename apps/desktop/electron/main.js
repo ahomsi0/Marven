@@ -9,7 +9,11 @@ const crypto = require('crypto');
 const { terminalEnv } = require('./envSanitize');
 const { createBrowserManager } = require('./browser/manager');
 const { registerBrowserIpc } = require('./browser/ipc');
-const { API_TOKEN_HEADER, createApiToken, createRequestHeaderHandler } = require('./apiToken');
+const { createApiToken, createRequestHeaderHandler, isTrustedIpcSender } = require('./apiToken');
+const { HEALTH_NONCE_HEADER, createNonce, isValidHealthProof, probePort, claimIpv6Loopback } = require('./loopbackGuard');
+// Holds [::1]:APP_PORT for the life of the app so no other program can answer
+// "localhost" over IPv6 (electron/loopbackGuard.js).
+let ipv6LoopbackServer = null;
 const { withAppCsp } = require('./appCsp');
 const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
@@ -40,6 +44,23 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
   return; // CommonJS module scope: stop evaluating the rest of main.js.
 }
+
+// Every IPC channel registered in this file answers only Marven's own pages:
+// the top-level frame of a window showing the app origin. A window made to
+// navigate elsewhere keeps its preload, so this is checked per message.
+const ipc = {
+  handle(channel, fn) {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!isTrustedIpcSender(event, APP_PORT)) throw new Error('Not allowed');
+      return fn(event, ...args);
+    });
+  },
+  on(channel, fn) {
+    ipcMain.on(channel, (event, ...args) => {
+      if (isTrustedIpcSender(event, APP_PORT)) fn(event, ...args);
+    });
+  },
+};
 
 // ── Log capture (for "Report a problem") ─────────────────────────────────────
 // Every main-process console.* call, plus renderer warnings/errors (wired in
@@ -179,24 +200,27 @@ function waitForPort(port, timeoutMs = 30000) {
   });
 }
 
-function waitForHealth(port, healthToken, timeoutMs = 30000) {
+function waitForHealth(port, healthSecret, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve) => {
     function attempt() {
+      // A fresh nonce each try; the secret itself is never sent, so whoever
+      // answers on the port learns nothing (electron/loopbackGuard.js).
+      const nonce = createNonce();
       const req = http.get({
         hostname: '127.0.0.1',
         port,
         path: '/api/health',
         timeout: 1000,
-        // The API token gets the request past middleware.ts; the health
-        // token is what /api/health itself checks.
-        headers: { 'x-marven-health-token': healthToken, [API_TOKEN_HEADER]: API_TOKEN },
+        headers: { [HEALTH_NONCE_HEADER]: nonce },
       }, (res) => {
         let body = '';
         res.setEncoding('utf8');
-        res.on('data', (chunk) => { body += chunk; });
+        res.on('data', (chunk) => { if (body.length < 4096) body += chunk; });
         res.on('end', () => {
-          if (res.statusCode === 200 && /"service"\s*:\s*"marven"/.test(body)) {
+          let proof = null;
+          try { proof = JSON.parse(body).proof; } catch { /* not ours */ }
+          if (res.statusCode === 200 && isValidHealthProof(healthSecret, nonce, proof)) {
             resolve(true);
           } else if (Date.now() < deadline) {
             setTimeout(attempt, 200);
@@ -227,8 +251,9 @@ function startNextServer() {
 
   // Run the Next.js standalone server inside the Electron main process.
   // This avoids spawning an unsigned child binary (which macOS blocks on arm64).
-  const PORT = 47891;
+  const PORT = APP_PORT;
   const healthToken = crypto.randomBytes(32).toString('hex');
+  process.env.MARVEN_VERSION = app.getVersion();
   process.env.PORT = String(PORT);
   process.env.HOSTNAME = '127.0.0.1';
   process.env.NODE_ENV = 'production';
@@ -240,7 +265,29 @@ function startNextServer() {
   // safety profile) from the same file the main process manages.
   process.env.MARVEN_USER_DATA = app.getPath('userData');
 
-  const loadServer = new Promise((resolve, reject) => {
+  const portTaken = () => {
+    dialog.showErrorBox(
+      'Startup Error',
+      `Another program is using port ${PORT}, which Marven needs for its local server.\n\n` +
+        'Quit that program (or restart your computer) and open Marven again.',
+    );
+    const err = new Error(`Port ${PORT} is in use`);
+    err.alreadyReported = true;
+    return Promise.reject(err);
+  };
+
+  // Claim the port on both loopbacks before the server starts. If another
+  // program already holds either one, it could answer in Marven's place, so
+  // refuse to start rather than load its page (electron/loopbackGuard.js).
+  const claimPort = probePort(PORT, '127.0.0.1').then((v4) => {
+    if (v4 === 'in-use') return false;
+    return claimIpv6Loopback(PORT).then((v6) => {
+      if (v6.server) ipv6LoopbackServer = v6.server;
+      return v6.ok;
+    });
+  });
+
+  const loadServer = claimPort.then((claimed) => claimed ? new Promise((resolve, reject) => {
     setImmediate(() => {
       try {
         require(serverScript);
@@ -250,14 +297,17 @@ function startNextServer() {
         reject(err);
       }
     });
-  });
+  }) : 'port-taken');
 
-  return Promise.all([loadServer, waitForHealth(PORT, healthToken)])
-    .then(([, healthy]) => {
+  return loadServer
+    .then((loaded) => loaded === 'port-taken' ? 'port-taken' : waitForHealth(PORT, healthToken))
+    .then((healthy) => {
+      if (healthy === 'port-taken') return portTaken();
       if (!healthy) throw new Error('Server health check failed');
       return true;
     })
     .catch((err) => {
+      if (err && err.alreadyReported) throw err;
       dialog.showErrorBox('Startup Error', `The local Marven server could not be verified.\n${err instanceof Error ? err.message : String(err)}`);
       throw err;
     });
@@ -555,13 +605,15 @@ registerBrowserIpc(inAppBrowser, () => mainWindow);
 // Only a plain id is needed here, so read the file directly (no secret decryption before ready).
 inAppBrowser.setSearchEngine(readStoredSettings().browserSearchEngine);
 
-ipcMain.handle('get-settings', () => publicSettings(loadSettings()));
-ipcMain.handle('save-settings', (_, settings) => {
+ipc.handle('get-settings', () => publicSettings(loadSettings()));
+ipc.handle('save-settings', (_, settings) => {
   // The main process owns the Mini Me position; the renderer may not overwrite it.
   let incoming = settings;
   if (incoming && typeof incoming === 'object') {
     incoming = { ...incoming };
     delete incoming.miniMePosition;
+    // Only the native confirmation below (mcp-trust) may add trusted commands.
+    delete incoming.trustedMcpCommands;
   }
   const next = persistSettings(incoming);
   applySettings(next);
@@ -569,12 +621,33 @@ ipcMain.handle('save-settings', (_, settings) => {
   if (companion) companion.applySettings(next);
   return publicSettings(next);
 });
-ipcMain.handle('companion-status', () =>
+// MCP servers run a shell command. The renderer can ask to run one, but only
+// the user can approve it, in a native dialog no page script can click
+// through. /api/mcp then starts only commands on this list.
+ipc.handle('mcp-trust', async (event, command) => {
+  if (typeof command !== 'string' || !command.trim() || command.length > 2000) return false;
+  const current = loadSettings();
+  const trusted = Array.isArray(current.trustedMcpCommands) ? current.trustedMcpCommands : [];
+  if (trusted.includes(command)) return true;
+  const owner = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  const { response } = await dialog.showMessageBox(owner, {
+    type: 'warning',
+    buttons: ['Cancel', 'Trust and run'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Run this MCP server?',
+    detail: `Marven will run this command on your computer:\n\n${command}\n\nOnly continue if you added it yourself and trust where it came from.`,
+  });
+  if (response !== 1) return false;
+  persistSettings({ trustedMcpCommands: [...trusted, command] });
+  return true;
+});
+ipc.handle('companion-status', () =>
   companion ? companion.status() : { visible: false, hotkeyOk: true, hotkeyReason: null, unavailable: false, wakeWord: false, needsRestartForLinux: false, xwaylandFailed: false });
 
 // Settings → Mini Me's "Restart now" (main frame of Marven's own window only):
 // relaunch under XWayland when Mini Me is waiting for it.
-ipcMain.handle('mini-me:relaunch-xwayland', (event) => {
+ipc.handle('mini-me:relaunch-xwayland', (event) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
   if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
   if (!companion || !companion.status().needsRestartForLinux) return false;
@@ -600,7 +673,7 @@ const HANDOFF_ACK_MS = 3000;
 // the thread (it answers on companion-open-thread:ack); otherwise
 // { ok: false, reason } — "busy" from the page, "refused" by the checks here,
 // "unavailable" with no ready main window, "timeout" with no answer in time.
-ipcMain.handle('companion:open-in-marven', async (event, messages, mode, options) => {
+ipc.handle('companion:open-in-marven', async (event, messages, mode, options) => {
   if (!fromCompanionWindow(event)) return { ok: false, reason: 'refused' };
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoading()) return { ok: false, reason: 'unavailable' };
   const safe = sanitizeThreadMessages(messages);
@@ -636,14 +709,14 @@ ipcMain.handle('companion:open-in-marven', async (event, messages, mode, options
 });
 
 // The main window's answer to a hand-off (main frame of Marven's own window only).
-ipcMain.on('companion-open-thread:ack', (event, ack) => {
+ipc.on('companion-open-thread:ack', (event, ack) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
   if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return;
   const settle = ack && typeof ack === 'object' && typeof ack.id === 'string' ? pendingHandOffs.get(ack.id) : undefined;
   if (settle) settle(sanitizeHandOffAck(ack));
 });
 
-ipcMain.on('companion:open-settings', (event, page) => {
+ipc.on('companion:open-settings', (event, page) => {
   if (!fromCompanionWindow(event) || !mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.show();
   mainWindow.focus();
@@ -681,17 +754,17 @@ const notch = createNotch({
   },
 });
 notch.registerIpc(ipcMain);
-ipcMain.on('notch:update', (event, status) => {
+ipc.on('notch:update', (event, status) => {
   if (fromMainFrame(event)) notch.update(status);
 });
-ipcMain.on('voice:set-background-listening', (event, on) => {
+ipc.on('voice:set-background-listening', (event, on) => {
   if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);
 });
 
-ipcMain.handle('get-version', () => app.getVersion());
+ipc.handle('get-version', () => app.getVersion());
 // Recent log lines for the "Report a problem" preview. Only Marven's own
 // window (main frame) may read them; lines are redacted again on the way out.
-ipcMain.handle('get-recent-logs', (event) => {
+ipc.handle('get-recent-logs', (event) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return [];
   if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return [];
   return redactLines(logCapture.recent(), { homeDir: os.homedir() });
@@ -708,12 +781,12 @@ function checkForUpdatesSafely() {
     console.warn('[Marven] Update check failed:', err && err.message ? err.message : err);
   }
 }
-ipcMain.handle('check-for-updates', () => {
+ipc.handle('check-for-updates', () => {
   if (isDev) return { status: 'dev' };
   checkForUpdatesSafely();
   return { status: 'checking' };
 });
-ipcMain.handle('install-update', () => {
+ipc.handle('install-update', () => {
   if (!updateReady) return { ok: false, error: 'No verified update is ready.' };
   // quitAndInstall closes the windows before app.quit() runs, so the
   // hide-on-close handler must already know this is a real quit.
@@ -738,25 +811,25 @@ lspManager.on('install-status', (s) => broadcastToAllWindows('lsp-status', { kin
 lspManager.on('server-exit', (e) => broadcastToAllWindows('lsp-status', { kind: 'server-exit', ...e }));
 lspManager.on('stderr', (s) => broadcastToAllWindows('lsp-status', { kind: 'stderr', ...s }));
 
-ipcMain.handle('lsp-ensure', async (_event, languageId) => {
+ipc.handle('lsp-ensure', async (_event, languageId) => {
   return lspManager.ensure(languageId);
 });
 
-ipcMain.handle('lsp-open-session', async (_event, opts) => {
+ipc.handle('lsp-open-session', async (_event, opts) => {
   return lspManager.openSession(opts);
 });
 
-ipcMain.handle('lsp-close-session', async (_event, sessionId) => {
+ipc.handle('lsp-close-session', async (_event, sessionId) => {
   await lspManager.closeSession(sessionId);
   return { ok: true };
 });
 
-ipcMain.on('lsp-did-change', (_event, { sessionId, payload }) => {
+ipc.on('lsp-did-change', (_event, { sessionId, payload }) => {
   try { lspManager.didChange(sessionId, payload); }
   catch (err) { console.error('[Marven] lsp didChange:', err && err.message); }
 });
 
-ipcMain.handle('lsp-request', async (_event, { sessionId, method, params }) => {
+ipc.handle('lsp-request', async (_event, { sessionId, method, params }) => {
   try {
     return { ok: true, result: await lspManager.request(sessionId, method, params) };
   } catch (err) {
@@ -771,7 +844,7 @@ ipcMain.handle('lsp-request', async (_event, { sessionId, method, params }) => {
 // production. The renderer now talks to the routes directly via
 // `lib/index/client.ts`. See `app/api/index/` for the new server.
 
-ipcMain.handle('lsp-restart', async (_event, languageId) => {
+ipc.handle('lsp-restart', async (_event, languageId) => {
   return lspManager.restart(languageId);
 });
 
@@ -1035,11 +1108,11 @@ function createTray() {
 }
 
 // ── IPC window controls ───────────────────────────────────────────────────────
-ipcMain.on('window-minimize', () => {
+ipc.on('window-minimize', () => {
   if (mainWindow) mainWindow.minimize();
 });
 
-ipcMain.on('window-maximize', () => {
+ipc.on('window-maximize', () => {
   if (mainWindow) {
     if (mainWindow.isMaximized()) {
       mainWindow.unmaximize();
@@ -1049,7 +1122,7 @@ ipcMain.on('window-maximize', () => {
   }
 });
 
-ipcMain.on('window-close', () => {
+ipc.on('window-close', () => {
   if (!mainWindow) return;
   if (process.platform === 'darwin') {
     mainWindow.hide();
@@ -1078,9 +1151,16 @@ function isAllowedExternalUrl(urlString) {
 // /api/ address needs the API token, which a browser doesn't have): the folder
 // is served read-only on 127.0.0.1 and the page opened there. Marven's own
 // window (main frame) only.
-ipcMain.handle('open-folder-in-browser', async (event, root, relPath) => {
+ipc.handle('open-folder-in-browser', async (event, root, relPath) => {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return { ok: false };
   if (!event.senderFrame || event.senderFrame !== mainWindow.webContents.mainFrame) return { ok: false };
+  // Only a folder the user opened in Marven. The embedded server runs in this
+  // process and keeps that list on globalThis (lib/workspaceState.ts); under
+  // `next dev` it lives in another process, so the check is skipped there.
+  const approved = globalThis.__marvenWorkspaceRoots;
+  if (!isDev && (typeof root !== 'string' || !approved || !approved.has(path.resolve(root.trim())))) {
+    return { ok: false };
+  }
   const base = await projectServer.urlFor(root);
   const url = base && projectServer.pageUrl(base, typeof relPath === 'string' ? relPath : '');
   if (!url) return { ok: false };
@@ -1088,7 +1168,7 @@ ipcMain.handle('open-folder-in-browser', async (event, root, relPath) => {
   return { ok: true, url };
 });
 
-ipcMain.handle('open-external', async (_event, url, browser) => {
+ipc.handle('open-external', async (_event, url, browser) => {
   if (!isAllowedExternalUrl(url)) {
     console.warn('[Marven] open-external: invalid or disallowed URL:', url);
     return { ok: false, error: 'invalid-url' };
@@ -1123,7 +1203,7 @@ ipcMain.handle('open-external', async (_event, url, browser) => {
   });
 });
 
-ipcMain.handle('dialog-open-folder', async () => {
+ipc.handle('dialog-open-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory'],
   });
@@ -1141,7 +1221,7 @@ function broadcastWorkspaceFileEvent(relPath) {
   }
 }
 
-ipcMain.handle('marven-workspace-watch', async (_event, rootPath) => {
+ipc.handle('marven-workspace-watch', async (_event, rootPath) => {
   if (workspaceFileWatcher) {
     try { workspaceFileWatcher.close(); } catch {}
     workspaceFileWatcher = null;
@@ -1184,7 +1264,7 @@ ipcMain.handle('marven-workspace-watch', async (_event, rootPath) => {
   return { ok: true };
 });
 
-ipcMain.handle('marven-workspace-watch-stop', () => {
+ipc.handle('marven-workspace-watch-stop', () => {
   if (workspaceFileWatcher) {
     try { workspaceFileWatcher.close(); } catch {}
     workspaceFileWatcher = null;
@@ -1234,7 +1314,7 @@ function evictOldestPty() {
   }
 }
 
-ipcMain.handle('pty-start', (event, args) => {
+ipc.handle('pty-start', (event, args) => {
   const { id, cwd, cols, rows } = args || {};
   if (!id) return { ok: false, error: 'missing-id' };
   const pty = getPty();
@@ -1328,7 +1408,7 @@ ipcMain.handle('pty-start', (event, args) => {
   }
 });
 
-ipcMain.on('pty-write', (_e, args) => {
+ipc.on('pty-write', (_e, args) => {
   const { id, data } = args || {};
   const entry = ptys.get(id);
   if (!entry) {
@@ -1339,7 +1419,7 @@ ipcMain.on('pty-write', (_e, args) => {
   try { entry.pty.write(data); } catch (err) { console.error('[Marven] pty.write failed:', err && err.message); }
 });
 
-ipcMain.on('pty-resize', (_e, args) => {
+ipc.on('pty-resize', (_e, args) => {
   const { id, cols, rows } = args || {};
   const entry = ptys.get(id);
   if (!entry) return;
@@ -1348,7 +1428,7 @@ ipcMain.on('pty-resize', (_e, args) => {
   } catch {}
 });
 
-ipcMain.on('pty-kill', (_e, args) => {
+ipc.on('pty-kill', (_e, args) => {
   const { id } = args || {};
   const entry = ptys.get(id);
   if (!entry) return;

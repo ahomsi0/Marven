@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { execFile } from "child_process";
-import { promisify } from "util";
+import { execFileSanitized } from "@/lib/agent/sanitizedEnv";
 import { resolveRequestRoot, workspaceErrorStatus } from "@/lib/workspaceState";
 
-const execFileAsync = promisify(execFile);
+const execFileAsync = execFileSanitized;
 
 // Cap response size to keep payloads sane on huge repos.
 const MAX_FILES = 200;

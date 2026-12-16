@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { NextRequest } from "next/server";
 import { GET } from "./route";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { createNonce, isValidHealthProof } = require("../../../electron/loopbackGuard.js");
 
-function makeReq(token?: string): NextRequest {
+function makeReq(nonce?: string): NextRequest {
   return {
-    headers: new Headers(token ? { "x-marven-health-token": token } : undefined),
+    headers: new Headers(nonce ? { "x-marven-health-nonce": nonce } : undefined),
   } as unknown as NextRequest;
 }
 
@@ -16,11 +18,21 @@ afterEach(() => {
 });
 
 describe("GET /api/health", () => {
-  it("requires the per-launch token when production startup configured one", async () => {
+  it("proves it knows the secret without revealing it", async () => {
     process.env.MARVEN_HEALTH_TOKEN = "test-token";
+    const nonce = createNonce();
+    const res = await GET(makeReq(nonce));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.service).toBe("marven");
+    expect(isValidHealthProof("test-token", nonce, body.proof)).toBe(true);
+    expect(isValidHealthProof("other-token", nonce, body.proof)).toBe(false);
+    expect(JSON.stringify(body)).not.toContain("test-token");
+  });
 
-    expect((await GET(makeReq())).status).toBe(401);
-    expect((await GET(makeReq("wrong-token"))).status).toBe(401);
-    expect((await GET(makeReq("test-token"))).status).toBe(200);
+  it("refuses a request without a well-formed nonce", async () => {
+    process.env.MARVEN_HEALTH_TOKEN = "test-token";
+    expect((await GET(makeReq())).status).toBe(400);
+    expect((await GET(makeReq("not-hex"))).status).toBe(400);
   });
 });
