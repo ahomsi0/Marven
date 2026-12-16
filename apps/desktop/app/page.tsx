@@ -507,7 +507,7 @@ export default function Home() {
   }, []);
 
   // ─── Weather + battery ──────────────────────────────────────────────────────
-  const [weather, setWeather] = useState<{ city: string; temp: number; description: string } | null>(null);
+  const [weather, setWeather] = useState<{ city: string; temp: number; description: string; unit?: "C" | "F" } | null>(null);
   const [battery, setBattery] = useState<number | null>(null);
 
   // ─── Greeting guard ─────────────────────────────────────────────────────────
@@ -2171,7 +2171,7 @@ export default function Home() {
     if (useShortcuts && WEATHER_RE.test(text)) {
       addMessageToConversation(convId, createMessage("user", text), { provider, model: selectedModel });
       if (weather) {
-        const reply = `It's currently ${weather.temp}°C and ${weather.description} in ${weather.city}.`;
+        const reply = `It's currently ${weather.temp}°${weather.unit ?? "C"} and ${weather.description.toLowerCase()} in ${weather.city}.`;
         addMessageToConversation(convId, createMessage("assistant", reply));
         speakReply(reply);
       } else {
@@ -2194,7 +2194,7 @@ export default function Home() {
           body: JSON.stringify({ question: text }),
         });
         const data = await res.json();
-        const reply = data.reply ?? "Could not analyze screen.";
+        const reply = data.reply ?? data.error ?? "Could not analyze screen.";
         updateLastAssistantMessage(convId, (msg) => ({ ...msg, content: reply, isStreaming: false }));
         speakReply(reply);
       } catch {

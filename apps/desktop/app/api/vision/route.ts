@@ -28,6 +28,24 @@ export async function POST(req: NextRequest) {
       body.question ||
       "What do you see on this screen? Describe it concisely.";
 
+    if (process.platform !== "darwin") {
+      return NextResponse.json({ error: "Reading the screen is only available on macOS for now." }, { status: 400 });
+    }
+    if (!process.env.GROQ_API_KEY) throw new Error("GROQ_API_KEY is not set.");
+    // Without Screen Recording permission macOS hands back a picture of the
+    // desktop with no windows on it, and the answer described that instead.
+    const screenAccess = (globalThis as { __marvenScreenAccess?: () => string }).__marvenScreenAccess?.();
+    if (screenAccess && screenAccess !== "granted") {
+      return NextResponse.json(
+        {
+          error:
+            "Marven needs Screen Recording permission to see your screen. Turn it on in System Settings → Privacy & Security → Screen Recording, then restart Marven.",
+          permission: "screen",
+        },
+        { status: 403 },
+      );
+    }
+
     // Take screenshot (non-interactive)
     await execAsync(`screencapture -x ${screenshotPath}`);
 

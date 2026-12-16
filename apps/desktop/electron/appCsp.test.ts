@@ -66,3 +66,24 @@ describe("the Mini Me preview page", () => {
     }
   });
 });
+
+describe("other framed routes (serve, raw files)", () => {
+  const cspOf = (out: Record<string, string[]>) => (out["Content-Security-Policy"] ?? [])[0] ?? "";
+
+  it("lets the app frame a page served from outside the workspace, still sandboxed", () => {
+    const out = withAppCsp(`${appOrigin}/api/workspace/serve?path=/x/a.html`, { "content-security-policy": [previewCsp] }, { appOrigin, csp });
+    expect(cspOf(out)).toContain("sandbox allow-scripts");
+    expect(cspOf(out)).toContain(`frame-ancestors ${appOrigin}`);
+  });
+
+  it("keeps a PDF unsandboxed (Chromium's viewer needs that) but only frameable by the app", () => {
+    const out = withAppCsp(`${appOrigin}/api/workspace/files/raw?path=a.pdf`, { "content-security-policy": ["default-src 'none'; object-src 'self'"] }, { appOrigin, csp });
+    expect(cspOf(out)).not.toContain("sandbox");
+    expect(cspOf(out)).toContain(`frame-ancestors ${appOrigin}`);
+  });
+
+  it("sandboxes raw bytes that come without a policy", () => {
+    const out = withAppCsp(`${appOrigin}/api/workspace/files/raw?path=a.svg`, {}, { appOrigin, csp });
+    expect(cspOf(out)).toContain("sandbox");
+  });
+});

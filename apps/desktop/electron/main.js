@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session, dialog, shell, safeStorage, utilityProcess } = require('electron');
+const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session, dialog, shell, safeStorage, utilityProcess, systemPreferences } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { execFile } = require('child_process');
 const net  = require('net');
@@ -14,6 +14,12 @@ const { HEALTH_NONCE_HEADER, createNonce, isValidHealthProof, probePort, claimIp
 // Holds [::1]:APP_PORT for the life of the app so no other program can answer
 // "localhost" over IPv6 (electron/loopbackGuard.js).
 let ipv6LoopbackServer = null;
+// The embedded server runs in this process and can't import Electron, so the
+// screen-recording permission (needed by "what's on my screen") is offered on
+// globalThis. app/api/vision/route.ts reads it.
+if (process.platform === 'darwin') {
+  globalThis.__marvenScreenAccess = () => systemPreferences.getMediaAccessStatus('screen');
+}
 const { withAppCsp } = require('./appCsp');
 const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
@@ -872,6 +878,9 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
+      // Chromium's built-in PDF viewer (the editor's PDF preview). Electron
+      // has no other plugins.
+      plugins: true,
     },
   };
 
@@ -1328,6 +1337,9 @@ ipc.handle('pty-start', (event, args) => {
   const existing = ptys.get(id);
   if (existing) {
     existing.lastActive = Date.now();
+    // Output now goes to whoever reattached (a reloaded or reopened window),
+    // not the window that first started the shell.
+    existing.sender = event.sender;
     // Replay recent output so the fresh xterm instance has context.
     if (!event.sender.isDestroyed() && existing.buffer) {
       event.sender.send('pty-data', { id, data: existing.buffer });
@@ -1378,7 +1390,7 @@ ipc.handle('pty-start', (event, args) => {
       cwd: resolvedCwd,
       env: terminalEnv(),
     });
-    const entry = { pty: p, buffer: '', lastActive: Date.now() };
+    const entry = { pty: p, buffer: '', lastActive: Date.now(), sender: event.sender };
     ptys.set(id, entry);
     p.onData((data) => {
       entry.lastActive = Date.now();
@@ -1388,12 +1400,12 @@ ipc.handle('pty-start', (event, args) => {
         entry.buffer = entry.buffer.slice(-PTY_BUFFER_LIMIT);
       }
       // Renderer may have been destroyed (window close, navigation). Guard.
-      if (event.sender.isDestroyed()) return;
-      event.sender.send('pty-data', { id, data });
+      if (entry.sender.isDestroyed()) return;
+      entry.sender.send('pty-data', { id, data });
     });
     p.onExit(({ exitCode }) => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('pty-exit', { id, exitCode });
+      if (!entry.sender.isDestroyed()) {
+        entry.sender.send('pty-exit', { id, exitCode });
       }
       // Identity check: kill() delivers SIGHUP asynchronously, so the
       // OLD pty's exit can fire after a replacement was registered under the
