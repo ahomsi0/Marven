@@ -89,11 +89,7 @@ interface LoopOptions {
   workspaceRoot: string;
   memory?: string;
   systemPrompt?: string;
-  providerStep: (
-    messages: InternalMessage[],
-    tools: ToolDefinition[],
-    signal?: AbortSignal,
-  ) => Promise<ProviderStepResult>;
+  providerStep: ProviderStepFn;
   /**
    * Ordered fallback targets used when the primary step fails with a
    * recoverable provider error (rate limit, model gone, server overload).
@@ -102,12 +98,14 @@ interface LoopOptions {
    */
   failoverPlan?: Array<{
     label: string;
-    providerStep: (
-      messages: InternalMessage[],
-      tools: ToolDefinition[],
-      signal?: AbortSignal,
-    ) => Promise<ProviderStepResult>;
+    providerStep: ProviderStepFn;
   }>;
+  /**
+   * Stream reply text to the client as the model writes it (text_delta per
+   * piece). Text from a step that turns out to be a tool call, or that the
+   * loop retries, is taken back with text_retract. Off for direct callers.
+   */
+  streamText?: boolean;
   /** Human label of the primary target, e.g. "groq/llama-3.3-70b-versatile". */
   primaryLabel?: string;
   /**
@@ -209,6 +207,14 @@ function isLoopbackHost(host: string): boolean {
     host === "::1"
   );
 }
+
+/** One model call. `onText`, when given, receives the reply text as it streams. */
+export type ProviderStepFn = (
+  messages: InternalMessage[],
+  tools: ToolDefinition[],
+  signal?: AbortSignal,
+  onText?: (delta: string) => void,
+) => Promise<ProviderStepResult>;
 
 export async function* runAgentLoop(
   options: LoopOptions
@@ -746,6 +752,57 @@ async function* runAgentLoopBody(
 
   const stopped = () => options.signal?.aborted === true;
 
+  // Text streamed to the client during the current model call.
+  let stepStreamed = "";
+
+  // Runs one model call, passing on its text as it streams in.
+  async function* callStep(step: ProviderStepFn): AsyncGenerator<AgentEvent, ProviderStepResult> {
+    stepStreamed = "";
+    if (!options.streamText) return await step(history, tools, options.signal);
+    const pending: string[] = [];
+    let wake: (() => void) | null = null;
+    let finished = false;
+    const call = step(history, tools, options.signal, (delta) => {
+      pending.push(delta);
+      wake?.();
+    }).finally(() => {
+      finished = true;
+      wake?.();
+    });
+    call.catch(() => {}); // awaited below; this only keeps it from going unhandled meanwhile
+    for (;;) {
+      while (pending.length > 0) {
+        const delta = pending.shift()!;
+        stepStreamed += delta;
+        yield { type: "text_delta", delta };
+      }
+      if (finished) break;
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        if (finished || pending.length > 0) resolve();
+      });
+      wake = null;
+    }
+    return await call;
+  }
+
+  // Takes back text streamed by the current call (it was narration before a
+  // tool call, or a reply the loop is about to retry).
+  function* retractStreamed(): Generator<AgentEvent> {
+    if (stepStreamed) yield { type: "text_retract", chars: stepStreamed.length };
+    stepStreamed = "";
+  }
+
+  // The final reply text: already on screen if it streamed, sent whole if not.
+  function* settleText(content: string): Generator<AgentEvent> {
+    if (stepStreamed && stepStreamed.trim() === content.trim()) {
+      stepStreamed = "";
+      return;
+    }
+    yield* retractStreamed();
+    yield { type: "text_delta", delta: content };
+  }
+
   // The model in use. After a failover it stays on the fallback for the rest
   // of the run: going back to a model that just rate-limited us meant waiting
   // out its retries (6 s+) on every step before failing over again.
@@ -767,11 +824,13 @@ async function* runAgentLoopBody(
     for (;;) {
       let rawResult: unknown;
       try {
-        rawResult = await activeStep(history, tools, options.signal);
+        rawResult = yield* callStep(activeStep);
       } catch (err) {
         // Stopped: the abort is the error, and failing over would start
         // another paid request nobody asked for.
         if (stopped()) return;
+        // Whatever this call streamed is incomplete: take it back first.
+        yield* retractStreamed();
         const failoverErr = err instanceof Error ? err : new Error(String(err));
         // The request didn't fit the model's context: cut every older tool
         // result down (all but the latest) and try the same model once more.
@@ -839,7 +898,7 @@ async function* runAgentLoopBody(
       const planText = result.content;
       const callId = `plan-${Date.now()}`;
 
-      yield { type: "text_delta", delta: planText };
+      yield* settleText(planText);
       history.push({ role: "assistant", content: planText });
       yield {
         type: "pending_approval",
@@ -864,10 +923,11 @@ async function* runAgentLoopBody(
           content: `You must call a tool next. Do not describe what you will do — call the tool directly. Available tools: ${toolNames}.`,
         });
         retryCount++;
+        yield* retractStreamed();
         continue;
       }
 
-      yield { type: "text_delta", delta: result.content };
+      yield* settleText(result.content);
       yield { type: "done", toolCallCount };
       return;
     }
@@ -875,6 +935,9 @@ async function* runAgentLoopBody(
     // Parallel tool calls: providers can emit several calls in one response.
     // Execute each through the same gates sequentially; dropping un-executed
     // calls silently meant requested work never happened.
+    // Text before a tool call is the model narrating; it isn't kept.
+    yield* retractStreamed();
+
     if (result.type === "tool_calls") {
       for (const call of result.calls) {
         if (stopped()) return;

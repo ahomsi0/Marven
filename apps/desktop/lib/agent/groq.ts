@@ -1,6 +1,7 @@
 import type { ToolDefinition, InternalMessage } from "@/types";
 import { groqUserMessageContent } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
+import { ProviderStreamError, readOpenAiChatStream, type OnText } from "./stepStream";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
@@ -103,12 +104,31 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * Llama models sometimes narrate the tool call as text instead of using
+ * OpenAI tool_calls JSON. Groq then reports an error with the raw output in
+ * failed_generation; parse it ourselves so the loop can continue.
+ */
+function recoverFailedGeneration(errorBody: string): ProviderStepResult | null {
+  try {
+    const parsed = JSON.parse(errorBody);
+    const raw: string = parsed?.error?.failed_generation ?? "";
+    const narrated = parseNarratedToolCall(raw);
+    if (narrated) {
+      return { type: "tool_call", callId: `groq-fallback-${Date.now()}`, tool: narrated.tool, args: narrated.args };
+    }
+  } catch { /* not JSON */ }
+  return null;
+}
+
 export async function groqAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
   model: string,
   /** Stop: cancels the request and any rate-limit wait. */
   signal?: AbortSignal,
+  /** Streams the reply text as it's written (the result is the same either way). */
+  onText?: OnText,
   _attempt = 0
 ): Promise<ProviderStepResult> {
   const key = process.env.GROQ_API_KEY;
@@ -126,6 +146,7 @@ export async function groqAgentStep(
       tools: tools.map((t) => ({ type: "function", function: t })),
       tool_choice: "auto",
       temperature: 0.2,
+      ...(onText ? { stream: true } : {}),
     }),
     signal,
   });
@@ -142,35 +163,36 @@ export async function groqAgentStep(
         if (match) waitMs = Math.ceil(parseFloat(match[1]) * 1000) + 500;
       } catch { /* ignore */ }
       await sleep(waitMs, signal);
-      return groqAgentStep(messages, tools, model, signal, _attempt + 1);
+      return groqAgentStep(messages, tools, model, signal, onText, _attempt + 1);
     }
     if (res.status === 429) {
       throw new Error("Rate limit reached. Too many retries — try again in a moment.");
     }
 
-    // Llama models sometimes narrate the tool call as text instead of using
-    // OpenAI tool_calls JSON. Groq returns 400 with the raw output in
-    // failed_generation — parse it ourselves so the loop can continue.
     if (res.status === 400) {
-      try {
-        const parsed = JSON.parse(text);
-        const raw: string = parsed?.error?.failed_generation ?? "";
-        const narrated = parseNarratedToolCall(raw);
-        if (narrated) {
-          return {
-            type: "tool_call",
-            callId: `groq-fallback-${Date.now()}`,
-            tool: narrated.tool,
-            args: narrated.args,
-          };
-        }
-      } catch { /* ignore */ }
+      const recovered = recoverFailedGeneration(text);
+      if (recovered) return recovered;
     }
 
     throw new Error(`Groq error (${res.status}): ${text || "unknown"}`);
   }
 
-  const data = await res.json();
+  let data;
+  if (onText) {
+    try {
+      data = await readOpenAiChatStream(res, onText);
+    } catch (err) {
+      // In a stream, Groq reports a failed tool call as an error event.
+      if (err instanceof ProviderStreamError) {
+        const recovered = recoverFailedGeneration(err.body);
+        if (recovered) return recovered;
+        throw new Error(`Groq error: ${err.body}`);
+      }
+      throw err;
+    }
+  } else {
+    data = await res.json();
+  }
   const choice = data.choices?.[0];
 
   if (choice?.finish_reason === "tool_calls" && choice.message?.tool_calls?.length) {

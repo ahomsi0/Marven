@@ -251,6 +251,7 @@ export type AgentEventType =
   | "browser_action"
   | "checkpoint"
   | "text_delta"
+  | "text_retract"
   | "model_fallback"
   | "done"
   | "error";
@@ -263,6 +264,8 @@ export type AgentEvent =
   | { type: "browser_action"; callId: string; runId: string; action: BrowserAction }
   | { type: "checkpoint"; path: string }
   | { type: "text_delta"; delta: string }
+  /** Remove the last `chars` characters of streamed text (narration before a tool call, or a retried reply). */
+  | { type: "text_retract"; chars: number }
   | { type: "model_fallback"; from: string; to: string; reason: string }
   | { type: "done"; toolCallCount: number }
   | { type: "error"; code: string; message: string; suggestions?: string[] };

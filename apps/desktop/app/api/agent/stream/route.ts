@@ -185,8 +185,8 @@ export async function POST(req: NextRequest) {
     .filter((t, idx, arr) => arr.findIndex((o) => o.provider === t.provider && o.model === t.model) === idx)
     .map((t) => ({
       label: `${t.provider}/${t.model}`,
-      providerStep: (msgs: InternalMessage[], tools: typeof TOOL_DEFINITIONS, signal?: AbortSignal) =>
-        makeProviderStep(t.provider, t.model)(msgs, tools, signal),
+      providerStep: (msgs: InternalMessage[], tools: typeof TOOL_DEFINITIONS, signal?: AbortSignal, onText?: (delta: string) => void) =>
+        makeProviderStep(t.provider, t.model)(msgs, tools, signal, onText),
     }));
 
   // Merge MCP tools from enabled servers. Read-only runs get none; in every
@@ -266,6 +266,8 @@ export async function POST(req: NextRequest) {
           onProgress,
           requireWriteApproval: body.requireWriteApproval ?? false,
           planMode: body.planMode ?? false,
+          // Replies appear as the model writes them.
+          streamText: true,
           preReadPaths,
           safetyProfile,
           failoverPlan,

@@ -454,6 +454,9 @@ export function useCompanionBuild(options: Options) {
             case "text_delta":
               summary += event.delta;
               return;
+            case "text_retract":
+              summary = summary.slice(0, Math.max(0, summary.length - event.chars));
+              return;
             case "error": {
               finished = true;
               const { message, settingsPage } = describeAgentError(event, provider, model);

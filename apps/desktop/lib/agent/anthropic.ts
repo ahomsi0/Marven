@@ -6,6 +6,7 @@ import type { ProviderStepResult } from "./groq";
 import { buildAnthropicContent } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { ANTHROPIC_REFUSAL_MESSAGE } from "@/lib/anthropic";
+import type { OnText } from "./stepStream";
 
 /** Extract system prompt and convert remaining messages to Anthropic format. */
 function toAnthropicMessages(messages: InternalMessage[]): {
@@ -68,6 +69,8 @@ export async function anthropicAgentStep(
   model: string,
   /** Stop: cancels the request. */
   signal?: AbortSignal,
+  /** Streams the reply text as it's written (the result is the same either way). */
+  onText?: OnText,
 ): Promise<ProviderStepResult> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY is not set in Settings");
@@ -79,7 +82,7 @@ export async function anthropicAgentStep(
   // max_tokens. 16000 leaves room for it while staying under the SDK's limit
   // for non-streaming requests. Thinking blocks aren't kept in the history,
   // which the API accepts (each step reasons afresh).
-  const response = await client.messages.create({
+  const params = {
     model,
     max_tokens: 16000,
     system,
@@ -89,7 +92,15 @@ export async function anthropicAgentStep(
       description: t.description,
       input_schema: t.parameters as Anthropic.Tool["input_schema"],
     })),
-  }, { signal });
+  } satisfies Anthropic.MessageCreateParamsNonStreaming;
+  let response: Anthropic.Message;
+  if (onText) {
+    const stream = client.messages.stream(params, { signal });
+    stream.on("text", (delta) => onText(delta));
+    response = await stream.finalMessage();
+  } else {
+    response = await client.messages.create(params, { signal });
+  }
 
   if (response.stop_reason === "refusal") {
     return { type: "text", content: ANTHROPIC_REFUSAL_MESSAGE };

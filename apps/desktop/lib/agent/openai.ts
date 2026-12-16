@@ -12,6 +12,7 @@ import type { ProviderStepResult } from "./groq";
 import { parseOpenAiStyleToolCall } from "./groq";
 import { buildResponsesUserContent, isOpenAIReasoningModel, OPENAI_REFUSAL_MESSAGE } from "@/lib/openai";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
+import type { OnText } from "./stepStream";
 
 /**
  * Reasoning models want the reasoning items that came with a tool call sent
@@ -120,13 +121,15 @@ export async function openaiAgentStep(
   model: string,
   /** Stop: cancels the request. */
   signal?: AbortSignal,
+  /** Streams the reply text as it's written (the result is the same either way). */
+  onText?: OnText,
 ): Promise<ProviderStepResult> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY is not set in Settings");
 
   const client = new OpenAI({ apiKey: key });
 
-  const response = await client.responses.create({
+  const params = {
     model,
     input: toResponsesInput(messages),
     tools: tools.map((t) => ({
@@ -137,12 +140,20 @@ export async function openaiAgentStep(
       // Marven's schemas aren't written for strict mode (optional fields).
       strict: false,
     })),
-    tool_choice: "auto",
+    tool_choice: "auto" as const,
     store: false,
     // Stateless requests need the encrypted reasoning to replay it. The API now
     // returns it by default but still accepts asking for it explicitly.
     ...(isOpenAIReasoningModel(model) ? { include: ["reasoning.encrypted_content" as const] } : {}),
-  }, { signal });
+  };
+  let response;
+  if (onText) {
+    const stream = client.responses.stream(params, { signal });
+    stream.on("response.output_text.delta", (event) => onText(event.delta));
+    response = await stream.finalResponse();
+  } else {
+    response = await client.responses.create(params, { signal });
+  }
 
   return stepFromResponseOutput(response.output, response.output_text ?? "");
 }
