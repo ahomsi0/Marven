@@ -84,6 +84,7 @@ import {
 } from "@/lib/modelPrefs";
 import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
 import { isStopCommand } from "@/lib/voice/stopCommand";
+import { notifyUser } from "@/lib/notify";
 import i18n from "@/lib/i18n";
 import { formatBeforeSave, getFormatOnSave, isFormattable } from "@/lib/formatOnSave";
 import { createRestRequest } from "@/lib/restStorage";
@@ -981,18 +982,7 @@ export default function Home() {
     // the result.
     if (document.hasFocus()) return;
     try {
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("Marven Agent finished", {
-          body: `Task complete after ${Math.round(elapsedMs / 1000)}s`,
-          silent: false,
-        });
-      } else if (typeof Notification !== "undefined" && Notification.permission === "default") {
-        Notification.requestPermission().then((p) => {
-          if (p === "granted") {
-            new Notification("Marven Agent finished", { body: `Task complete after ${Math.round(elapsedMs / 1000)}s` });
-          }
-        });
-      }
+      notifyUser("Marven Agent finished", `Task complete after ${Math.round(elapsedMs / 1000)}s`);
     } catch {
       // Notifications can throw in some Electron sandboxes — swallow.
     }
@@ -2236,9 +2226,7 @@ export default function Home() {
       }
 
       setTimeout(() => {
-        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          new Notification("Marven", { body: `Timer complete! (${timerParsed.label})` });
-        }
+        notifyUser("Marven", `Timer complete! (${timerParsed.label})`);
         const doneMsg = createMessage("assistant", `Timer complete! (${timerParsed.label})`);
         addMessageToConversation(convId, doneMsg);
         speakReply(doneMsg.content);

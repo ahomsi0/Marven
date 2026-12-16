@@ -444,10 +444,12 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
 
   ipcMain.handle('companion:get-position', (event) => (fromCompanion(event) ? positionPayload() : null));
   ipcMain.handle('companion:get-settings', (event) => (fromCompanion(event) ? rendererSettings() : null));
-  ipcMain.handle('companion:read-clipboard', (event) => {
+  ipcMain.handle('companion:read-clipboard', async (event) => {
     if (!fromCompanion(event)) return '';
     try {
-      return clipboard.readText().slice(0, MAX_CLIPBOARD_CHARS);
+      // Electron 44+ returns a Promise here (older versions a string).
+      const text = await clipboard.readText();
+      return typeof text === 'string' ? text.slice(0, MAX_CLIPBOARD_CHARS) : '';
     } catch {
       return '';
     }

@@ -1142,6 +1142,15 @@ function createTray() {
 }
 
 // ── IPC window controls ───────────────────────────────────────────────────────
+ipc.on('window-request-attention', () => {
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return;
+  if (process.platform === 'darwin' && app.dock) app.dock.bounce('informational');
+  else {
+    mainWindow.flashFrame(true);
+    mainWindow.once('focus', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false); });
+  }
+});
+
 ipc.on('window-minimize', () => {
   if (mainWindow) mainWindow.minimize();
 });
@@ -1238,10 +1247,21 @@ ipc.handle('open-external', async (_event, url, browser) => {
 });
 
 ipc.handle('dialog-open-folder', async () => {
+  // Since Electron 43 the OS no longer remembers where the picker was last
+  // left (it opens in Downloads), so start next to the last folder opened.
+  const lastDir = loadSettings().lastOpenFolderDir;
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory'],
+    ...(typeof lastDir === 'string' && lastDir && fs.existsSync(lastDir) ? { defaultPath: lastDir } : {}),
   });
-  return result.canceled ? null : result.filePaths[0];
+  if (result.canceled) return null;
+  const chosen = result.filePaths[0];
+  try {
+    persistSettings({ lastOpenFolderDir: path.dirname(chosen) });
+  } catch {
+    /* only a convenience */
+  }
+  return chosen;
 });
 
 // ── Workspace file watcher (external edits → renderer refresh) ───────────────
