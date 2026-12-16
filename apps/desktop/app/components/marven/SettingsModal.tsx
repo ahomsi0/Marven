@@ -38,6 +38,7 @@ import { readStats as readInlineStats, resetStats as resetInlineStats } from "@/
 import type { VoiceState } from "@/hooks/useVoice";
 import { TerminalSettingsPage } from "@/app/components/marven/TerminalSettingsPage";
 import { ProfileSettingsPage } from "@/app/components/marven/ProfileSettingsPage";
+import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
 
 // Loaded on demand: it pulls in the Mini Me art (~530 KB of JSON) that nothing else in this window needs.
 const MiniMeSettingsPage = dynamic(() => import("./minime/MiniMeSettingsPage").then((m) => m.MiniMeSettingsPage), { ssr: false });
@@ -475,8 +476,8 @@ export function SettingsModal({
           (s.agentModelFallbacks as unknown[]).filter((x): x is string => typeof x === "string").join("\n"),
         );
       }
-      if (s.agentSafetyProfile === "read-only" || s.agentSafetyProfile === "ask-before-write" || s.agentSafetyProfile === "ask-before-command" || s.agentSafetyProfile === "trusted") {
-        setAgentSafetyProfile(s.agentSafetyProfile);
+      if (typeof s.agentSafetyProfile === "string") {
+        setAgentSafetyProfile(normalizeAgentSafetyProfile(s.agentSafetyProfile));
       }
       if (typeof s.indexExcludePatterns === "string") {
         setIndexExcludePatterns(s.indexExcludePatterns);
@@ -1426,7 +1427,6 @@ export function SettingsModal({
                 options={[
                   { value: "read-only", label: tr("settings.general.safetyReadOnly") },
                   { value: "ask-before-write", label: tr("settings.general.safetyAskBeforeWrite") },
-                  { value: "ask-before-command", label: tr("settings.general.safetyAskBeforeCommand") },
                   { value: "trusted", label: tr("settings.general.safetyTrusted") },
                 ]}
                 className="mt-3 w-full"

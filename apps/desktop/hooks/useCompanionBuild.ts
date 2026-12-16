@@ -348,10 +348,10 @@ export function useCompanionBuild(options: Options) {
         const history = loadThread(localStorage, runRoot).map(({ role, content }) => ({ role, content }));
         appendThread(localStorage, runRoot, [{ role: "user", content: request }]);
         // A background run never runs commands unattended: "trusted" becomes
-        // "ask-before-command" here, so every command (and git, fetch, MCP,
+        // "ask-before-write" here, so every command (and git, fetch, MCP,
         // global memory) still asks in the bubble. Writes inside the project
         // folder are approved by shouldAutoApprove, so building stays hands-free.
-        const safetyProfile = prep.profile === "trusted" ? "ask-before-command" : prep.profile;
+        const safetyProfile = prep.profile === "trusted" ? "ask-before-write" : prep.profile;
         patch(runId, { root: runRoot, phase: "running", label: { key: "companion.build.planning" } });
         optionsRef.current.onFolderReady?.(runRoot, name);
 

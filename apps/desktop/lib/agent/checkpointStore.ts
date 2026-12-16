@@ -11,6 +11,7 @@ interface CheckpointEntry {
 
 const g = globalThis as typeof globalThis & {
   __marvenCheckpoints?: Map<string, CheckpointEntry>;
+  __marvenCheckpointRuns?: Map<string, number>;
 };
 if (!g.__marvenCheckpoints) g.__marvenCheckpoints = new Map();
 const checkpoints = g.__marvenCheckpoints;
@@ -58,4 +59,28 @@ export function listCheckpoints(): string[] {
 /** The workspace root a checkpoint was recorded under ("" when unknown). */
 export function getCheckpointWorkspaceRoot(path: string): string {
   return checkpoints.get(path)?.workspaceRoot ?? "";
+}
+
+// Agent runs in progress per workspace root. A run resets the root's undo
+// baselines only when it is the only one running there; otherwise it would
+// erase the baselines another run still offers to undo.
+function activeRuns(): Map<string, number> {
+  if (!g.__marvenCheckpointRuns) g.__marvenCheckpointRuns = new Map();
+  return g.__marvenCheckpointRuns;
+}
+
+/** Call when an agent run starts. Returns the matching end function. */
+export function beginCheckpointRun(workspaceRoot: string): () => void {
+  const runs = activeRuns();
+  const running = runs.get(workspaceRoot) ?? 0;
+  if (running === 0) clearCheckpoints(workspaceRoot);
+  runs.set(workspaceRoot, running + 1);
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    const left = (runs.get(workspaceRoot) ?? 1) - 1;
+    if (left <= 0) runs.delete(workspaceRoot);
+    else runs.set(workspaceRoot, left);
+  };
 }

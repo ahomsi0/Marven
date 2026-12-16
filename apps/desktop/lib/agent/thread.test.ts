@@ -101,3 +101,26 @@ describe("cancelInFlightToolCalls", () => {
     expect(cancelInFlightToolCalls(msgs, SWITCH_CANCEL_NOTE)).toBe(msgs);
   });
 });
+
+describe("compaction keeps earlier summaries and notices huge turns", () => {
+  it("folds an earlier summary into the next summarize request", async () => {
+    const { summarizeInput } = await import("./thread");
+    const rows = summarizeInput([
+      { id: "s", role: "assistant", content: "We set up the API.", isSummary: true },
+      { id: "u", role: "user", content: "now the UI" },
+    ]);
+    expect(rows[0]).toEqual({ role: "assistant", content: "[Summary of the conversation before this point]\nWe set up the API." });
+    expect(rows).toHaveLength(2);
+  });
+
+  it("condenses a short thread whose messages are very large", async () => {
+    const { condenseWindow, KEEP_RECENT, SUMMARIZE_CHAR_LIMIT } = await import("./thread");
+    const big = "x".repeat(Math.ceil(SUMMARIZE_CHAR_LIMIT / 5));
+    const thread = Array.from({ length: KEEP_RECENT + 2 }, (_, i) => ({
+      id: String(i), role: (i % 2 ? "assistant" : "user") as "user" | "assistant", content: i < 6 ? big : "hi",
+    }));
+    const out = condenseWindow(thread);
+    expect(out?.oldMessages).toHaveLength(2);
+    expect(condenseWindow(thread.map((m) => ({ ...m, content: "hi" })))).toBeNull();
+  });
+});

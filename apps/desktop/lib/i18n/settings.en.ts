@@ -172,8 +172,7 @@ const settingsEn = {
     safetyProfile: "Agent safety profile",
     safetyProfileHint: "Controls whether this workspace may write files, run commands, or use MCP tools.",
     safetyReadOnly: "Read only — no writes, commands, Git, or MCP",
-    safetyAskBeforeWrite: "Ask before writes — commands and Git remain approved",
-    safetyAskBeforeCommand: "Ask before every write and command",
+    safetyAskBeforeWrite: "Ask before writes, commands and Git changes",
     safetyTrusted: "Trusted — no agent approval prompts",
     autoVerify: "Auto-verify agent changes",
     autoVerifyHint:

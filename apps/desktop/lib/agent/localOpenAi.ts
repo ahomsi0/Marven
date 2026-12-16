@@ -83,8 +83,9 @@ export function parseLocalCompletion(data: unknown, idPrefix: string): ProviderS
       parseOpenAiStyleToolCall(tc as Parameters<typeof parseOpenAiStyleToolCall>[0], `${idPrefix}-call`),
     );
     if (calls.length === 1) {
-      const { callId, tool, args } = calls[0];
-      return { type: "tool_call", callId, tool, args };
+      // Keep malformedError: the loop reports it to the model instead of
+      // running the tool with empty arguments.
+      return { type: "tool_call", ...calls[0] };
     }
     return { type: "tool_calls", calls };
   }

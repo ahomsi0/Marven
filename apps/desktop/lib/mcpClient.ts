@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "child_process";
-import type { MCPServer, ToolDefinition } from "@/types";
+import type { MCPServer, ToolDefinition, ToolPropertyDef } from "@/types";
 import { sanitizedChildEnv } from "./agent/sanitizedEnv";
 
 interface MCPTool {
@@ -7,7 +7,7 @@ interface MCPTool {
   description?: string;
   inputSchema: {
     type: "object";
-    properties: Record<string, { type: string; description?: string }>;
+    properties?: Record<string, unknown>;
     required?: string[];
   };
 }
@@ -237,20 +237,61 @@ class MCPClient {
   }
 }
 
+type JsonSchema = {
+  type?: string | string[];
+  description?: string;
+  enum?: unknown[];
+  items?: JsonSchema | JsonSchema[];
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+};
+
+const SCHEMA_TYPES = new Set(["string", "number", "integer", "boolean", "array", "object"]);
+const MAX_SCHEMA_DEPTH = 8;
+
+/**
+ * One JSON-schema property in the subset providers accept. Nested objects
+ * and array items are kept (they used to be dropped, and OpenAI rejects an
+ * array with no `items`, failing the whole request).
+ */
+function convertSchema(schema: JsonSchema | undefined, depth = 0): ToolPropertyDef {
+  const s = schema && typeof schema === "object" ? schema : {};
+  const declared = (Array.isArray(s.type) ? s.type : [s.type]).find(
+    (t): t is string => typeof t === "string" && t !== "null" && SCHEMA_TYPES.has(t),
+  );
+  const type = (declared === "integer" ? "number" : declared) ??
+    (s.properties ? "object" : s.items ? "array" : "string");
+  const out: ToolPropertyDef = { type: type as ToolPropertyDef["type"] };
+  if (typeof s.description === "string") out.description = s.description;
+  if (Array.isArray(s.enum) && s.enum.every((v) => typeof v === "string")) out.enum = s.enum as string[];
+  if (type === "array") {
+    const item = Array.isArray(s.items) ? s.items[0] : s.items;
+    out.items = depth < MAX_SCHEMA_DEPTH ? convertSchema(item, depth + 1) : { type: "string" };
+  }
+  if (type === "object" && s.properties && depth < MAX_SCHEMA_DEPTH) {
+    out.properties = Object.fromEntries(
+      Object.entries(s.properties).map(([k, v]) => [k, convertSchema(v, depth + 1)]),
+    );
+    if (Array.isArray(s.required)) out.required = s.required.filter((r) => typeof r === "string");
+  }
+  return out;
+}
+
+/** Tool names providers accept: letters, digits, _ and -, at most 64 characters. */
+function safeToolNamePart(name: string): string {
+  return name.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "mcp";
+}
+
 /** Convert an MCP tool schema to a ToolDefinition the agent loop understands */
 export function mcpToolToDefinition(serverName: string, tool: MCPTool): ToolDefinition {
+  const root = convertSchema({ ...(tool.inputSchema as JsonSchema), type: "object" });
   return {
-    name: `${serverName}__${tool.name}`,
+    name: `${safeToolNamePart(serverName)}__${safeToolNamePart(tool.name)}`.slice(0, 64),
     description: tool.description ?? tool.name,
     parameters: {
       type: "object",
-      properties: Object.fromEntries(
-        Object.entries(tool.inputSchema?.properties ?? {}).map(([k, v]) => [
-          k,
-          { type: (v.type as "string") ?? "string", description: v.description ?? k },
-        ])
-      ),
-      required: tool.inputSchema?.required ?? [],
+      properties: root.properties ?? {},
+      required: root.required ?? [],
     },
   };
 }

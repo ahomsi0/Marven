@@ -1,7 +1,7 @@
 export type MessageRole = "user" | "assistant";
 export type AIProvider = "groq" | "ollama" | "nim" | "openrouter" | "openai" | "anthropic" | "lmstudio" | "llamaserver";
 export type ConversationMode = "chat" | "agent";
-export type AgentSafetyProfile = "read-only" | "ask-before-write" | "ask-before-command" | "trusted";
+export type AgentSafetyProfile = "read-only" | "ask-before-write" | "trusted";
 
 export interface DocAttachment {
   name: string;

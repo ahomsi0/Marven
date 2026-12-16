@@ -6,13 +6,20 @@ import { ollamaBaseUrl } from "@/lib/ollama";
 
 interface JsonToolCall { name: string; args: Record<string, unknown> }
 
+/** Context window Marven asks Ollama for on agent steps (see the request below). */
+export const OLLAMA_AGENT_NUM_CTX = 8192;
+
 // Known tool names — used to validate function-call-syntax extractions
 // so we don't mistake random `someFunc({...})` Markdown for a tool invocation.
-const KNOWN_TOOLS = new Set([
-  "list_files", "read_file", "write_file", "run_command", "search_files",
+// Must list every built-in tool (lib/agent/tools.ts, lib/agent/browserTools.ts);
+// ollama.test.ts checks it does.
+export const KNOWN_TOOLS = new Set([
+  "list_files", "read_file", "write_file", "apply_patch", "run_command", "search_files",
   "web_search", "fetch_url", "remember",
   "git_status", "git_diff", "git_log", "git_commit", "git_branch", "git_checkout",
   "search_codebase",
+  "browser_open", "browser_read", "browser_click", "browser_type", "browser_press", "browser_select",
+  "browser_scroll", "browser_wait", "browser_screenshot", "browser_tabs", "browser_history",
 ]);
 
 export function extractJsonToolCall(text: string): JsonToolCall | null {
@@ -171,6 +178,12 @@ export async function ollamaAgentStep(
         messages: toOllamaMessages(messages),
         tools: tools.map((t) => ({ type: "function", function: t })),
         stream: false,
+        // Ollama's default context (2–4k tokens) is smaller than Marven's
+        // system prompt plus tool definitions, and it truncates silently, so
+        // the model never sees its instructions. 8k fits them plus the
+        // history budget (lib/agent/contextBudget.ts) without needing much
+        // more memory.
+        options: { num_ctx: OLLAMA_AGENT_NUM_CTX },
       }),
       signal,
     });
@@ -217,8 +230,9 @@ export async function ollamaAgentStep(
       };
     });
     if (calls.length === 1) {
-      const { callId, tool, args } = calls[0];
-      return { type: "tool_call", callId, tool, args };
+      // Keep malformedError: the loop reports it to the model instead of
+      // running the tool with empty arguments.
+      return { type: "tool_call", ...calls[0] };
     }
     return { type: "tool_calls", calls };
   }

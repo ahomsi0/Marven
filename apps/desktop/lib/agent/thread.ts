@@ -12,10 +12,34 @@ export const KEEP_RECENT = 10; // always keep this many recent messages uncompre
  * short enough to send as-is. Works only on the thread it's given, so a caller
  * that truncated the thread (message edit) can't get removed turns back.
  */
+/** About 15k tokens of text: past this, older turns are summarized. */
+export const SUMMARIZE_CHAR_LIMIT = 60_000;
+
+/**
+ * The rows sent to /api/agent/summarize for the messages being condensed. An
+ * earlier summary is kept (labelled) so a second condensation folds it in
+ * rather than losing everything it covered.
+ */
+export function summarizeInput(oldMessages: AgentMessage[]): Array<{ role: "user" | "assistant"; content: string }> {
+  return oldMessages
+    .map((m) => ({
+      role: m.role,
+      content: m.isSummary
+        ? `[Summary of the conversation before this point]\n${m.content}`
+        : m.content || (m.toolCalls?.length ? `[Used tools: ${m.toolCalls.map((tc) => tc.tool).join(", ")}]` : ""),
+    }))
+    .filter((m) => m.content);
+}
+
 export function condenseWindow(
   threadWithTurn: AgentMessage[],
 ): { oldMessages: AgentMessage[]; recentMessages: AgentMessage[] } | null {
-  if (threadWithTurn.length <= SUMMARIZE_THRESHOLD) return null;
+  // Condense on length (many turns) or on size (a few huge turns, which the
+  // message count alone never caught).
+  const chars = threadWithTurn.reduce((n, m) => n + (m.content?.length ?? 0), 0);
+  const tooLong = threadWithTurn.length > SUMMARIZE_THRESHOLD;
+  const tooBig = chars > SUMMARIZE_CHAR_LIMIT && threadWithTurn.length > KEEP_RECENT;
+  if (!tooLong && !tooBig) return null;
   return {
     oldMessages: threadWithTurn.slice(0, threadWithTurn.length - KEEP_RECENT),
     recentMessages: threadWithTurn.slice(threadWithTurn.length - KEEP_RECENT),

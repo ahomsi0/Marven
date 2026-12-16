@@ -20,7 +20,6 @@ import {
 const VALID_PROFILES: AgentSafetyProfile[] = [
   "read-only",
   "ask-before-write",
-  "ask-before-command",
   "trusted",
 ];
 

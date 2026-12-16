@@ -98,8 +98,9 @@ export function stepFromResponseOutput(output: ResponseOutputItem[], outputText:
       parseOpenAiStyleToolCall({ id: c.call_id, function: { name: c.name, arguments: c.arguments } }, "openai-call"),
     );
     if (parsed.length === 1) {
-      const { callId, tool, args } = parsed[0];
-      return { type: "tool_call", callId, tool, args };
+      // Keep malformedError: the loop reports it to the model instead of
+      // running the tool with empty arguments.
+      return { type: "tool_call", ...parsed[0] };
     }
     return { type: "tool_calls", calls: parsed };
   }
