@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.24.0",
+    items: [
+      { tag: "new", label: "Back up all your chats, agent threads, folders, memories, templates and connectors to one file, and restore them, in Settings → General → Your data" },
+      { tag: "imp", label: "Restoring a backup only adds: nothing you have now is deleted, and the newer copy of a chat wins" },
+      { tag: "new", label: "Deleting a chat or a folder asks first" },
+    ],
+  },
+  {
     version: "2.23.0",
     items: [
       { tag: "imp", label: "Agent token usage is the real count from your provider, not an estimate" },
