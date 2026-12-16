@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.23.0",
+    items: [
+      { tag: "imp", label: "Agent token usage is the real count from your provider, not an estimate" },
+      { tag: "new", label: "With Claude models, the usage indicator shows what a conversation has cost" },
+      { tag: "imp", label: "The context ring shows how full the model's context really is" },
+      { tag: "fix", label: "The agent trims old history by real tokens, so it keeps more when it can and less when it must" },
+    ],
+  },
+  {
     version: "2.22.0",
     items: [
       { tag: "new", label: "Agent replies appear as they're written, with every provider, instead of all at once at the end" },
