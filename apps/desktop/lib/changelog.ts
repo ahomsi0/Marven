@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.21.0",
+    items: [
+      { tag: "imp", label: "Marven now runs on Electron 45, a supported version that keeps getting security fixes" },
+      { tag: "imp", label: "Chat storage uses a newer database engine that works the same in every build" },
+      { tag: "fix", label: "Mini Me can read your clipboard again" },
+      { tag: "imp", label: "Open Folder starts where you last opened a folder" },
+      { tag: "new", label: "When a system notification can't be shown, Marven bounces its Dock icon (or flashes its taskbar button) so finished tasks aren't missed" },
+      { tag: "imp", label: "Requires macOS 13 (Ventura) or later" },
+    ],
+  },
+  {
     version: "2.20.2",
     items: [
       { tag: "fix", label: "The agent remembers the files it read on long tasks, instead of losing them as the conversation grows, and keeps much more with Claude, OpenAI, NIM and OpenRouter" },
