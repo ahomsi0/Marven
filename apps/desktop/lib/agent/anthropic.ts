@@ -96,8 +96,9 @@ export async function anthropicAgentStep(
   }
 
   // Collect ALL tool_use blocks — Claude routinely emits parallel calls, and
-  // dropping the rest silently discarded requested work. Text blocks emitted
-  // alongside tool_use are preserved as commentary on the multi-call path.
+  // dropping the rest silently discarded requested work. Text Claude writes
+  // alongside tool_use (a sentence like "I'll read the file") is narration and
+  // isn't shown; the final answer comes as its own text reply.
   const toolUseBlocks = response.content.filter(
     (b): b is Extract<typeof b, { type: "tool_use" }> => b.type === "tool_use",
   );

@@ -11,6 +11,7 @@ import { RedirectNotFollowedError, safeFetch } from "@/lib/ssrfGuard";
 import { assertRealpathInsideWorkspace } from "@/lib/workspacePaths";
 import { sanitizedChildEnv } from "./sanitizedEnv";
 import { untrustedBlock } from "./untrusted";
+import { searchText } from "@/lib/textSearch";
 import { isLongRunningServerCommand, killProcessTree, registerAgentProcess } from "./agentProcesses";
 import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch, unescapeModelString } from "./applyPatch";
 
@@ -261,6 +262,32 @@ export function looksLikeSecretFile(file: string): boolean {
   if (/^(credentials|secrets?)(\.(json|ya?ml|toml|txt))?$/.test(base)) return true;
   if (base === ".npmrc" || base === ".pypirc" || base === ".netrc" || base === ".htpasswd") return true;
   return false;
+}
+
+/** Most of a web response the agent reads; the text sent to the model is cut far shorter. */
+const FETCH_BODY_CAP_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Reads at most `maxBytes` of a response body, then cancels the rest, so a
+ * huge or endless response can't fill memory.
+ */
+export async function readBodyCapped(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const room = maxBytes - size;
+    chunks.push(value.byteLength > room ? value.subarray(0, room) : value);
+    size += Math.min(value.byteLength, room);
+    if (size >= maxBytes) {
+      await reader.cancel().catch(() => {});
+      break;
+    }
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 export function formatWebSearchResult(data: {
@@ -885,26 +912,14 @@ export async function executeTool(
         ? assertSafePath(workspaceRoot, args.path as string)
         : workspaceRoot;
 
-      const extensions = ["ts", "tsx", "js", "jsx", "json", "md"];
-      const includeArgs = extensions.flatMap((ext) => ["--include", `*.${ext}`]);
-
-      try {
-        // "--" ends option parsing so a query starting with "-" is treated as a
-        // search string, not a grep flag (e.g. -f<file> reading arbitrary files).
-        const { stdout } = await execFileAsync("grep", ["-r", "-n", ...includeArgs, "--", query, "."], {
-          cwd: searchPath,
-          env: sanitizedChildEnv(),
-        });
-        return stdout.trim() || "No matches found";
-      } catch (err) {
-        // grep exits 1 when no matches found — that's not an error. Any other
-        // exit code (2+: unreadable dirs, missing binary) must NOT be masked
-        // as an empty search or the model will wrongly conclude the code
-        // doesn't exist.
-        const execErr = err as { code?: number; message?: string };
-        if (execErr.code === 1) return "No matches found";
-        return `Search failed (grep exit ${execErr.code ?? "?"}): ${execErr.message ?? "unknown error"}. Results may be incomplete.`;
-      }
+      if (typeof query !== "string" || !query) return "Search failed: query is required.";
+      // Every text file, skipping dependency and build folders (lib/textSearch.ts).
+      // Pure Node, so it also works on Windows, which has no grep.
+      const { matches, truncated } = await searchText(searchPath, query, { caseSensitive: true, maxMatches: 200 });
+      if (matches.length === 0) return "No matches found";
+      const lines = matches.map((m) => `./${m.path}:${m.line}:${m.text.length > 300 ? m.text.slice(0, 300) + "…" : m.text}`);
+      if (truncated) lines.push("[More matches not shown: narrow the query or pass a path.]");
+      return lines.join("\n");
     }
 
     case "web_search": {
@@ -918,7 +933,7 @@ export async function executeTool(
         const timer = setTimeout(() => controller.abort(), 10_000);
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timer);
-        const data = await res.json() as {
+        const data = JSON.parse(await readBodyCapped(res, FETCH_BODY_CAP_BYTES)) as {
           AbstractText?: string;
           AbstractURL?: string;
           RelatedTopics?: Array<{ Text?: string; FirstURL?: string; Topics?: unknown[] }>;
@@ -949,7 +964,7 @@ export async function executeTool(
         });
         clearTimeout(timer);
         if (!res.ok) return `Error ${res.status}: ${res.statusText}`;
-        const text = await res.text();
+        const text = await readBodyCapped(res, FETCH_BODY_CAP_BYTES);
         const stripped = text
           .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
           .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")

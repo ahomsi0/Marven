@@ -20,6 +20,19 @@ const g = globalThis as typeof globalThis & { __marvenPending?: Map<string, Pend
 if (!g.__marvenPending) g.__marvenPending = new Map();
 const pending = g.__marvenPending;
 
+// Call ids whose approval ran out of time (not declined by the user). Kept
+// small: only the last few matter, to word the refusal the model sees.
+const timedOut = new Set<string>();
+function markTimedOut(callId: string): void {
+  timedOut.add(callId);
+  if (timedOut.size > 200) timedOut.delete(timedOut.values().next().value as string);
+}
+
+/** Whether `callId`'s approval was refused because nobody answered in time. */
+export function approvalTimedOut(callId: string): boolean {
+  return timedOut.has(callId);
+}
+
 /**
  * An approval that also says how far it reaches: "once", or "site" (this
  * site for the rest of the run, for browser actions). Rejected on timeout,
@@ -55,7 +68,10 @@ export function registerScopedApproval(
       resolve({ accept: false, scope: "once" });
       return;
     }
-    const timer = setTimeout(deny, timeoutMs);
+    const timer = setTimeout(() => {
+      if (pending.get(callId)?.resolve === settle) markTimedOut(callId);
+      deny();
+    }, timeoutMs);
     pending.set(callId, { resolve: settle, timer });
     signal?.addEventListener("abort", deny, { once: true });
   });

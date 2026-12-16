@@ -144,9 +144,14 @@ export async function POST(req: NextRequest) {
   const runId = randomUUID();
 
   // ── Expand @-mentions into a <context> block prepended to the prompt ─────
+  // Files attached whole count as read for the write guard.
+  const preReadPaths: string[] = [];
   if (body.mentions && body.mentions.length > 0) {
     try {
       const resolved = await resolveMentions(body.mentions, { workspaceRoot });
+      for (const r of resolved) {
+        if (r.ok && !r.truncated && r.mention.kind === "file") preReadPaths.push(r.mention.path);
+      }
       const ctxBlock = formatContextBlock(resolved);
       if (ctxBlock) {
         prompt = `${ctxBlock}\n\n${prompt}`;
@@ -261,6 +266,7 @@ export async function POST(req: NextRequest) {
           onProgress,
           requireWriteApproval: body.requireWriteApproval ?? false,
           planMode: body.planMode ?? false,
+          preReadPaths,
           safetyProfile,
           failoverPlan,
           primaryLabel: primaryLabelStr,
@@ -275,7 +281,9 @@ export async function POST(req: NextRequest) {
             // Route MCP tools to the MCP client
             const mcpServerId = mcpToolOwners.get(name);
             if (mcpServerId) {
-              const toolName = name.split("__").slice(1).join("__");
+              // The server's own tool name: the namespaced one may have been
+              // cleaned up to fit provider naming rules.
+              const toolName = mcpToolInfo.get(name)?.tool ?? name.split("__").slice(1).join("__");
               try {
                 return await mcpClient.callTool(mcpServerId, toolName, args);
               } catch (err) {

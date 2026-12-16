@@ -7,7 +7,7 @@ import {
 } from "@/lib/workspaceState";
 import { resolveWorkspacePath } from "@/lib/workspacePaths";
 import { crossOriginRejection } from "@/lib/apiGuards";
-import { execFileSanitized } from "@/lib/agent/sanitizedEnv";
+import { searchText } from "@/lib/textSearch";
 
 interface ReplaceRequest {
   query: string;
@@ -52,22 +52,15 @@ export async function POST(req: NextRequest) {
   // If no specific files given, discover them by running the search
   let targetFiles = files;
   if (!targetFiles) {
-    // Run the search endpoint logic inline: grep for matching files
-    const execFileAsync = execFileSanitized;
-    const EXCLUDED_DIRS = ["node_modules", ".git", ".next", "dist", "build", ".turbo", ".cache", "target", "vendor", ".venv", "__pycache__"];
-    const args = ["-r", "-l", "-I", "--binary-files=without-match"];
-    for (const dir of EXCLUDED_DIRS) args.push(`--exclude-dir=${dir}`);
-    if (!caseSensitive) args.push("-i");
-    if (regex) args.push("-E"); else args.push("-F");
-    args.push("--", query, ".");
+    // Same search as /api/workspace/search (lib/textSearch.ts; works on Windows).
+    let found: Awaited<ReturnType<typeof searchText>>;
     try {
-      const { stdout } = await execFileAsync("grep", args, { cwd: root, maxBuffer: 4 * 1024 * 1024 });
-      targetFiles = stdout.trim().split("\n").filter(Boolean).map((p) => p.startsWith("./") ? p.slice(2) : p);
-    } catch (err) {
-      const e = err as { code?: number };
-      if (e.code === 1) return NextResponse.json({ replacedCount: 0, filesModified: [] }); // no matches
-      return NextResponse.json({ error: "Search failed" }, { status: 500 });
+      found = await searchText(root, query, { caseSensitive, regex, maxMatches: 100_000 });
+    } catch {
+      return NextResponse.json({ error: "Search failed" }, { status: 400 });
     }
+    targetFiles = [...new Set(found.matches.map((m) => m.path))];
+    if (targetFiles.length === 0) return NextResponse.json({ replacedCount: 0, filesModified: [] });
   }
 
   // Safety net against a runaway auto-discovered replace across the whole tree.

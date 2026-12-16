@@ -694,7 +694,7 @@ describe("runAgentLoop approval gates", () => {
   type RunOpts = {
     steps: unknown[];
     exec?: ReturnType<typeof vi.fn>;
-    safetyProfile?: "read-only" | "ask-before-write" | "ask-before-command" | "trusted";
+    safetyProfile?: "read-only" | "ask-before-write" | "trusted";
     approve?: boolean;
     workspaceRoot?: string;
     mcpTools?: Map<string, { server: string; tool: string }>;
@@ -886,7 +886,7 @@ describe("runAgentLoop approval gates", () => {
 
     it("does not run a rejected MCP tool", async () => {
       const exec = vi.fn().mockResolvedValue("ok");
-      const events = await run({ steps: [mcpCall], exec, mcpTools, approve: false, safetyProfile: "ask-before-command" });
+      const events = await run({ steps: [mcpCall], exec, mcpTools, approve: false, safetyProfile: "ask-before-write" });
       expect(exec).not.toHaveBeenCalled();
       expect(resultOf(events, "m1")?.output).toBe("Rejected by user.");
     });

@@ -3,7 +3,7 @@ import type { AgentEvent, ApprovalScope, BrowserResult, ToolCallState, AIProvide
 import {
   buildWireHistory,
   cancelInFlightToolCalls,
-  condenseWindow,
+  condenseWindow, summarizeInput,
   SWITCH_CANCEL_NOTE,
 } from "@/lib/agent/thread";
 import { dispatchMemorySaved, parseRememberToolResult } from "@/lib/memoryEvents";
@@ -190,15 +190,7 @@ export function useAgentStream({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: oldMessages
-              .filter((m) => !m.isSummary)
-              .map((m) => ({
-                role: m.role,
-                content: m.content || (m.toolCalls?.length
-                  ? `[Used tools: ${m.toolCalls.map((tc) => tc.tool).join(", ")}]`
-                  : ""),
-              }))
-              .filter((m) => m.content),
+            messages: summarizeInput(oldMessages),
             provider,
             model,
           }),

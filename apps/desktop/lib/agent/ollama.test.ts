@@ -48,3 +48,14 @@ describe("extractJsonToolCall", () => {
     expect(r?.args.content).toBe('{"hello": "world"}');
   });
 });
+
+describe("Ollama known tools", () => {
+  it("lists every built-in tool, so text-form calls to any of them are recognised", async () => {
+    const { KNOWN_TOOLS } = await import("./ollama");
+    const { TOOL_DEFINITIONS } = await import("./tools");
+    const { BROWSER_TOOL_DEFINITIONS } = await import("./browserTools");
+    for (const t of [...TOOL_DEFINITIONS, ...BROWSER_TOOL_DEFINITIONS]) {
+      expect(KNOWN_TOOLS.has(t.name), t.name).toBe(true);
+    }
+  });
+});

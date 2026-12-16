@@ -82,6 +82,7 @@ import {
   saveChatModelMap,
   saveAgentModelMap,
 } from "@/lib/modelPrefs";
+import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
 import { formatBeforeSave, getFormatOnSave, isFormattable } from "@/lib/formatOnSave";
 import { createRestRequest } from "@/lib/restStorage";
 import {
@@ -907,8 +908,8 @@ export default function Home() {
           if (typeof s.liteAgentMode === "boolean") {
             setLiteAgentModeLocal(s.liteAgentMode);
           }
-          if (s.agentSafetyProfile === "read-only" || s.agentSafetyProfile === "ask-before-write" || s.agentSafetyProfile === "ask-before-command" || s.agentSafetyProfile === "trusted") {
-            setAgentSafetyProfile(s.agentSafetyProfile);
+          if (typeof s.agentSafetyProfile === "string") {
+            setAgentSafetyProfile(normalizeAgentSafetyProfile(s.agentSafetyProfile));
           }
           setAgentSettingsLoaded(true);
         })

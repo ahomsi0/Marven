@@ -595,3 +595,19 @@ describe("executeTool – fetch_url redirects", () => {
     expect(out).toContain("\nfinal page\n</untrusted>");
   });
 });
+
+describe("readBodyCapped", () => {
+  it("stops reading an endless body at the cap", async () => {
+    const { readBodyCapped } = await import("./tools");
+    let pulls = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulls++;
+        c.enqueue(new TextEncoder().encode("x".repeat(1000)));
+      },
+    });
+    const text = await readBodyCapped(new Response(endless), 4500);
+    expect(text.length).toBe(4500);
+    expect(pulls).toBeLessThan(10);
+  });
+});

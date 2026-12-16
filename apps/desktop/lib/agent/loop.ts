@@ -2,12 +2,12 @@ import type { AgentEvent, ApprovalScope, BrowserAction, BrowserResult, BrowserTo
 import { executeTool, assertSafePath, READ_FILE_OUTPUT_CAP, rememberScope, writeFileRefusal } from "./tools";
 import type { ProviderStepResult } from "./groq";
 import { readFile, stat } from "fs/promises";
-import { registerApproval, registerScopedApproval } from "./approvals";
+import { approvalTimedOut, registerApproval, registerScopedApproval } from "./approvals";
 import { registerBrowserCall } from "./browserBridge";
 import { browserSecretRefusal, isActingBrowserTool, isBrowserTool } from "./browserGate";
 import { BROWSER_DENIED } from "./browserTools";
 import { isGitMutation, unescapeModelString } from "./tools";
-import { CHECKPOINT_TOO_LARGE, recordCheckpoint, clearCheckpoints, getCheckpoint } from "./checkpointStore";
+import { CHECKPOINT_TOO_LARGE, beginCheckpointRun, recordCheckpoint, getCheckpoint } from "./checkpointStore";
 import { createPatch } from "diff";
 import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch } from "./applyPatch";
 import type { WritePreview } from "@/types";
@@ -126,6 +126,8 @@ interface LoopOptions {
   onProgress?: (callId: string, chunk: string) => void;
   requireWriteApproval?: boolean;
   planMode?: boolean;
+  /** Workspace-relative files whose whole content is already in the prompt (@-mentions). */
+  preReadPaths?: string[];
   safetyProfile?: AgentSafetyProfile;
   /**
    * MCP tools in this run, by their namespaced tool name. Every call to one
@@ -153,6 +155,17 @@ interface LoopOptions {
 /** Errors worth failing over for — transient capacity issues or a dead model. */
 const FAILOVER_ERROR_RE =
   /rate limit|429|too many requests|overloaded|capacity|529|\b50[23]\b|model_not_found|does not exist|decommissioned|no longer available|not found|toolss?_not_supported/i;
+
+/** Provider errors that mean the request was longer than the model accepts. */
+const CONTEXT_OVERFLOW_RE =
+  /context[_ ]length|context window|maximum context|context_length_exceeded|prompt is too long|too many tokens|request too large|reduce the length/i;
+
+/** What the model is told when a call wasn't approved. */
+function rejectionText(callId: string): string {
+  return approvalTimedOut(callId)
+    ? "Not approved: nobody answered the approval request in time. Don't retry it; tell the user what you wanted to do and let them ask again."
+    : "Rejected by user.";
+}
 
 function isFailoverEligible(err: Error): boolean {
   return FAILOVER_ERROR_RE.test(err.message);
@@ -200,6 +213,19 @@ function isLoopbackHost(host: string): boolean {
 export async function* runAgentLoop(
   options: LoopOptions
 ): AsyncGenerator<AgentEvent> {
+  // Reset this folder's undo baselines unless another run there still needs
+  // them, and mark this run finished however it ends (done, error, Stop).
+  const endCheckpointRun = beginCheckpointRun(options.workspaceRoot);
+  try {
+    yield* runAgentLoopBody(options);
+  } finally {
+    endCheckpointRun();
+  }
+}
+
+async function* runAgentLoopBody(
+  options: LoopOptions
+): AsyncGenerator<AgentEvent> {
   const { tools, workspaceRoot } = options;
   const exec = options.executeToolFn ?? executeTool;
   // Direct library callers retain the historical opt-in behavior. The API
@@ -210,6 +236,15 @@ export async function* runAgentLoop(
   // Consumed by write_file's read-before-write + size-shrink guards in tools.ts
   // so weak models can't silently overwrite content they never inspected.
   const recentReads = new Set<string>();
+  // Files the user attached in full with @: the model has them in its prompt,
+  // so writing them shouldn't be refused for "not read".
+  for (const rel of options.preReadPaths ?? []) {
+    try {
+      recentReads.add(assertSafePath(workspaceRoot, rel));
+    } catch {
+      // Outside the workspace: not ours to vouch for.
+    }
+  }
   // For each path in recentReads that a read_file proved, the call whose
   // result showed the whole file. When context pruning cuts that result down,
   // the model no longer has the file in view, so the path stops counting as
@@ -244,10 +279,6 @@ export async function* runAgentLoop(
       };
     }
   }
-
-  // Scope checkpoint resets to this run's workspace — a global clear would
-  // erase another concurrent run's undo baselines mid-flight.
-  clearCheckpoints(workspaceRoot);
 
   async function ensureCheckpoint(absPath: string): Promise<void> {
     if (getCheckpoint(absPath) !== undefined) return;
@@ -380,9 +411,20 @@ export async function* runAgentLoop(
     }
 
     const mcpTool = options.mcpTools?.get(tool);
-    if (safetyProfile === "read-only" &&
-        (tool === "write_file" || tool === "apply_patch" || tool === "run_command" || tool === "remember" || isGitMutation(tool) || mcpTool)) {
+    const changesSomething =
+      tool === "write_file" || tool === "apply_patch" || tool === "run_command" || tool === "remember" ||
+      isGitMutation(tool) || !!mcpTool || isActingBrowserTool(tool);
+    if (safetyProfile === "read-only" && changesSomething) {
       const rejection = "Blocked by the workspace safety profile: this agent is in read-only mode.";
+      yield { type: "tool_result", callId, output: rejection, truncated: false };
+      history.push({ role: "tool_result", callId, content: rejection });
+      return;
+    }
+    // Plan mode: nothing may change before the user approves the plan. Reading
+    // to inform the plan is fine.
+    if (options.planMode && !planApprovalDone && changesSomething) {
+      const rejection =
+        "Plan mode: nothing can be changed until the user approves your plan. Reply now with the numbered plan only (no tool calls).";
       yield { type: "tool_result", callId, output: rejection, truncated: false };
       history.push({ role: "tool_result", callId, content: rejection });
       return;
@@ -421,7 +463,7 @@ export async function* runAgentLoop(
     // The preview is built from the file as it is NOW (not the run's
     // checkpoint, which is the file before the agent's own earlier writes), and
     // a call that can't be previewed is refused rather than let through.
-    if ((options.requireWriteApproval || safetyProfile === "ask-before-write" || safetyProfile === "ask-before-command") && (tool === "write_file" || tool === "apply_patch")) {
+    if ((options.requireWriteApproval || safetyProfile === "ask-before-write") && (tool === "write_file" || tool === "apply_patch")) {
       const rel = typeof args.path === "string" ? args.path : "";
       let abs = "";
       if (rel) {
@@ -478,7 +520,7 @@ export async function* runAgentLoop(
         }
 
         if (!(yield* requestApproval(callId, tool, args, preview))) {
-          yield* refuse(callId, "Rejected by user.");
+          yield* refuse(callId, rejectionText(callId));
           return;
         }
         // The user approved this diff; don't apply the call to a file that
@@ -504,7 +546,7 @@ export async function* runAgentLoop(
       };
       const approved = await registerApproval(callId, 60_000, options.signal);
       if (!approved) {
-        const rejection = "Rejected by user.";
+        const rejection = rejectionText(callId);
         yield {
           type: "tool_result",
           callId,
@@ -531,7 +573,7 @@ export async function* runAgentLoop(
           ? options._testApprovalResult
           : await registerApproval(callId, 60_000, options.signal);
       if (!approved) {
-        const rejection = "Rejected by user.";
+        const rejection = rejectionText(callId);
         yield { type: "tool_result", callId, output: rejection, truncated: false };
         history.push({ role: "tool_result", callId, content: rejection });
         return;
@@ -548,7 +590,7 @@ export async function* runAgentLoop(
         formatArgs(args),
       ]);
       if (!(yield* requestApproval(callId, tool, args, preview))) {
-        yield* refuse(callId, "Rejected by user.");
+        yield* refuse(callId, rejectionText(callId));
         return;
       }
     }
@@ -571,7 +613,7 @@ export async function* runAgentLoop(
           `Approving lets the agent fetch pages from ${host} for the rest of this run.`,
         ]);
         if (!(yield* requestApproval(callId, tool, args, preview))) {
-          yield* refuse(callId, "Rejected by user.");
+          yield* refuse(callId, rejectionText(callId));
           return;
         }
         fetchApprovals.add(host);
@@ -589,7 +631,7 @@ export async function* runAgentLoop(
         ...content.split("\n").map((line) => `  ${line}`),
       ]);
       if (!(yield* requestApproval(callId, tool, args, preview))) {
-        yield* refuse(callId, "Rejected by user.");
+        yield* refuse(callId, rejectionText(callId));
         return;
       }
     }
@@ -678,16 +720,16 @@ export async function* runAgentLoop(
   // or the latest few. Cutting a result before the model ever saw it meant
   // parallel reads came back as 200-character stubs.
   const contextBudget = options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS;
-  function pruneHistory(sentUpTo: number): void {
+  function pruneHistory(sentUpTo: number, budget = contextBudget, keepRecent = KEEP_RECENT_TOOL_RESULTS): void {
     let total = estimateTokens(history.filter((m) => m.role !== "system"));
-    if (total <= contextBudget) return;
+    if (total <= budget) return;
     const toolResultIdx: number[] = [];
     history.forEach((m, idx) => { if (m.role === "tool_result") toolResultIdx.push(idx); });
     const prunable = toolResultIdx
-      .slice(0, -KEEP_RECENT_TOOL_RESULTS)
+      .slice(0, -keepRecent)
       .filter((idx) => idx < sentUpTo);
     for (const idx of prunable) {
-      if (total <= contextBudget) break;
+      if (total <= budget) break;
       const msg = history[idx] as Extract<InternalMessage, { role: "tool_result" }>;
       if (msg.content.endsWith(PRUNED_MARK)) continue;
       const beforeTokens = Math.ceil(msg.content.length / 4);
@@ -704,6 +746,16 @@ export async function* runAgentLoop(
 
   const stopped = () => options.signal?.aborted === true;
 
+  // The model in use. After a failover it stays on the fallback for the rest
+  // of the run: going back to a model that just rate-limited us meant waiting
+  // out its retries (6 s+) on every step before failing over again.
+  let activeStep = options.providerStep;
+  let currentFrom = options.primaryLabel ?? "the selected model";
+  let failoverIdx = 0;
+  // Set once the provider has said the request is too long and the history
+  // was cut down for one retry.
+  let overflowRetried = false;
+
   for (let i = 0; i < MAX_ITERATIONS; i++) {
     if (stopped()) return;
     // Provider step with failover: on a recoverable provider error, walk the
@@ -712,9 +764,6 @@ export async function* runAgentLoop(
     let result: ProviderStepResult;
     // Everything before this index is what the model is about to see.
     const sentUpTo = history.length;
-    let activeStep = options.providerStep;
-    let currentFrom = options.primaryLabel ?? "the selected model";
-    let failoverIdx = 0;
     for (;;) {
       let rawResult: unknown;
       try {
@@ -724,6 +773,13 @@ export async function* runAgentLoop(
         // another paid request nobody asked for.
         if (stopped()) return;
         const failoverErr = err instanceof Error ? err : new Error(String(err));
+        // The request didn't fit the model's context: cut every older tool
+        // result down (all but the latest) and try the same model once more.
+        if (!overflowRetried && CONTEXT_OVERFLOW_RE.test(failoverErr.message)) {
+          overflowRetried = true;
+          pruneHistory(history.length, 0, 1);
+          continue;
+        }
         const plan = options.failoverPlan;
         if (
           plan &&
@@ -828,7 +884,7 @@ export async function* runAgentLoop(
       continue;
     }
 
-    yield* handleToolCall(result.callId, result.tool, result.args);
+    yield* handleToolCall(result.callId, result.tool, result.args, result.malformedError);
     pruneHistory(sentUpTo);
   }
 
