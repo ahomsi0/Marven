@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
-import { getCheckpoint } from "@/lib/agent/checkpointStore";
+import { isTrackedPath } from "@/lib/agent/checkpointStore";
 import { getActiveWorkspaceRoot } from "@/lib/workspaceState";
 import { assertRealpathInsideWorkspace } from "@/lib/workspacePaths";
 
@@ -21,8 +21,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Path outside workspace" }, { status: 403 });
   }
   // Only allow reads of files currently in the checkpoint store
-  // (these are paths the agent has actively snapshotted in this session)
-  if (getCheckpoint(resolvedPath) === undefined) {
+  // (paths the agent has snapshotted in a turn still in the undo history)
+  if (!isTrackedPath(resolvedPath)) {
     return NextResponse.json({ error: "path is not a tracked checkpoint" }, { status: 403 });
   }
   try {
