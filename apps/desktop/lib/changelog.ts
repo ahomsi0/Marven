@@ -12,6 +12,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.26.0",
+    items: [
+      { tag: "new", label: "When auto-verify finds a failing test, lint or build after the agent's changes, the agent gets the failure and fixes it — up to 2 tries (Settings → General)" },
+      { tag: "imp", label: "API keys are protected with the system's newer encryption; keys you've saved keep working" },
+    ],
+  },
+  {
     version: "2.25.0",
     items: [
       { tag: "imp", label: "Agent runs with Claude cost less and respond faster: the parts of each request Claude has already seen are reused from its cache" },
