@@ -1,7 +1,7 @@
 "use client";
 
 import packageJson from "@/package.json";
-import { useState, useRef, useEffect, useCallback, useLayoutEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import type {
   DocAttachment,
   Message,
@@ -56,7 +56,6 @@ import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
 import { useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
 import { useChatSend } from "@/app/page/useChatSend";
 import { useSlashCommands } from "@/app/page/useSlashCommands";
-import { openSettingsPage } from "@/lib/settingsNav";
 import { PushToTalkContext } from "@/hooks/useHoldToTalk";
 import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 
