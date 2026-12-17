@@ -74,7 +74,6 @@ export function makeLiteSystemPrompt(
   now: Date = new Date(),
 ): string {
   let base = `You are Marven Agent. The workspace is at: ${workspaceRoot}
-${currentDateTimeLine(now)}
 
 Your job: make exactly the change the user asked for. Nothing more, nothing else.
 
@@ -100,7 +99,9 @@ RULES:
   if (memory && memory.trim()) {
     base = `### Memory\n${memory.trim()}\n\n---\n\n` + base;
   }
-  return base;
+  // Last, because it changes on every message: everything before it stays
+  // the same between requests, so providers can cache it (prompt caching).
+  return `${base}\n\n${currentDateTimeLine(now)}`;
 }
 
 /**
@@ -117,7 +118,6 @@ export function makeFullSystemPrompt(
   now: Date = new Date(),
 ): string {
   let base = `You are Marven Agent, an expert software engineer. The user's workspace is at: ${workspaceRoot}
-${currentDateTimeLine(now)}
 
 CRITICAL — TOOL CALLING:
 You MUST invoke the appropriate tool to actually do work. NEVER describe a tool call as text — invoke the tool directly using the function-calling protocol.
@@ -152,5 +152,7 @@ IMPORTANT RULES:
   if (memory && memory.trim()) {
     base = `### Memory\n${memory.trim()}\n\n---\n\n` + base;
   }
-  return base;
+  // Last, because it changes on every message: everything before it stays
+  // the same between requests, so providers can cache it (prompt caching).
+  return `${base}\n\n${currentDateTimeLine(now)}`;
 }
