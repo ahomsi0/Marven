@@ -1,6 +1,7 @@
 "use client";
 
 import { PUSH_TO_TALK_KEYS, parsePushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
+import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { useState, useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { AgentSafetyProfile, CustomShortcut, MCPServer, PromptTemplate } from "@/types";
@@ -415,6 +416,7 @@ export function SettingsModal({
   const [customWakeWord, setCustomWakeWord] = useState<string>("");
   const [customWakeWordSaved, setCustomWakeWordSaved] = useState(false);
   const [pushToTalkKey, setPushToTalkKey] = useState<PushToTalkKey>("off");
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("en");
   const [localModel, setLocalModel] = useState<LocalModelId>(DEFAULT_LOCAL_STT_MODEL);
   const [modelStatus, setModelStatus] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
@@ -458,6 +460,7 @@ export function SettingsModal({
       setLocalModel(parseLocalSttModel(s.voiceLocalModel));
       setCustomWakeWord(s.customWakeWord ?? "");
       setPushToTalkKey(parsePushToTalkKey(s.pushToTalkKey));
+      setVoiceLanguage(parseVoiceLanguage(s.voiceLanguage));
       if (s.enabledProviders) setEnabledProviders((prev) => ({ ...prev, ...(s.enabledProviders as Record<string, boolean>) }));
       if (s.lmStudioUrl) {
         setLmStudioUrl(s.lmStudioUrl);
@@ -752,6 +755,13 @@ export function SettingsModal({
     setPushToTalkKey(next);
     if (!electron) return;
     await electron.saveSettings({ pushToTalkKey: next });
+    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+  }
+
+  async function handleVoiceLanguageChange(next: VoiceLanguage) {
+    setVoiceLanguage(next);
+    if (!electron) return;
+    await electron.saveSettings({ voiceLanguage: next });
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
@@ -1340,6 +1350,21 @@ export function SettingsModal({
                         : k}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div className="mt-2 flex items-center justify-between py-2">
+                <div>
+                  <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.voiceLanguage")}</p>
+                  <p className="text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.voiceLanguageHint")}</p>
+                </div>
+                <select
+                  value={voiceLanguage}
+                  onChange={(e) => void handleVoiceLanguageChange(parseVoiceLanguage(e.target.value))}
+                  className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+                >
+                  <option value="en">{tr("settings.general.voiceLanguageEn")}</option>
+                  <option value="ar">{tr("settings.general.voiceLanguageAr")}</option>
+                  <option value="auto">{tr("settings.general.voiceLanguageAuto")}</option>
                 </select>
               </div>
               {voiceDiagnostics && <VoiceDiagnosticsCard d={voiceDiagnostics} />}

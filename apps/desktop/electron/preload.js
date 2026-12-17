@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   stt: {
     status: () => ipcRenderer.invoke('stt-native:status'),
     /** pcm: 16 kHz mono Float32Array. Resolves { text, ms }. */
-    transcribe: (modelId, pcm, vocabulary) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary),
+    transcribe: (modelId, pcm, vocabulary, language) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary, language),
     /** Load a downloaded model ahead of the first utterance. */
     warm: (modelId) => ipcRenderer.invoke('stt-native:warm', modelId),
     /** Resolves { ok, cancelled?, error? } when the download ends. */

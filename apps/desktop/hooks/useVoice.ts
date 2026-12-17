@@ -7,6 +7,7 @@ import {
 } from "@/lib/voice/segments";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { HOLD_MAX_MS, releaseKind } from "@/lib/voice/pushToTalk";
+import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
 
 export type VoiceState = "idle" | "wake-listening" | "command-listening";
@@ -50,6 +51,7 @@ async function transcribeBlob(
   prompt?: string,
   provider: SttProvider = "groq",
   localModel: LocalSttModel = DEFAULT_LOCAL_STT_MODEL,
+  language: VoiceLanguage = "en",
 ): Promise<{ text: string; error?: string }> {
   // ~1 KB is roughly half a second of Opus audio. Below that Groq's STT often
   // rejects the upload with "could not process file - is it a valid media
@@ -68,8 +70,9 @@ async function transcribeBlob(
       // (models without vocabulary support ignore this).
       const { text, engine } = await transcribeLocal(audio, localModel, {
         vocabulary: prompt ? ["Marven"] : undefined,
+        language,
       });
-      console.log(`[stt] local (${engine}, ${localModel})`);
+      console.log(`[stt] local (${engine}, ${localModel}, ${language})`);
       return { text };
     } catch (e) {
       console.error("[stt] local STT failed:", e);
@@ -82,6 +85,7 @@ async function transcribeBlob(
   const form = new FormData();
   form.append("audio", new File([blob], `audio.${ext}`, { type: rawType }));
   if (prompt) form.append("prompt", prompt);
+  form.append("language", language);
   try {
     const res = await fetch("/api/stt", { method: "POST", body: form });
     if (!res.ok) {
@@ -135,13 +139,15 @@ export function useVoice(
   // mount and refreshed when settings-changed events fire.
   const sttProviderRef = useRef<SttProvider>("local");
   const localModelRef  = useRef<LocalSttModel>(DEFAULT_LOCAL_STT_MODEL);
+  const voiceLanguageRef = useRef<VoiceLanguage>("en");
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const electron = typeof window !== "undefined" ? (window as any).marvenElectron : null;
     if (!electron?.getSettings) return;
 
     const load = () => {
-      electron.getSettings().then((s: { voiceSttProvider?: string; voiceLocalModel?: string; customWakeWord?: string }) => {
+      electron.getSettings().then((s: { voiceSttProvider?: string; voiceLocalModel?: string; customWakeWord?: string; voiceLanguage?: string }) => {
+        voiceLanguageRef.current = parseVoiceLanguage(s?.voiceLanguage);
         const next: SttProvider = s?.voiceSttProvider === "groq" ? "groq" : "local";
         sttProviderRef.current = next;
         setSttProvider(next);
@@ -399,7 +405,7 @@ export function useVoice(
         // Whisper makes up words ("Hey Marven", "Thank you") from near-silence.
         if (piece.voicedMs < MIN_VOICED_MS) return;
         if (follow) {
-          const { text, error } = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current);
+          const { text, error } = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current);
           if (wakeSessionRef.current !== session || !follow) return;
           if (error) { setVoiceError(error); return; }
           follow.text = joinTranscripts(follow.text, text, piece.overlapped);
@@ -412,7 +418,7 @@ export function useVoice(
         // Custom phrases are still detected via `findWake` on the unbiased
         // transcript.
         const customPhrase = customWakePhraseRef.current.trim();
-        const { text, error } = await transcribeBlob(blob, "Hey Marven, Hey Marvin", sttProviderRef.current, localModelRef.current);
+        const { text, error } = await transcribeBlob(blob, "Hey Marven, Hey Marvin", sttProviderRef.current, localModelRef.current, voiceLanguageRef.current);
         if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
         if (error) {
           console.error("[wake] transcribe error:", error);
@@ -588,7 +594,7 @@ export function useVoice(
         onInterimRef.current?.("");
 
         setTranscribing(true);
-        const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current)
+        const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current)
           .finally(() => setTranscribing(false));
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();

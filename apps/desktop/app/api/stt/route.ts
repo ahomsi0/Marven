@@ -35,6 +35,8 @@ export async function POST(req: NextRequest) {
     // Forward audio to Groq Whisper. Try models in fallback order in case one
     // is blocked at the org level or temporarily unavailable.
     const prompt = formData.get("prompt") as string | null;
+    const langField = formData.get("language");
+    const language = langField === "ar" || langField === "auto" ? langField : "en";
     const audioBytes = await audio.arrayBuffer();
 
     const MODEL_FALLBACKS = [
@@ -45,12 +47,13 @@ export async function POST(req: NextRequest) {
 
     let res: Response | null = null;
     let lastError = "";
-    for (const model of MODEL_FALLBACKS) {
+    // The English-only model can't help with Arabic or auto-detect.
+    for (const model of MODEL_FALLBACKS.filter((m) => language === "en" || !m.endsWith("-en"))) {
       const groqForm = new FormData();
       groqForm.append("file", new File([audioBytes], audio.name || "audio.webm", { type: audio.type }), audio.name || "audio.webm");
       groqForm.append("model", model);
       groqForm.append("response_format", "json");
-      groqForm.append("language", "en");
+      if (language !== "auto") groqForm.append("language", language);
       groqForm.append("temperature", "0");
       if (prompt) groqForm.append("prompt", prompt);
 

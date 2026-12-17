@@ -165,6 +165,11 @@ const settingsEn = {
     pushToTalkOff: "Off",
     pushToTalkAltRight: "Right Option / Alt",
     pushToTalkControlRight: "Right Control",
+    voiceLanguage: "Voice language",
+    voiceLanguageHint: "The language you speak to Marven in. Arabic uses Whisper Large v3 Turbo when it's downloaded, otherwise a multilingual in-browser model (about 290 MB on first use). Groq understands Arabic too. Detecting the language needs Whisper Large v3 Turbo or Groq.",
+    voiceLanguageEn: "English",
+    voiceLanguageAr: "Arabic",
+    voiceLanguageAuto: "Detect automatically",
     formatOnSave: "Format on save",
     formatOnSaveHint:
       "Run Prettier on JS/TS, CSS, JSON, Markdown, HTML, and YAML files when saving. Falls back to the original on syntax errors.",

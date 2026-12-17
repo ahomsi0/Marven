@@ -12,6 +12,8 @@
 //
 // Either way, audio never leaves the machine.
 
+import { MULTILINGUAL_NATIVE_MODELS, whisperLanguageName, type VoiceLanguage } from "@/lib/voice/language";
+
 export interface LocalSttProgress {
   status: "downloading" | "loading" | "ready" | "error";
   loaded?: number;     // bytes downloaded
@@ -26,9 +28,13 @@ export const LOCAL_STT_MODELS = {
   "whisper-tiny":  { id: "Xenova/whisper-tiny.en",         label: "Whisper Tiny",             sizeMb: 145 },
   "whisper-base":  { id: "Xenova/whisper-base.en",         label: "Whisper Base (more accurate)", sizeMb: 290 },
   "distil-tiny":   { id: "distil-whisper/distil-small.en", label: "Distil Small (fastest)",   sizeMb: 165 },
+  // Multilingual: used for Arabic (or auto-detect) when no native model can.
+  "whisper-base-multi": { id: "Xenova/whisper-base",        label: "Whisper Base (multilingual)", sizeMb: 290 },
 } as const;
 export type BrowserSttModel = keyof typeof LOCAL_STT_MODELS;
 const BROWSER_FALLBACK: BrowserSttModel = "whisper-tiny";
+const BROWSER_MULTILINGUAL: BrowserSttModel = "whisper-base-multi";
+const isMultilingualBrowserModel = (m: BrowserSttModel) => !LOCAL_STT_MODELS[m].id.endsWith(".en");
 
 // Native models; ids match electron/stt/models.js, which holds the URLs and checksums.
 export const NATIVE_STT_MODELS = {
@@ -68,7 +74,7 @@ export interface NativeSttProgress {
 }
 export interface NativeSttBridge {
   status(): Promise<NativeSttStatus>;
-  transcribe(model: NativeSttModel, pcm: Float32Array, vocabulary?: string[]): Promise<{ text: string; ms: number }>;
+  transcribe(model: NativeSttModel, pcm: Float32Array, vocabulary?: string[], language?: VoiceLanguage): Promise<{ text: string; ms: number }>;
   warm?(model: NativeSttModel): Promise<boolean>;
   download?(model: NativeSttModel): Promise<{ ok: boolean; cancelled?: boolean; error?: string }>;
   cancelDownload?(): Promise<void>;
@@ -92,24 +98,40 @@ export function nativeSttBridge(): NativeSttBridge | null {
 export async function transcribeLocal(
   audio: Float32Array,
   model: LocalSttModel,
-  opts: { vocabulary?: string[]; bridge?: NativeSttBridge | null; browser?: (audio: Float32Array) => Promise<{ text: string }> } = {},
-): Promise<{ text: string; engine: "native" | "browser" }> {
+  opts: {
+    vocabulary?: string[];
+    language?: VoiceLanguage;
+    bridge?: NativeSttBridge | null;
+    browser?: (audio: Float32Array, language: VoiceLanguage) => Promise<{ text: string }>;
+  } = {},
+): Promise<{ text: string; engine: "native" | "browser"; model: LocalSttModel }> {
   const bridge = opts.bridge === undefined ? nativeSttBridge() : opts.bridge;
+  const language = opts.language ?? "en";
+  // English-only models can't hear Arabic: use a multilingual one instead.
+  const needsMultilingual = language !== "en";
   if (isNativeSttModel(model) && bridge) {
     try {
       const status = await bridge.status();
-      if (status.supported && status.models[model]?.installed) {
-        const { text } = await bridge.transcribe(model, audio, opts.vocabulary);
-        return { text: text.trim(), engine: "native" };
+      const candidates: NativeSttModel[] = needsMultilingual
+        ? [model, ...MULTILINGUAL_NATIVE_MODELS].filter((m, i, a) => a.indexOf(m) === i && (MULTILINGUAL_NATIVE_MODELS as readonly string[]).includes(m)) as NativeSttModel[]
+        : [model];
+      const pick = status.supported ? candidates.find((m) => status.models[m]?.installed) : undefined;
+      if (pick) {
+        const { text } = await bridge.transcribe(pick, audio, opts.vocabulary, language);
+        return { text: text.trim(), engine: "native", model: pick };
       }
     } catch (err) {
       console.warn("[localStt] native engine failed, using in-browser Whisper:", err);
     }
   }
-  setLocalSttModel(isBrowserSttModel(model) ? model : BROWSER_FALLBACK);
-  const run = opts.browser ?? (async (a: Float32Array) => (await getLocalSttPipeline())(a));
-  const { text } = await run(audio);
-  return { text: text.trim(), engine: "browser" };
+  let browserModel: BrowserSttModel = isBrowserSttModel(model) ? model : BROWSER_FALLBACK;
+  // In-browser Whisper can't detect the language (it assumes English), so
+  // only Arabic needs the multilingual model here.
+  if (language === "ar" && !isMultilingualBrowserModel(browserModel)) browserModel = BROWSER_MULTILINGUAL;
+  setLocalSttModel(browserModel);
+  const run = opts.browser ?? (async (a: Float32Array, lang: VoiceLanguage) => (await getLocalSttPipeline())(a, lang));
+  const { text } = await run(audio, language);
+  return { text: text.trim(), engine: "browser", model: browserModel };
 }
 
 let currentModelKey: BrowserSttModel = BROWSER_FALLBACK;
@@ -130,7 +152,7 @@ export function setLocalSttModel(key: LocalSttModel) {
 // subscribe late still want to see fresh updates as bytes stream in.
 let activeProgressCb: ((e: LocalSttProgress) => void) | null = null;
 
-type TranscribeFn = (audio: Float32Array) => Promise<{ text: string }>;
+type TranscribeFn = (audio: Float32Array, language?: VoiceLanguage) => Promise<{ text: string }>;
 
 /**
  * Lazy-load the Whisper pipeline. Subsequent calls return the same promise;
@@ -200,9 +222,14 @@ export function getLocalSttPipeline(
         console.log("[localStt] pipeline ready — Whisper local is live");
         activeProgressCb?.({ status: "ready" });
 
-        return async (audio: Float32Array) => {
+        const multilingual = isMultilingualBrowserModel(currentModelKey);
+        return async (audio: Float32Array, language: VoiceLanguage = "en") => {
+          const name = multilingual ? whisperLanguageName(language) : undefined;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const result = await (pipe as any)(audio, { return_timestamps: false });
+          const result = await (pipe as any)(audio, {
+            return_timestamps: false,
+            ...(multilingual ? { task: "transcribe", ...(name ? { language: name } : {}) } : {}),
+          });
           const text = typeof result === "object" && result && "text" in result
             ? String((result as { text?: string }).text ?? "")
             : "";
