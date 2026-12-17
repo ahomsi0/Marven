@@ -166,6 +166,11 @@ const settingsAr = {
     pushToTalkOff: "إيقاف",
     pushToTalkAltRight: "Option / Alt الأيمن",
     pushToTalkControlRight: "Control الأيمن",
+    voiceLanguage: "لغة الصوت",
+    voiceLanguageHint: "اللغة التي تتحدث بها إلى Marven. تستخدم العربية نموذج Whisper Large v3 Turbo إذا كان منزّلًا، وإلا فنموذجًا متعدد اللغات داخل المتصفح (نحو 290 ميغابايت عند أول استخدام). يفهم Groq العربية أيضًا. يتطلب اكتشاف اللغة نموذج Whisper Large v3 Turbo أو Groq.",
+    voiceLanguageEn: "الإنجليزية",
+    voiceLanguageAr: "العربية",
+    voiceLanguageAuto: "اكتشاف تلقائي",
     formatOnSave: "التنسيق عند الحفظ",
     formatOnSaveHint:
       "تشغيل Prettier على ملفات JS/TS وCSS وJSON وMarkdown وHTML وYAML عند الحفظ. يُبقي الملف الأصلي عند وجود أخطاء في الصياغة.",

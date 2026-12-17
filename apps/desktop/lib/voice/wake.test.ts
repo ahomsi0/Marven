@@ -52,3 +52,18 @@ describe("findWake: near misses", () => {
     expect(findWake("hey marvin, what time is it")?.command).toBe("what time is it");
   });
 });
+
+describe("findWake in Arabic", () => {
+  it("hears Hey Marven written in Arabic letters and keeps the command", () => {
+    expect(findWake("هاي مارفن افتح الإعدادات")).toEqual({ command: "افتح الإعدادات", custom: false });
+    expect(findWake("هي مارفين، ما الطقس اليوم")?.command).toBe("ما الطقس اليوم");
+    expect(findWake("أوكي مارفن")?.command).toBe("");
+    // How multilingual Whisper actually wrote it from Arabic speech.
+    expect(findWake("هاي معرفن افتح الى عدادات من فضلك")?.command).toBe("افتح الى عدادات من فضلك");
+  });
+
+  it("needs the hey/ok part and whole words", () => {
+    expect(findWake("مارفن افتح الإعدادات")).toBeNull();
+    expect(findWake("هاي مارفنات")).toBeNull();
+  });
+});

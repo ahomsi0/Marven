@@ -16,7 +16,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   // Transcription only; downloads and model management stay in Settings.
   stt: {
     status: () => ipcRenderer.invoke('stt-native:status'),
-    transcribe: (modelId, pcm, vocabulary) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary),
+    transcribe: (modelId, pcm, vocabulary, language) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary, language),
     warm: (modelId) => ipcRenderer.invoke('stt-native:warm', modelId),
   },
   // Neural speech detection for the wake word (same as the main window).

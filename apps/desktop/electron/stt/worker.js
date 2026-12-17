@@ -4,7 +4,7 @@
 // native code (for example an outdated Visual C++ runtime on Windows) ends
 // this process only; host.js notices and Marven falls back to in-browser STT.
 //
-// Messages in:  { id, type: 'transcribe', modelPath, pcm: Float32Array, vocabulary?: string[] }
+// Messages in:  { id, type: 'transcribe', modelPath, pcm: Float32Array, vocabulary?: string[], language?: 'en'|'ar'|'auto' }
 //               { id, type: 'warm', modelPath }   load the model and run a short silent clip
 //               { id, type: 'unload' }
 // Messages out: { id, ok: true, text, ms } | { id, ok: false, error }
@@ -31,13 +31,17 @@ async function getModel(modelPath) {
   return model;
 }
 
-async function transcribe({ modelPath, pcm, vocabulary }) {
+async function transcribe({ modelPath, pcm, vocabulary, language }) {
   if (!(pcm instanceof Float32Array) || pcm.length === 0) return { text: '', ms: 0 };
   const model = await getModel(modelPath);
   const opts = {};
   if (Array.isArray(vocabulary) && vocabulary.length > 0 && model.supports('vocabulary')) {
     opts.vocabulary = vocabulary.filter((v) => typeof v === 'string' && v.trim()).slice(0, 32);
   }
+  // A language hint for models that know it (Whisper); "auto" lets the
+  // model detect it. Models that can't take a hint ignore it.
+  const langs = (model.capabilities && model.capabilities.languages) || [];
+  if (language && language !== 'auto' && langs.includes(language)) opts.language = language;
   const started = Date.now();
   const result = await model.transcribe(pcm, opts);
   return { text: (result.text || '').trim(), ms: Date.now() - started };

@@ -98,7 +98,7 @@ function createNativeStt({ modelsDir, utilityProcess, isAllowedSender, platform 
     };
   }
 
-  async function transcribe(modelId, pcm, vocabulary) {
+  async function transcribe(modelId, pcm, vocabulary, language) {
     if (!isNativeModelId(modelId)) throw new Error('Unknown model');
     if (!(pcm instanceof Float32Array)) throw new Error('Audio must be 16 kHz mono Float32Array');
     if (pcm.length > MAX_AUDIO_SAMPLES) throw new Error('Audio is too long');
@@ -106,7 +106,8 @@ function createNativeStt({ modelsDir, utilityProcess, isAllowedSender, platform 
     const vocab = Array.isArray(vocabulary)
       ? vocabulary.filter((v) => typeof v === 'string').map((v) => v.slice(0, 64)).slice(0, 32)
       : undefined;
-    const res = await request({ type: 'transcribe', modelPath: modelPath(modelsDir, modelId), pcm, vocabulary: vocab });
+    const lang = language === 'ar' || language === 'en' || language === 'auto' ? language : 'en';
+    const res = await request({ type: 'transcribe', modelPath: modelPath(modelsDir, modelId), pcm, vocabulary: vocab, language: lang });
     return { text: res.text || '', ms: res.ms || 0 };
   }
 
@@ -162,7 +163,7 @@ function createNativeStt({ modelsDir, utilityProcess, isAllowedSender, platform 
       return fn(event, ...args);
     };
     ipcMain.handle('stt-native:status', guard(() => status()));
-    ipcMain.handle('stt-native:transcribe', guard((_e, modelId, pcm, vocabulary) => transcribe(modelId, pcm, vocabulary)));
+    ipcMain.handle('stt-native:transcribe', guard((_e, modelId, pcm, vocabulary, language) => transcribe(modelId, pcm, vocabulary, language)));
     ipcMain.handle('stt-native:warm', guard((_e, modelId) => warm(modelId).catch(() => false)));
     ipcMain.handle('stt-native:download', guard((event, modelId) => startDownload(modelId, event.sender)));
     ipcMain.handle('stt-native:cancel-download', guard(() => cancelDownload()));

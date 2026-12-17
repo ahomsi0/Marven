@@ -16,8 +16,10 @@ export interface WakeMatch {
 // Whole words only: no letter or digit directly before or after.
 const BEFORE = String.raw`(?<![\p{L}\p{N}])`;
 const AFTER = String.raw`(?![\p{L}\p{N}])`;
+// Arabic transcripts write it in Arabic letters: هاي مارفن، هي مارفين، أوكي مارفن.
+const ARABIC_WAKE = String.raw`(?:هاي|هَاي|هي|هيه|اوكي|أوكي|اوكيه)\s*[،,.]?\s*(?:مارفن|مارفين|مارفان|مارڤن|مرفن|مرفين|معرفن)`;
 const DEFAULT_WAKE = new RegExp(
-  `${BEFORE}(?:hey|ok|okay)\\s*[,.]?\\s*(?:marv|merv)(?:en|in|yn|on|an)${AFTER}(?!\\s*gaye)`,
+  `${BEFORE}(?:(?:hey|ok|okay)\\s*[,.]?\\s*(?:marv|merv)(?:en|in|yn|on|an)${AFTER}(?!\\s*gaye)|${ARABIC_WAKE}${AFTER})`,
   "giu",
 );
 
@@ -44,6 +46,6 @@ export function findWake(text: string, customPhrase = ""): WakeMatch | null {
   if (defaultEnd < 0 && customEnd < 0) return null;
   const useCustom = customEnd > defaultEnd;
   const end = useCustom ? customEnd : defaultEnd;
-  const command = text.slice(end).replace(/^[\s,.:;!?-]+/, "").trim();
+  const command = text.slice(end).replace(/^[\s,.:;!?،؛؟-]+/u, "").trim();
   return { command, custom: useCustom };
 }
