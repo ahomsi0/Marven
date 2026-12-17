@@ -64,7 +64,12 @@ jobs:
       - name: Verify release configuration
         run: npm run release:check
         env:
+          # Releases stay unsigned until the signing secrets exist (see
+          # docs/CODE-SIGNING.md); with them, builds are signed and notarized.
           ALLOW_UNSIGNED_RELEASE: "true"
+          HAS_MAC_SIGNING: ${{ secrets.MAC_CSC_LINK != '' }}
+          HAS_MAC_NOTARIZATION: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+          HAS_WIN_SIGNING: ${{ secrets.WIN_CSC_LINK != '' }}
 
       # `npm test` (its pretest) rebuilds better-sqlite3 for plain Node, and
       # `next build` copies node_modules into the standalone server that ships
@@ -84,8 +89,19 @@ jobs:
         # GitHub release; the single release job below assembles all
         # artifacts into one release after the matrix completes.
         run: npx electron-builder --${{ matrix.platform }} --publish never
+        # Signing secrets are given to this step only, never to the install
+        # or build steps above, and each platform gets only its own.
         env:
           ALLOW_UNSIGNED_RELEASE: "true"
+          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.platform == 'mac' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_TEAM_ID || '' }}
+          WIN_CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          # Without a certificate, don't go looking for one in the runner's keychain.
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK != '' }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
