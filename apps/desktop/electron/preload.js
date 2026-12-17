@@ -66,6 +66,12 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   },
   /** Keep timers running while minimized so the wake word keeps listening. */
   setBackgroundListening: (on) => ipcRenderer.send('voice:set-background-listening', !!on),
+  // Neural speech detection for the wake word: 512 samples at 16 kHz → probability.
+  vad: {
+    warm: () => ipcRenderer.invoke('vad:warm'),
+    frame: (samples) => ipcRenderer.invoke('vad:frame', samples),
+    reset: () => ipcRenderer.send('vad:reset'),
+  },
   // ── Mini Me ────────────────────────────────────────────────────────────────
   // Main window side: status, wake-word hand-over, threads and settings requests.
   companionStatus: () => ipcRenderer.invoke('companion-status'),

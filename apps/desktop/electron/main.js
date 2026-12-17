@@ -467,6 +467,7 @@ const SECRET_SETTING_KEYS = [
 ];
 const { MASKED_SECRET, resolveSecretForSave } = require('./settingsSecrets');
 const { createSecretStore } = require('./secretStore');
+const { createSileroVad, FRAME_SAMPLES: VAD_FRAME_SAMPLES } = require('./vad/sileroVad');
 
 // API keys are encrypted with safeStorage's async API (electron/secretStore.js):
 // decrypted once at startup (secretStore.init in app.whenReady), then read
@@ -664,6 +665,17 @@ ipc.handle('mcp-trust', async (event, command) => {
   await persistSettings({ trustedMcpCommands: [...trusted, command] });
   return true;
 });
+// Neural speech detection for the wake word (electron/vad/sileroVad.js). Each
+// window streams its own 32 ms frames; the model's state is kept per window.
+const vad = createSileroVad();
+ipc.handle('vad:warm', () => vad.warm());
+ipc.handle('vad:frame', (event, samples) => {
+  const frame = samples instanceof Float32Array ? samples : null;
+  if (!frame || frame.length !== VAD_FRAME_SAMPLES) throw new Error('Bad VAD frame');
+  return vad.frame(`wc${event.sender.id}`, frame);
+});
+ipc.on('vad:reset', (event) => vad.reset(`wc${event.sender.id}`));
+
 ipc.handle('companion-status', () =>
   companion ? companion.status() : { visible: false, hotkeyOk: true, hotkeyReason: null, unavailable: false, wakeWord: false, needsRestartForLinux: false, xwaylandFailed: false });
 
