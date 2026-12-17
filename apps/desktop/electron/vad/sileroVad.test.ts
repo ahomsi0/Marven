@@ -48,7 +48,8 @@ describe("Silero VAD", () => {
     const vad = createSileroVad();
     expect(await maxProb(vad, "s", readWav(wav))).toBeGreaterThan(0.8);
     fs.rmSync(dir, { recursive: true, force: true });
-  });
+    // `say` plus loading the model can pass Vitest's 5 s default on a busy machine.
+  }, 30_000);
 
   it("rejects malformed frames, and reports when the model can't load", async () => {
     const vad = createSileroVad();
