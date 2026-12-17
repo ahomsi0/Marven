@@ -1,18 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { execFileSanitized } from "@/lib/agent/sanitizedEnv";
-import fs from "fs";
-import path from "path";
-import os from "os";
+import { synthesizeLocal, MAC_VOICES, MAC_ARABIC_VOICES } from "@/lib/tts/localTts";
 
-const execFileAsync = execFileSanitized;
 const ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 const DEFAULT_ELEVENLABS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 const DEFAULT_ELEVENLABS_MODEL = "eleven_flash_v2_5";
-
-// macOS voices in preference order — all use the high-quality neural engine
-const VOICE_FALLBACKS = ["Daniel", "Karen", "Samantha", "Alex"];
-// Arabic voices — macOS ships Maged (Saudi) by default; Tarik may be installed
-const ARABIC_VOICE_FALLBACKS = ["Maged", "Tarik", "Majed"];
 
 // Detect Arabic by scanning for Arabic Unicode ranges (Arabic, Arabic Supplement,
 // Arabic Extended-A, Arabic Presentation Forms-A/B). If even ~25% of the
@@ -90,62 +81,18 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const defaultVoice = arabic ? "Maged" : "Daniel";
   const requestedVoice = typeof body.voice === "string" ? body.voice.trim() : "";
-  const voice = [...VOICE_FALLBACKS, ...ARABIC_VOICE_FALLBACKS].includes(requestedVoice)
-    ? requestedVoice
-    : defaultVoice;
-  const tmpDir = os.tmpdir();
-  const id = `marven_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const txtFile = path.join(tmpDir, `${id}.txt`);
-  const aiffFile = path.join(tmpDir, `${id}.aiff`);
-  const mp3File = path.join(tmpDir, `${id}.mp3`);
-  const m4aFile = path.join(tmpDir, `${id}.m4a`);
-  let outPath = "";
-  let outMime = "";
-
+  const voice = [...MAC_VOICES, ...MAC_ARABIC_VOICES].includes(requestedVoice) ? requestedVoice : undefined;
   try {
-    // Write to file — avoids shell-injection and CLI length limits
-    fs.writeFileSync(txtFile, text, "utf8");
-
-    // Try preferred voice, fall back through the list (Arabic-first when text is Arabic)
-    let generated = false;
-    const baseFallbacks = arabic ? ARABIC_VOICE_FALLBACKS : VOICE_FALLBACKS;
-    const voices = baseFallbacks.includes(voice) ? baseFallbacks : [voice, ...baseFallbacks];
-    for (const v of voices) {
-      try {
-        await execFileAsync("say", ["-v", v, "-f", txtFile, "-o", aiffFile]);
-        generated = true;
-        break;
-      } catch (e) {
-        console.warn(`[tts] say -v ${v} failed:`, e instanceof Error ? e.message : e);
-      }
+    const result = await synthesizeLocal(text, { arabic, voice });
+    if (!result) {
+      // No engine here: the client falls back to the browser's own speech.
+      return NextResponse.json({ error: "No speech engine available on this computer" }, { status: 501 });
     }
-
-    if (!generated) {
-      return NextResponse.json({ error: "No suitable voice found" }, { status: 500 });
-    }
-
-    // Try MP3 first (broadly compatible). macOS 15+ removed MP3 encoding from
-    // afconvert, so fall back to AAC/m4a — every browser <audio> supports it.
-    try {
-      await execFileAsync("afconvert", [aiffFile, mp3File, "-d", "mp3", "-f", "MPG3"]);
-      outPath = mp3File;
-      outMime = "audio/mpeg";
-    } catch (mp3Err) {
-      console.warn("[tts] mp3 encode failed, falling back to AAC:", mp3Err instanceof Error ? mp3Err.message : mp3Err);
-      // AAC in an MPEG-4 container — afconvert ships forever on macOS.
-      await execFileAsync("afconvert", [aiffFile, m4aFile, "-d", "aac", "-f", "m4af"]);
-      outPath = m4aFile;
-      outMime = "audio/mp4";
-    }
-
-    const buffer = fs.readFileSync(outPath);
-
-    return new NextResponse(buffer, {
+    return new NextResponse(new Uint8Array(result.audio), {
       headers: {
-        "Content-Type": outMime,
-        "Content-Length": String(buffer.length),
+        "Content-Type": result.mime,
+        "Content-Length": String(result.audio.length),
         "Cache-Control": "no-store",
       },
     });
@@ -153,9 +100,5 @@ export async function POST(req: NextRequest) {
     const msg = err instanceof Error ? err.message : "TTS failed";
     console.error("[tts] failed:", msg);
     return NextResponse.json({ error: msg }, { status: 500 });
-  } finally {
-    for (const f of [txtFile, aiffFile, mp3File, m4aFile]) {
-      try { fs.unlinkSync(f); } catch { /* already gone */ }
-    }
   }
 }
