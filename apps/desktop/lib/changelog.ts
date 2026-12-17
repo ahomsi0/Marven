@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.25.0",
+    items: [
+      { tag: "imp", label: "Agent runs with Claude cost less and respond faster: the parts of each request Claude has already seen are reused from its cache" },
+    ],
+  },
+  {
     version: "2.24.0",
     items: [
       { tag: "new", label: "Back up all your chats, agent threads, folders, memories, templates and connectors to one file, and restore them, in Settings → General → Your data" },

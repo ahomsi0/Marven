@@ -1,6 +1,6 @@
 {
   "name": "marven",
-  "version": "2.24.0",
+  "version": "2.25.0",
   "description": "Marven - Local AI Desktop Assistant",
   "main": "electron/main.js",
   "scripts": {
