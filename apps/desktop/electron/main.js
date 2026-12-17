@@ -465,36 +465,19 @@ const SECRET_SETTING_KEYS = [
   'elevenLabsApiKey',
 ];
 const { MASKED_SECRET, resolveSecretForSave } = require('./settingsSecrets');
+const { createSecretStore } = require('./secretStore');
+
+// API keys are encrypted with safeStorage's async API (electron/secretStore.js):
+// decrypted once at startup (secretStore.init in app.whenReady), then read
+// synchronously from memory.
+const secretStore = createSecretStore(safeStorage);
 
 function canEncryptSettings() {
-  try {
-    return !!safeStorage && safeStorage.isEncryptionAvailable();
-  } catch {
-    return false;
-  }
-}
-
-function encryptSetting(value) {
-  if (!value) return '';
-  if (!canEncryptSettings()) return value;
-  try {
-    return `enc:v1:${safeStorage.encryptString(value).toString('base64')}`;
-  } catch (err) {
-    console.warn('[Marven] Could not encrypt a secret setting; using protected file fallback:', err && err.message);
-    return value;
-  }
+  return secretStore.isAvailable();
 }
 
 function decryptSetting(value) {
-  if (!value || typeof value !== 'string') return '';
-  if (!value.startsWith('enc:v1:')) return value;
-  if (!canEncryptSettings()) return '';
-  try {
-    return safeStorage.decryptString(Buffer.from(value.slice('enc:v1:'.length), 'base64'));
-  } catch (err) {
-    console.error('[Marven] Could not decrypt a stored secret setting:', err && err.message);
-    return '';
-  }
+  return secretStore.read(value);
 }
 
 function readStoredSettings() {
@@ -554,25 +537,34 @@ function loadSettings() {
   // miniMeWalk (boolean) was replaced by miniMeActivity: "walk off" meant "stays put".
   if (stored.miniMeActivity === undefined && stored.miniMeWalk === false) settings.miniMeActivity = 'still';
   delete settings.miniMeWalk;
-  let migrated = false;
-  for (const key of SECRET_SETTING_KEYS) {
-    const raw = stored[key];
-    settings[key] = decryptSetting(raw);
-    // Migrate legacy plaintext settings as soon as Electron's secure storage
-    // becomes available. The renderer never needs the decrypted value.
-    if (raw && typeof raw === 'string' && !raw.startsWith('enc:v1:') && canEncryptSettings()) {
-      stored[key] = encryptSetting(raw);
-      migrated = true;
-    }
-  }
-  if (migrated) writeStoredSettings({ ...stored, ...Object.fromEntries(SECRET_SETTING_KEYS.map((key) => [key, stored[key]])) });
+  // Plaintext keys are encrypted at startup (secretStore.init), not here.
+  for (const key of SECRET_SETTING_KEYS) settings[key] = decryptSetting(stored[key]);
   return settings;
 }
 
+// Saves run one at a time: encrypting a key is async, and two overlapping
+// saves would each write the file from the state they started with.
+let settingsWriteChain = Promise.resolve();
+
+/** Saves settings (merged into what's stored) and resolves with the full settings. */
 function persistSettings(settings) {
+  const run = settingsWriteChain.then(() => persistSettingsNow(settings));
+  settingsWriteChain = run.catch(() => {});
+  return run;
+}
+
+async function persistSettingsNow(settings) {
   const incomingSettings = settings && typeof settings === 'object' ? settings : {};
-  // loadSettings() may migrate plaintext secrets and rewrite the file, so read
-  // the raw stored values after it.
+  // New keys are encrypted first (async). Everything after this runs without
+  // awaiting, so the file is read and written in one go and nothing written
+  // meanwhile (the Mini Me position) is lost.
+  const encrypted = new Map();
+  for (const key of SECRET_SETTING_KEYS) {
+    const v = incomingSettings[key];
+    if (typeof v === 'string' && v.trim() && v.trim() !== MASKED_SECRET) {
+      encrypted.set(v.trim(), await secretStore.encrypt(v.trim()));
+    }
+  }
   const current = loadSettings();
   const storedRaw = readStoredSettings();
   const next = { ...current, ...incomingSettings };
@@ -584,7 +576,7 @@ function persistSettings(settings) {
       incoming: incomingSettings[key],
       storedRaw: storedRaw[key],
       decrypted: current[key],
-      encrypt: encryptSetting,
+      encrypt: (value) => encrypted.get(value) ?? value,
     });
     next[key] = resolved.value;
     stored[key] = resolved.stored;
@@ -635,7 +627,7 @@ registerBrowserIpc(inAppBrowser, () => mainWindow);
 inAppBrowser.setSearchEngine(readStoredSettings().browserSearchEngine);
 
 ipc.handle('get-settings', () => publicSettings(loadSettings()));
-ipc.handle('save-settings', (_, settings) => {
+ipc.handle('save-settings', async (_, settings) => {
   // The main process owns the Mini Me position; the renderer may not overwrite it.
   let incoming = settings;
   if (incoming && typeof incoming === 'object') {
@@ -644,7 +636,7 @@ ipc.handle('save-settings', (_, settings) => {
     // Only the native confirmation below (mcp-trust) may add trusted commands.
     delete incoming.trustedMcpCommands;
   }
-  const next = persistSettings(incoming);
+  const next = await persistSettings(incoming);
   applySettings(next);
   inAppBrowser.setSearchEngine(next.browserSearchEngine);
   if (companion) companion.applySettings(next);
@@ -668,7 +660,7 @@ ipc.handle('mcp-trust', async (event, command) => {
     detail: `Marven will run this command on your computer:\n\n${command}\n\nOnly continue if you added it yourself and trust where it came from.`,
   });
   if (response !== 1) return false;
-  persistSettings({ trustedMcpCommands: [...trusted, command] });
+  await persistSettings({ trustedMcpCommands: [...trusted, command] });
   return true;
 });
 ipc.handle('companion-status', () =>
@@ -1099,8 +1091,9 @@ function buildTrayMenu() {
       type: 'checkbox',
       checked: !!readStoredSettings().miniMeEnabled,
       click(item) {
-        const next = persistSettings({ miniMeEnabled: item.checked });
-        if (companion) companion.applySettings(next);
+        void persistSettings({ miniMeEnabled: item.checked }).then((next) => {
+          if (companion) companion.applySettings(next);
+        });
       },
     },
     { type: 'separator' },
@@ -1256,11 +1249,9 @@ ipc.handle('dialog-open-folder', async () => {
   });
   if (result.canceled) return null;
   const chosen = result.filePaths[0];
-  try {
-    persistSettings({ lastOpenFolderDir: path.dirname(chosen) });
-  } catch {
+  persistSettings({ lastOpenFolderDir: path.dirname(chosen) }).catch(() => {
     /* only a convenience */
-  }
+  });
   return chosen;
 });
 
@@ -1539,6 +1530,14 @@ app.on('before-quit', (e) => {
 app.whenReady().then(async () => {
   // The XWayland relaunch made it this far: it worked.
   if (relaunchedIntoXWayland) removeXWaylandMarker();
+  // Decrypt the API keys (and encrypt any still in plaintext) before anything
+  // reads settings.
+  try {
+    const rewrite = await secretStore.init(readStoredSettings(), SECRET_SETTING_KEYS);
+    if (Object.keys(rewrite).length > 0) writeStoredSettings({ ...readStoredSettings(), ...rewrite });
+  } catch (err) {
+    console.error('[Marven] Could not load saved API keys:', err && err.message);
+  }
   applySettings(loadSettings());
   await startNextServer();
 
