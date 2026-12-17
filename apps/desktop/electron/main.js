@@ -432,6 +432,7 @@ const SETTINGS_DEFAULTS = {
   inlineCompletionDebounceMs: 350,
   agentAutoVerifyEnabled: false,
   agentAutoVerifyCommands: '',
+  agentAutoFixEnabled: true,
   voiceTtsProvider: 'system',
   elevenLabsVoiceId: 'JBFqnCBsd6RMkjVDRZzb',
   elevenLabsModel: 'eleven_flash_v2_5',

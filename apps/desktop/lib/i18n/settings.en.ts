@@ -179,6 +179,8 @@ const settingsEn = {
       "After the agent edits files, automatically run verification commands in the workspace and show the results inline.",
     verifyCommands: "Verification commands",
     verifyPlaceholder: "Leave blank to auto-detect lint, test, and build scripts.\nOne command per line, for example:\nnpm test",
+    autoFix: "Let the agent fix what fails",
+    autoFixHint: "When a check fails after the agent's changes, the failure goes back to the agent to fix — up to 2 tries.",
     verifyHint: "Blank means smart mode: Marven looks for `lint`, `test`, and `build` scripts in `package.json`.",
     agent: "Agent",
     failover: "Model failover",

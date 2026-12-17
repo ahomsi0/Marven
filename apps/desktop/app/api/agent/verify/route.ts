@@ -4,6 +4,7 @@ import path from "path";
 import { executeTool } from "@/lib/agent/tools";
 import { crossOriginRejection } from "@/lib/apiGuards";
 import { resolveRequestRoot } from "@/lib/workspaceState";
+import { verifyCommandFailed } from "@/lib/agent/autoFix";
 
 interface VerifyRequestBody {
   workspaceRoot?: string;
@@ -67,14 +68,6 @@ async function detectCommands(workspaceRoot: string): Promise<string[]> {
   } catch {
     return [];
   }
-}
-
-function commandFailed(output: string): boolean {
-  return (
-    /\[exit code:\s*[1-9]\d*\]/.test(output) ||
-    output.startsWith("Command failed to start:") ||
-    /\[killed: timed out after \d+ms\]/.test(output)
-  );
 }
 
 // Verification is intentionally non-interactive, so it must not become a
@@ -169,7 +162,7 @@ export async function POST(req: NextRequest) {
             (chunk) => emit("tool_progress", { type: "tool_progress", callId, chunk }),
           );
 
-          if (commandFailed(output)) failures += 1;
+          if (verifyCommandFailed(output)) failures += 1;
 
           emit("tool_result", {
             type: "tool_result",

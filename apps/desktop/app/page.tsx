@@ -567,6 +567,7 @@ export default function Home() {
   }, [workspaceRoot]);
   const [agentAutoVerifyEnabled, setAgentAutoVerifyEnabled] = useState<boolean>(false);
   const [agentAutoVerifyCommands, setAgentAutoVerifyCommands] = useState<string>("");
+  const [agentAutoFixEnabled, setAgentAutoFixEnabled] = useState<boolean>(true);
   const [inlineCompletionSettings, setInlineCompletionSettings] = useState<
     import("@/lib/completion/settingsClient").InlineCompletionSettings | null
   >(null);
@@ -596,6 +597,7 @@ export default function Home() {
     safetyProfile: workspaceTrusted ? agentSafetyProfile : "read-only",
     autoVerifyEnabled: agentAutoVerifyEnabled,
     autoVerifyCommands: agentAutoVerifyCommands,
+    autoFixEnabled: agentAutoFixEnabled,
     onUsage: (usage) => addAgentTokens(activeConversationId, usage),
   });
   // For handlers registered once (Mini Me hand-offs) that need the current function.
@@ -1051,8 +1053,9 @@ export default function Home() {
     if (!el?.getSettings) return;
     const refresh = () => {
       el.getSettings()
-        .then((s: { agentAutoVerifyEnabled?: boolean; agentAutoVerifyCommands?: string }) => {
+        .then((s: { agentAutoVerifyEnabled?: boolean; agentAutoVerifyCommands?: string; agentAutoFixEnabled?: boolean }) => {
           setAgentAutoVerifyEnabled(s.agentAutoVerifyEnabled === true);
+          setAgentAutoFixEnabled(s.agentAutoFixEnabled !== false);
           setAgentAutoVerifyCommands(typeof s.agentAutoVerifyCommands === "string" ? s.agentAutoVerifyCommands : "");
         })
         .catch(() => {});

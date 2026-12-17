@@ -12,6 +12,7 @@ import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { setBrowserApprovalWaiting } from "@/lib/browserApprovalWait";
 import { consumeSse } from "@/lib/agent/sse";
 import { callCostUsd } from "@/lib/modelPricing";
+import { MAX_AUTO_FIX_ATTEMPTS, buildAutoFixPrompt, verifyCommandFailed, type VerifyFailure } from "@/lib/agent/autoFix";
 
 const STOP_CANCEL_NOTE = "Stopped before this finished.";
 
@@ -64,6 +65,8 @@ interface UseAgentStreamOptions {
   liteAgentMode?: boolean;
   autoVerifyEnabled?: boolean;
   autoVerifyCommands?: string;
+  /** When auto-verify finds failures, send them back to the agent to fix (test-and-fix). */
+  autoFixEnabled?: boolean;
   safetyProfile?: AgentSafetyProfile;
   onUsage?: (usage: TokenUsage) => void;
 }
@@ -80,6 +83,7 @@ export function useAgentStream({
   liteAgentMode,
   autoVerifyEnabled,
   autoVerifyCommands,
+  autoFixEnabled = true,
   safetyProfile,
   onUsage,
 }: UseAgentStreamOptions) {
@@ -144,6 +148,8 @@ export function useAgentStream({
        * would be built on the previous, untruncated thread.
        */
       baseMessages?: AgentMessage[];
+      /** Set on Marven's own test-and-fix turns: which attempt this is (1-based). */
+      autoFixAttempt?: number;
     },
   ) => {
     const attachments = opts?.attachments;
@@ -256,6 +262,8 @@ export function useAgentStream({
     let wroteFiles = false;
     let streamHadError = false;
     let completionChars = 0;
+    // Set when auto-verify failed and the agent should get another go.
+    let nextAutoFix: { prompt: string; attempt: number } | null = null;
     // Real counts from the providers ("usage" events), when they send them.
     const real = { input: 0, output: 0, lastInput: 0, cost: 0, costKnown: true, seen: false };
     const recordUsage = (event: Extract<AgentEvent, { type: "usage" }>) => {
@@ -449,6 +457,9 @@ export function useAgentStream({
       endBrowserRuns();
 
       const verifyCommands = parseCommandList(autoVerifyCommands);
+      // Failing checks from auto-verify, for test-and-fix.
+      const verifyFailures: VerifyFailure[] = [];
+      const verifyCommandByCallId = new Map<string, string>();
       if (
         !staleStream() &&
         !streamHadError &&
@@ -479,6 +490,7 @@ export function useAgentStream({
         await consumeSse(verifyRes, async (event) => {
           if (staleStream()) return;
           if (event.type === "tool_call") {
+            if (typeof event.args.command === "string") verifyCommandByCallId.set(event.callId, event.args.command);
             updateLastAssistant((msg) => ({
               ...msg,
               toolCalls: [
@@ -514,7 +526,9 @@ export function useAgentStream({
 
           if (event.type === "tool_result") {
             setLiveTerminalOutput("");
-            completionChars += event.output.length;
+            if (verifyCommandFailed(event.output)) {
+              verifyFailures.push({ command: verifyCommandByCallId.get(event.callId) ?? "check", output: event.output });
+            }
             updateLastAssistant((msg) => ({
               ...msg,
               toolCalls: (msg.toolCalls ?? []).map((tc) =>
@@ -527,24 +541,9 @@ export function useAgentStream({
           }
 
           if (event.type === "text_delta") {
-            completionChars += event.delta.length;
             updateLastAssistant((msg) => ({
               ...msg,
               content: msg.content + event.delta,
-            }));
-            return;
-          }
-
-          if (event.type === "usage") {
-            recordUsage(event);
-            return;
-          }
-
-          if (event.type === "text_retract") {
-            completionChars = Math.max(0, completionChars - event.chars);
-            updateLastAssistant((msg) => ({
-              ...msg,
-              content: msg.content.slice(0, Math.max(0, msg.content.length - event.chars)),
             }));
             return;
           }
@@ -559,6 +558,23 @@ export function useAgentStream({
             }));
           }
         });
+
+        // Test-and-fix: give the failures back to the agent, up to the limit.
+        if (verifyFailures.length > 0 && autoFixEnabled && !staleStream()) {
+          const done = opts?.autoFixAttempt ?? 0;
+          if (done < MAX_AUTO_FIX_ATTEMPTS) {
+            nextAutoFix = { prompt: buildAutoFixPrompt(verifyFailures, done + 1), attempt: done + 1 };
+            updateLastAssistant((msg) => ({
+              ...msg,
+              content: `${msg.content} Sending the failures back to the agent to fix (attempt ${done + 1} of ${MAX_AUTO_FIX_ATTEMPTS}).`,
+            }));
+          } else {
+            updateLastAssistant((msg) => ({
+              ...msg,
+              content: `${msg.content} The agent tried to fix this ${MAX_AUTO_FIX_ATTEMPTS} times; the checks still fail, so it's over to you.`,
+            }));
+          }
+        }
       }
 
       if (real.seen) {
@@ -594,9 +610,22 @@ export function useAgentStream({
       if (gen === streamGenRef.current) {
         isRunningRef.current = false;
         setIsRunning(false);
+        // Test-and-fix: start the follow-up turn once this one has fully
+        // ended, unless something else started (the user typed, switched
+        // conversation or stopped) in the meantime.
+        const fix = nextAutoFix;
+        if (fix) {
+          setTimeout(() => {
+            if (gen !== streamGenRef.current || isRunningRef.current) return;
+            void sendRef.current(fix.prompt, { autoFixAttempt: fix.attempt });
+          }, 0);
+        }
       }
     }
-  }, [provider, model, workspaceRoot, conversationId, memory, mcpServers, planMode, liteAgentMode, safetyProfile, autoVerifyCommands, autoVerifyEnabled, parseCommandList, estimateTokens, onUsage]);
+  }, [provider, model, workspaceRoot, conversationId, memory, mcpServers, planMode, liteAgentMode, safetyProfile, autoVerifyCommands, autoVerifyEnabled, autoFixEnabled, parseCommandList, estimateTokens, onUsage]);
+  // For the test-and-fix follow-up, which starts a new turn from inside send.
+  const sendRef = useRef(send);
+  sendRef.current = send;
 
   const stop = useCallback(() => {
     const wasRunning = isRunningRef.current;
