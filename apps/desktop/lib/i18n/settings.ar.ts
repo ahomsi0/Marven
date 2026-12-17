@@ -161,6 +161,11 @@ const settingsAr = {
     customWakeWord: "كلمة تنبيه مخصصة",
     customWakeWordHint: "عبارة لتشغيل الصوت إضافة إلى «Hey Marven» (اتركها فارغة لاستخدام الافتراضية فقط)",
     customWakeWordPlaceholder: "مثلًا: Hey Assistant",
+    pushToTalk: "مفتاح الضغط للتحدث",
+    pushToTalkHint: "اضغط مع الاستمرار على هذا المفتاح أثناء فتح Marven لتتحدث، ثم اتركه للإرسال. يمكنك أيضًا الضغط مع الاستمرار على زر الميكروفون.",
+    pushToTalkOff: "إيقاف",
+    pushToTalkAltRight: "Option / Alt الأيمن",
+    pushToTalkControlRight: "Control الأيمن",
     formatOnSave: "التنسيق عند الحفظ",
     formatOnSaveHint:
       "تشغيل Prettier على ملفات JS/TS وCSS وJSON وMarkdown وHTML وYAML عند الحفظ. يُبقي الملف الأصلي عند وجود أخطاء في الصياغة.",

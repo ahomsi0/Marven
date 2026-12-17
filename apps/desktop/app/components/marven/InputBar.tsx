@@ -1,5 +1,6 @@
 "use client";
 
+import { useHoldToTalk } from "@/hooks/useHoldToTalk";
 import { KeyboardEvent, useEffect, useRef, useState, Fragment } from "react";
 import type { VoiceState } from "@/hooks/useVoice";
 import type { AIProvider, DocAttachment, ImageAttachment, PromptTemplate } from "@/types";
@@ -74,6 +75,7 @@ export function InputBar({
   onDocsChange,
   promptTemplates,
 }: InputBarProps) {
+  const voiceHandlers = useHoldToTalk(onVoiceClick);
   const { t } = useT();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -362,7 +364,7 @@ export function InputBar({
           {isVoiceSupported && (
             <button
               type="button"
-              onClick={onVoiceClick}
+              {...voiceHandlers}
               className={`h-8 w-8 shrink-0 rounded-md transition-all flex items-center justify-center ${
                 isListening
                   ? "bg-red-950/20 border border-red-700/40 text-red-400"

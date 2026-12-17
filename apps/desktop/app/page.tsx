@@ -1,7 +1,7 @@
 "use client";
 
 import packageJson from "@/package.json";
-import { useState, useRef, useEffect, useCallback, useLayoutEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useLayoutEffect, useMemo } from "react";
 import type {
   AIProvider,
   DocAttachment,
@@ -119,6 +119,8 @@ import {
   type PendingVersion,
 } from "@/lib/messageVersions";
 import { openSettingsPage } from "@/lib/settingsNav";
+import { PushToTalkContext } from "@/hooks/useHoldToTalk";
+import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 
 /** Options for one chat send. Edit / retry pass the thread and the original turn's files. */
 interface ChatSendOptions {
@@ -1773,6 +1775,8 @@ export default function Home() {
     sttProvider,
     toggleWakeWord,
     startManualListen,
+    pressVoice,
+    releaseVoice,
     pauseVoiceCapture,
     resumeWakeWord,
   } = useVoice(
@@ -1847,6 +1851,56 @@ export default function Home() {
     });
     return () => { cleanup?.(); };
   }, [startManualListen]);
+
+  // ── Push-to-talk ───────────────────────────────────────────────────────────
+  // Hold the mic button, or the key chosen in Settings, to talk; let go to send.
+  const pressVoiceRef = useRef(pressVoice);     pressVoiceRef.current = pressVoice;
+  const releaseVoiceRef = useRef(releaseVoice); releaseVoiceRef.current = releaseVoice;
+  const pushToTalk = useMemo(() => ({
+    press: () => pressVoiceRef.current(),
+    release: () => releaseVoiceRef.current(),
+  }), []);
+  const [pushToTalkKey, setPushToTalkKey] = useState<PushToTalkKey>("off");
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const electron = (window as any).marvenElectron;
+    if (!electron?.getSettings) return;
+    const load = () => {
+      electron.getSettings()
+        .then((s: { pushToTalkKey?: string }) => setPushToTalkKey(parsePushToTalkKey(s?.pushToTalkKey)))
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener("marven:settings-changed", load);
+    return () => window.removeEventListener("marven:settings-changed", load);
+  }, []);
+  useEffect(() => {
+    if (pushToTalkKey === "off" || !isSupported) return;
+    let held = false;
+    const down = (e: KeyboardEvent) => {
+      if (!isPushToTalkKey(e, pushToTalkKey)) return;
+      e.preventDefault();
+      if (e.repeat || held) return;
+      held = true;
+      pushToTalk.press();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (!isPushToTalkKey(e, pushToTalkKey)) return;
+      e.preventDefault();
+      if (!held) return;
+      held = false;
+      pushToTalk.release();
+    };
+    const blur = () => { if (held) { held = false; pushToTalk.release(); } };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("blur", blur);
+    };
+  }, [pushToTalkKey, isSupported, pushToTalk]);
 
   // ── Mini Me ────────────────────────────────────────────────────────────────
   // While Mini Me is on screen and listening for "Hey Marven", the main
@@ -2969,7 +3023,7 @@ export default function Home() {
   const profileLoaded = userProfile !== undefined;
 
   return (
-    <>
+    <PushToTalkContext.Provider value={pushToTalk}>
       {storageWarning && (
         <div
           role="alert"
@@ -3212,6 +3266,6 @@ export default function Home() {
           </div>
         </div>
       )}
-    </>
+    </PushToTalkContext.Provider>
   );
 }
