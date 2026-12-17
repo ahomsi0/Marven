@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.27.0",
+    items: [
+      { tag: "imp", label: "\"Hey Marven\" now tells speech from other sound, so a TV, music or a fan no longer keeps it busy: less CPU and battery, and fewer false wakes" },
+    ],
+  },
+  {
     version: "2.26.0",
     items: [
       { tag: "new", label: "When auto-verify finds a failing test, lint or build after the agent's changes, the agent gets the failure and fixes it — up to 2 tries (Settings → General)" },
