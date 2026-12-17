@@ -24,13 +24,20 @@ if (process.env.GITHUB_REF?.startsWith("refs/tags/v")) {
     errors.push(`Tag v${tagVersion} does not match package.json version ${pkg.version}.`);
   }
 }
+// In CI the workflow says which signing secrets exist (HAS_* = "true"/"false")
+// without handing the secrets to this step.
+const hasSecret = (flag, ...envs) => process.env[flag] === "true" || envs.some((e) => !!process.env[e]);
 if (process.env.CI === "true" && process.env.GITHUB_REF?.startsWith("refs/tags/v")) {
-  if (process.platform === "darwin" && !process.env.CSC_LINK && !process.env.CSC_NAME) {
+  if (process.platform === "darwin" && hasSecret("HAS_MAC_SIGNING", "CSC_LINK", "CSC_NAME")
+      && !hasSecret("HAS_MAC_NOTARIZATION", "APPLE_ID")) {
+    errors.push("macOS signing is set up but notarization isn't: add APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID, or Gatekeeper will still block the app.");
+  }
+  if (process.platform === "darwin" && !hasSecret("HAS_MAC_SIGNING", "CSC_LINK", "CSC_NAME")) {
     const message = "macOS release will be unsigned because CSC_LINK/CSC_NAME is not configured.";
     if (allowUnsignedRelease) warnings.push(message);
     else errors.push("macOS release builds require CSC_LINK or CSC_NAME for Developer ID signing.");
   }
-  if (process.platform === "win32" && !process.env.WIN_CSC_LINK) {
+  if (process.platform === "win32" && !hasSecret("HAS_WIN_SIGNING", "WIN_CSC_LINK")) {
     const message = "Windows release will be unsigned because WIN_CSC_LINK is not configured.";
     if (allowUnsignedRelease) warnings.push(message);
     else errors.push("Windows release builds require WIN_CSC_LINK for code signing.");
