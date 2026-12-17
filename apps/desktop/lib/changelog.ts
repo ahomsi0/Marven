@@ -12,6 +12,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.28.0",
+    items: [
+      { tag: "new", label: "Push-to-talk: hold the mic button to talk and let go to send, or pick a key to hold in Settings → General → Voice" },
+      { tag: "new", label: "Speak to Marven in Arabic: choose Voice language in Settings, and \"هاي مارفن\" wakes it too" },
+      { tag: "new", label: "Review each agent turn as one diff and undo the whole turn; undo again to step further back, even after restarting Marven" },
+      { tag: "imp", label: "Replies are read aloud with the system's own voices on Windows and Linux" },
+      { tag: "imp", label: "Releases can now be signed and notarized as soon as signing certificates are added" },
+    ],
+  },
+  {
     version: "2.27.0",
     items: [
       { tag: "imp", label: "\"Hey Marven\" now tells speech from other sound, so a TV, music or a fan no longer keeps it busy: less CPU and battery, and fewer false wakes" },
