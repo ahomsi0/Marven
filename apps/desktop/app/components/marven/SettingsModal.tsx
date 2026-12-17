@@ -1,5 +1,6 @@
 "use client";
 
+import { PUSH_TO_TALK_KEYS, parsePushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 import { useState, useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { AgentSafetyProfile, CustomShortcut, MCPServer, PromptTemplate } from "@/types";
@@ -413,6 +414,7 @@ export function SettingsModal({
   const [voiceTestStatus, setVoiceTestStatus] = useState<string | null>(null);
   const [customWakeWord, setCustomWakeWord] = useState<string>("");
   const [customWakeWordSaved, setCustomWakeWordSaved] = useState(false);
+  const [pushToTalkKey, setPushToTalkKey] = useState<PushToTalkKey>("off");
   const [localModel, setLocalModel] = useState<LocalModelId>(DEFAULT_LOCAL_STT_MODEL);
   const [modelStatus, setModelStatus] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
@@ -455,6 +457,7 @@ export function SettingsModal({
       setElevenLabsModel(s.elevenLabsModel || "eleven_flash_v2_5");
       setLocalModel(parseLocalSttModel(s.voiceLocalModel));
       setCustomWakeWord(s.customWakeWord ?? "");
+      setPushToTalkKey(parsePushToTalkKey(s.pushToTalkKey));
       if (s.enabledProviders) setEnabledProviders((prev) => ({ ...prev, ...(s.enabledProviders as Record<string, boolean>) }));
       if (s.lmStudioUrl) {
         setLmStudioUrl(s.lmStudioUrl);
@@ -742,6 +745,13 @@ export function SettingsModal({
     if (electron) {
       await electron.saveSettings({ voiceLocalModel: choice });
     }
+    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+  }
+
+  async function handlePushToTalkKeyChange(next: PushToTalkKey) {
+    setPushToTalkKey(next);
+    if (!electron) return;
+    await electron.saveSettings({ pushToTalkKey: next });
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
@@ -1311,6 +1321,26 @@ export function SettingsModal({
                     {customWakeWordSaved ? <span className="inline-flex items-center gap-1">{tr("settings.saved")} <CheckIcon className="h-3 w-3" /></span> : tr("settings.save")}
                   </button>
                 </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between py-2">
+                <div>
+                  <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.pushToTalk")}</p>
+                  <p className="text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.pushToTalkHint")}</p>
+                </div>
+                <select
+                  value={pushToTalkKey}
+                  onChange={(e) => void handlePushToTalkKeyChange(parsePushToTalkKey(e.target.value))}
+                  className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+                >
+                  {PUSH_TO_TALK_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {k === "off" ? tr("settings.general.pushToTalkOff")
+                        : k === "AltRight" ? tr("settings.general.pushToTalkAltRight")
+                        : k === "ControlRight" ? tr("settings.general.pushToTalkControlRight")
+                        : k}
+                    </option>
+                  ))}
+                </select>
               </div>
               {voiceDiagnostics && <VoiceDiagnosticsCard d={voiceDiagnostics} />}
             </div>

@@ -6,6 +6,7 @@ import {
   wakeSegmentAction, WAKE_OVERLAP_MS, followAction, joinTranscripts, nextNoiseFloor, speechThreshold, MIN_VOICED_MS,
 } from "@/lib/voice/segments";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
+import { HOLD_MAX_MS, releaseKind } from "@/lib/voice/pushToTalk";
 import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
 
 export type VoiceState = "idle" | "wake-listening" | "command-listening";
@@ -190,6 +191,10 @@ export function useVoice(
   const cmdSilStart    = useRef<number>(0);
   const cmdSpeaking    = useRef(false);
   const cmdSessionRef  = useRef(0);
+  // Push-to-talk: while held, silence doesn't end the recording; letting go does.
+  const holdRef        = useRef(false);
+  const pressAtRef     = useRef(0);
+  const pressStoppedRef = useRef(false);
 
   useEffect(() => { setIsSupported(!!navigator.mediaDevices?.getUserMedia); }, []);
 
@@ -217,6 +222,7 @@ export function useVoice(
   // ── Stop command ───────────────────────────────────────────────────────────
   const stopCommandCapture = useCallback(() => {
     cmdActiveRef.current = false;
+    holdRef.current = false;
     cmdSessionRef.current++; // a mic still opening is closed when it arrives
     cancelTick(cmdTickRef.current);
     if (cmdAudioRef.current) {
@@ -620,11 +626,12 @@ export function useVoice(
         const rms2 = Math.sqrt(buf2.reduce((s, v) => s + v * v, 0) / buf2.length);
         const now2 = Date.now();
         floor2 = nextNoiseFloor(floor2, rms2);
-        if (now2 - startedAt >= CMD_MAX_MS) {
+        if (now2 - startedAt >= (holdRef.current ? HOLD_MAX_MS : CMD_MAX_MS)) {
           if (mr.state !== "inactive") try { mr.stop(); } catch { /**/ }
           return;
         }
         if (rms2 > speechThreshold(floor2)) { cmdSpeaking.current = true; cmdSilStart.current = 0; }
+        else if (holdRef.current) { cmdSilStart.current = 0; }
         else if (cmdSpeaking.current) {
           if (!cmdSilStart.current) cmdSilStart.current = now2;
           if (now2 - cmdSilStart.current >= CMD_SILENCE_MS) {
@@ -674,8 +681,30 @@ export function useVoice(
       if (wakeEnabledRef.current) startWakeListener();
     } else { stopWakeListener(); startCommandCapture(); }
   }
+  // Mic button or push-to-talk key pressed. Pressing while listening stops,
+  // as a click always has.
+  function pressVoice() {
+    pressStoppedRef.current = false;
+    if (cmdActiveRef.current) { pressStoppedRef.current = true; startManualListen(); return; }
+    pressAtRef.current = Date.now();
+    holdRef.current = true;
+    startManualListen();
+  }
+  // Let go: after a hold, send what was said; after a tap, keep listening
+  // until the speaker stops, like a click.
+  function releaseVoice() {
+    if (pressStoppedRef.current) { pressStoppedRef.current = false; return; }
+    if (!holdRef.current) return;
+    holdRef.current = false;
+    if (releaseKind(pressAtRef.current, Date.now()) === "tap") return;
+    const mr = cmdRecRef.current;
+    if (mr && mr.state !== "inactive") { try { mr.stop(); } catch { /**/ } return; }
+    // The mic never opened: nothing to send.
+    if (cmdActiveRef.current) startManualListen();
+  }
   function pauseVoiceCapture() {
     pausedRef.current = true;
+    holdRef.current = false;
     stopWakeListener(); stopCommandCapture(); onInterimRef.current?.(""); setVoiceState("idle");
   }
   function resumeWakeWord() {
@@ -703,5 +732,5 @@ export function useVoice(
     wakeEnabledRef.current = false; stopWakeListener(); stopCommandCapture();
   }, [stopWakeListener, stopCommandCapture]);
 
-  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, micDenied, toggleWakeWord, startManualListen, pauseVoiceCapture, resumeWakeWord };
+  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, micDenied, toggleWakeWord, startManualListen, pressVoice, releaseVoice, pauseVoiceCapture, resumeWakeWord };
 }

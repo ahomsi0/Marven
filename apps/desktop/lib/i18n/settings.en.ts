@@ -160,6 +160,11 @@ const settingsEn = {
     customWakeWord: "Custom wake word",
     customWakeWordHint: "Phrase to trigger voice in addition to \"Hey Marven\" (leave blank to use default only)",
     customWakeWordPlaceholder: "e.g. Hey Assistant",
+    pushToTalk: "Push-to-talk key",
+    pushToTalkHint: "Hold this key while Marven is open to talk, and let go to send. You can also hold the mic button.",
+    pushToTalkOff: "Off",
+    pushToTalkAltRight: "Right Option / Alt",
+    pushToTalkControlRight: "Right Control",
     formatOnSave: "Format on save",
     formatOnSaveHint:
       "Run Prettier on JS/TS, CSS, JSON, Markdown, HTML, and YAML files when saving. Falls back to the original on syntax errors.",

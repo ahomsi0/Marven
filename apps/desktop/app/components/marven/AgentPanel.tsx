@@ -1,5 +1,6 @@
 "use client";
 
+import { useHoldToTalk } from "@/hooks/useHoldToTalk";
 import { useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -80,6 +81,7 @@ export function AgentPanel({
   workspaceFiles,
   liteAgentMode,
 }: AgentPanelProps) {
+  const voiceHandlers = useHoldToTalk(onVoiceClick);
   const { t } = useT();
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -522,7 +524,7 @@ export function AgentPanel({
                 {isVoiceSupported && (
                   <button
                     type="button"
-                    onClick={onVoiceClick}
+                    {...voiceHandlers}
                     title={voiceState === "command-listening" ? "Listening…" : "Voice input"}
                     className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                       voiceState === "command-listening"
