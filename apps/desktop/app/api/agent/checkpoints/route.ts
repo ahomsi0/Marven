@@ -33,7 +33,7 @@ function ownedCheckpointPath(value: unknown): string | null {
   }
 }
 
-export async function GET(req?: NextRequest) {
+export async function GET(req: NextRequest) {
   // With ?workspaceRoot=…: that folder's turns, newest first, each as one diff.
   const root = req?.nextUrl?.searchParams.get("workspaceRoot");
   if (root) {
