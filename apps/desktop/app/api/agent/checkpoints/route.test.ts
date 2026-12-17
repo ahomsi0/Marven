@@ -31,7 +31,7 @@ describe("agent checkpoint routes", () => {
     writeFileSync(outside, "secret", "utf8");
     recordCheckpoint(outside, "secret");
 
-    const body = await (await GET()).json();
+    const body = await (await GET({ nextUrl: new URL("http://x/") } as unknown as NextRequest)).json();
     expect(body.items).toEqual([]);
     rmSync(outside, { force: true });
   });

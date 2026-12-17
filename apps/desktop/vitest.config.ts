@@ -10,4 +10,6 @@ export default defineConfig({
     exclude: ["node_modules/**", "dist/**", ".next/**", ".claude/**"],
   },
   resolve: { alias: { "@": __dirname } },
+  // tsconfig keeps JSX as-is for Next; tests that render components need it compiled.
+  oxc: { jsx: { runtime: "automatic" } },
 });

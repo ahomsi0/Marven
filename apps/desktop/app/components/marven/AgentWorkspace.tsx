@@ -1091,7 +1091,7 @@ export function AgentWorkspace({
             bottomTab={editorBottomTab}
             onBottomTabChange={setEditorBottomTab}
             mainContent={
-              showDiff ? <DiffPanel checkpoints={checkpoints} onClose={() => setDrawerView("code")} /> : undefined
+              showDiff ? <DiffPanel checkpoints={checkpoints} workspaceRoot={workspaceRoot} onClose={() => setDrawerView("code")} /> : undefined
             }
             problems={lspProblems}
             onProblemSelect={handleProblemSelect}
