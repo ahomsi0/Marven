@@ -20,6 +20,21 @@ const CMD_MAX_MS       = 12000; // hard stop if the mic opens and no clear end a
 // "Hey Marven" then (main keeps this window's timers unthrottled while the
 // wake word is on).
 const VAD_TICK_MS      = 40;
+// Speech-probability thresholds for the neural detector.
+const VAD_START = 0.5;
+const VAD_CONTINUE = 0.35;
+
+interface SpeechDetector {
+  warm(): Promise<boolean>;
+  frame(samples: Float32Array): Promise<number>;
+  reset(): void;
+}
+/** The main process's neural speech detector, when this window has it. */
+function speechDetector(): SpeechDetector | null {
+  if (typeof window === "undefined") return null;
+  const vad = (window as unknown as { marvenElectron?: { vad?: SpeechDetector } }).marvenElectron?.vad;
+  return vad && typeof vad.frame === "function" ? vad : null;
+}
 const scheduleTick = (fn: () => void) => window.setTimeout(fn, VAD_TICK_MS);
 const cancelTick = (id: number) => window.clearTimeout(id);
 
@@ -277,8 +292,13 @@ export function useVoice(
       wakeMime.current = preferredMime();
       watchMicTrack(stream, session);
 
-      // ── AudioContext VAD ───────────────────────────────────────────────────
-      const ctx      = new AudioContext();
+      // ── Speech detection ───────────────────────────────────────────────────
+      // A 16 kHz context so 512-sample frames can go straight to the neural
+      // speech detector (Silero VAD, in the main process). It tells speech
+      // from other sound, so a TV or music no longer counts as someone
+      // talking. Loudness (with a noise floor) is the fallback when the
+      // detector isn't available.
+      const ctx      = new AudioContext({ sampleRate: 16000 });
       const src      = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -286,6 +306,29 @@ export function useVoice(
       const buf = new Float32Array(analyser.fftSize);
       wakeAudioRef.current = { ctx, analyser, buf };
       let noiseFloor = 0;
+
+      const vadBridge = speechDetector();
+      let vadOk = !!vadBridge && ctx.sampleRate === 16000;
+      let speechProb = 0;
+      if (vadBridge && vadOk) {
+        vadBridge.reset();
+        let inFlight = 0;
+        const proc = ctx.createScriptProcessor(512, 1, 1);
+        src.connect(proc);
+        proc.connect(ctx.destination); // outputs silence; needed for it to run
+        proc.onaudioprocess = (e) => {
+          if (!vadOk || wakeSessionRef.current !== session || inFlight > 2) return;
+          const frame = new Float32Array(e.inputBuffer.getChannelData(0));
+          inFlight++;
+          vadBridge.frame(frame)
+            .then((p) => { speechProb = p; })
+            .catch((err) => {
+              vadOk = false;
+              console.warn("[wake] speech detector unavailable, using loudness:", err);
+            })
+            .finally(() => { inFlight--; });
+        };
+      }
 
       // ── Pieces of audio to transcribe ──────────────────────────────────────
       // A piece ends at a pause, or is cut after WAKE_SEGMENT_MS of constant
@@ -416,7 +459,11 @@ export function useVoice(
         const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
         const now = Date.now();
         noiseFloor = nextNoiseFloor(noiseFloor, rms);
-        const voiced = rms > speechThreshold(noiseFloor);
+        // Speech starts above 0.5 and continues while above 0.35, so brief
+        // dips mid-word don't end it.
+        const voiced = vadOk
+          ? speechProb > (wakeSpeaking.current ? VAD_CONTINUE : VAD_START)
+          : rms > speechThreshold(noiseFloor);
         if (voiced) current.voicedMs += VAD_TICK_MS;
 
         if (voiced) {
@@ -607,6 +654,7 @@ export function useVoice(
 
   function enableWakeWord() {
     warmLocalModel();
+    void speechDetector()?.warm().catch(() => false);
     setMicDenied(false);
     wakeEnabledRef.current = true; setWakeEnabled(true); setVoiceError(null);
     setVoiceState("wake-listening"); startWakeListener();

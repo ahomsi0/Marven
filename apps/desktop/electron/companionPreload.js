@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     transcribe: (modelId, pcm, vocabulary) => ipcRenderer.invoke('stt-native:transcribe', modelId, pcm, vocabulary),
     warm: (modelId) => ipcRenderer.invoke('stt-native:warm', modelId),
   },
+  // Neural speech detection for the wake word (same as the main window).
+  vad: {
+    warm: () => ipcRenderer.invoke('vad:warm'),
+    frame: (samples) => ipcRenderer.invoke('vad:frame', samples),
+    reset: () => ipcRenderer.send('vad:reset'),
+  },
   companion: {
     getSettings: () => ipcRenderer.invoke('companion:get-settings'),
     getPosition: () => ipcRenderer.invoke('companion:get-position'),
