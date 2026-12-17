@@ -63,6 +63,27 @@ function toAnthropicMessages(messages: InternalMessage[]): {
   return { system, messages: converted };
 }
 
+const EPHEMERAL = { type: "ephemeral" } as const;
+
+/** Start of the line every agent system prompt ends with (lib/agent/systemPrompts.ts). */
+const VOLATILE_TAIL_MARKER = "\n\nCurrent date and time:";
+
+/**
+ * The system prompt as blocks: everything up to the date/time line, which is
+ * the same on every request and gets a cache breakpoint, then the date/time
+ * line (and anything after it, such as plan-mode instructions), which changes
+ * on every message and so stays outside the cached part.
+ */
+export function cachedSystem(system: string): Anthropic.TextBlockParam[] | string {
+  if (!system) return system;
+  const at = system.lastIndexOf(VOLATILE_TAIL_MARKER);
+  if (at <= 0) return [{ type: "text", text: system, cache_control: EPHEMERAL }];
+  return [
+    { type: "text", text: system.slice(0, at), cache_control: EPHEMERAL },
+    { type: "text", text: system.slice(at + 2) },
+  ];
+}
+
 export async function anthropicAgentStep(
   messages: InternalMessage[],
   tools: ToolDefinition[],
@@ -84,16 +105,26 @@ export async function anthropicAgentStep(
   // max_tokens. 16000 leaves room for it while staying under the SDK's limit
   // for non-streaming requests. Thinking blocks aren't kept in the history,
   // which the API accepts (each step reasons afresh).
+  // Prompt caching. An agent run re-sends the same tools, system prompt and
+  // growing conversation on every step; cached, those cost a tenth and are
+  // read faster. Breakpoints: the tool list and the stable part of the system
+  // prompt (both reused across messages), and, through the top-level
+  // cache_control, the conversation so far (reused by the next step).
+  const anthropicTools = tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.parameters as Anthropic.Tool["input_schema"],
+  }));
+  if (anthropicTools.length > 0) {
+    anthropicTools[anthropicTools.length - 1] = { ...anthropicTools[anthropicTools.length - 1], cache_control: EPHEMERAL } as (typeof anthropicTools)[number];
+  }
   const params = {
     model,
     max_tokens: 16000,
-    system,
+    system: cachedSystem(system),
     messages: anthropicMessages,
-    tools: tools.map((t) => ({
-      name: t.name,
-      description: t.description,
-      input_schema: t.parameters as Anthropic.Tool["input_schema"],
-    })),
+    tools: anthropicTools,
+    cache_control: EPHEMERAL,
   } satisfies Anthropic.MessageCreateParamsNonStreaming;
   let response: Anthropic.Message;
   if (onText) {
