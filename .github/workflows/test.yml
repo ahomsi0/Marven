@@ -17,7 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # Pinned: macos-latest (macOS 26) often waited 15 min for a runner and
+        # was cancelled; macOS 15 has the larger pool. Apps still run on 13+.
+        os: [macos-15, windows-latest, ubuntu-latest]
 
     runs-on: ${{ matrix.os }}
 
