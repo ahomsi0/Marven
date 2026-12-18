@@ -18,7 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Pinned: macos-latest (macOS 26) often waited 15 min for a runner and
+          # was cancelled; macOS 15 has the larger pool. Apps still run on 13+.
+          - os: macos-15
             platform: mac
           - os: windows-latest
             platform: win
@@ -88,7 +90,14 @@ jobs:
         # `--publish never` keeps each matrix job from racing to create the
         # GitHub release; the single release job below assembles all
         # artifacts into one release after the matrix completes.
-        run: npx electron-builder --${{ matrix.platform }} --publish never
+        # electron-builder reads an empty CSC_LINK as a path (the project
+        # folder) and fails, so variables for missing secrets are removed.
+        shell: bash
+        run: |
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then unset "$v"; fi
+          done
+          npx electron-builder --${{ matrix.platform }} --publish never
         # Signing secrets are given to this step only, never to the install
         # or build steps above, and each platform gets only its own.
         env:
