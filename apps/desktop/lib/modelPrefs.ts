@@ -21,6 +21,7 @@ const VALID_PROVIDERS: ReadonlyArray<AIProvider> = [
   "anthropic",
   "lmstudio",
   "llamaserver",
+  "claudecode",
 ];
 
 function isProvider(v: unknown): v is AIProvider {
@@ -91,5 +92,6 @@ function sanitizeModelMap(v: unknown): Record<AIProvider, string> | null {
     anthropic: out.anthropic ?? "",
     lmstudio: out.lmstudio ?? "",
     llamaserver: out.llamaserver ?? "",
+    claudecode: out.claudecode ?? "",
   };
 }

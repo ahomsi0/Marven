@@ -189,7 +189,7 @@ export function SettingsModal({
   const [enabledProviders, setEnabledProviders] = useState<Record<ProviderId, boolean>>({
     groq: true, openai: true, ollama: true,
     anthropic: false, nim: false, openrouter: false,
-    lmstudio: false, llamaserver: false,
+    lmstudio: false, llamaserver: false, claudecode: false,
   });
   const [lmStudioUrl, setLmStudioUrl] = useState("http://localhost:1234");
   const [llamaServerUrl, setLlamaServerUrl] = useState("http://localhost:8080");

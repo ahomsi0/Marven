@@ -34,6 +34,23 @@ export function AiBackendsPage({
     ollama: "checking", lmstudio: "checking", llamaserver: "checking",
   });
   const [urlError, setUrlError] = useState<string | null>(null);
+  // Claude Code: checked only while it's turned on, since the check runs `claude auth status`.
+  const [claudeCodeState, setClaudeCodeState] = useState<"checking" | "ready" | "signedOut" | "missing">("checking");
+  useEffect(() => {
+    if (!enabledProviders.claudecode) return;
+    const controller = new AbortController();
+    setClaudeCodeState("checking");
+    fetch("/api/models?provider=claudecode", { signal: controller.signal })
+      .then((res) => res.json())
+      .then((data: { models?: unknown[]; reason?: string }) => {
+        if (data.models && data.models.length > 0) setClaudeCodeState("ready");
+        else setClaudeCodeState(data.reason === "missing" ? "missing" : "signedOut");
+      })
+      .catch((err) => {
+        if ((err as Error).name !== "AbortError") setClaudeCodeState("signedOut");
+      });
+    return () => controller.abort();
+  }, [enabledProviders.claudecode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,6 +131,53 @@ export function AiBackendsPage({
           </button>
         </div>
       ))}
+
+      {/* The user's own Claude Code (opt-in) */}
+      <div className="flex flex-col gap-1 border-b border-[var(--m-border-subtle)] py-2.5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--m-surface-raised)] text-base">
+            <SparkleIcon className="h-4 w-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[12px] font-semibold text-[var(--m-text)]">{tr("settings.backends.claudeCode")}</span>
+              <span className="rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
+                {tr("settings.backends.cloud")}
+              </span>
+            </div>
+            {enabledProviders.claudecode && (
+              <div className="mt-0.5 text-[10px] text-[var(--m-text-faint)]">
+                {claudeCodeState === "checking"
+                  ? tr("settings.backends.checking")
+                  : claudeCodeState === "ready"
+                    ? tr("settings.backends.claudeCodeReady")
+                    : claudeCodeState === "missing"
+                      ? tr("settings.backends.claudeCodeMissing")
+                      : tr("settings.backends.claudeCodeSignedOut")}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const next = { ...enabledProviders, claudecode: !enabledProviders.claudecode };
+              setEnabledProviders(next);
+              await saveBackendSettings({ enabledProviders: next });
+            }}
+            className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
+              enabledProviders.claudecode ? "bg-[#d19a66]" : "bg-[#333]"
+            }`}
+            aria-label={enabledProviders.claudecode ? "Disable Claude Code" : "Enable Claude Code"}
+          >
+            <span
+              className={`absolute top-[2px] h-[13px] w-[13px] rounded-full bg-white transition-all ${
+                enabledProviders.claudecode ? "start-[17px]" : "start-[2px]"
+              }`}
+            />
+          </button>
+        </div>
+        <p className="ps-11 text-[10px] leading-snug text-[var(--m-text-faint)]">{tr("settings.backends.claudeCodeHint")}</p>
+      </div>
 
       {/* Local backends */}
       <div className="mb-2 mt-5 px-1">

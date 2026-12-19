@@ -12,6 +12,7 @@ import { streamOpenAI, DEFAULT_MODEL as OPENAI_DEFAULT_MODEL } from "@/lib/opena
 import { streamAnthropic, DEFAULT_MODEL as ANTHROPIC_DEFAULT_MODEL } from "@/lib/anthropic";
 import { streamLMStudio, DEFAULT_MODEL as LMSTUDIO_DEFAULT_MODEL } from "@/lib/lmstudio";
 import { streamLlamaServer, DEFAULT_MODEL as LLAMASERVER_DEFAULT_MODEL } from "@/lib/llamaserver";
+import { streamClaudeCode, DEFAULT_MODEL as CLAUDECODE_DEFAULT_MODEL } from "@/lib/claudeCode";
 import { parseChatStream } from "@/lib/chatStream";
 import type { AIProvider, HistoryMessage } from "@/types";
 
@@ -37,6 +38,7 @@ export const PROVIDER_STREAMERS: Record<AIProvider, ProviderStreamer> = {
   anthropic:   { start: streamAnthropic,   defaultModel: ANTHROPIC_DEFAULT_MODEL,   failure: (m) => `Marven couldn't reach Anthropic: ${m}` },
   lmstudio:    { start: streamLMStudio,    defaultModel: LMSTUDIO_DEFAULT_MODEL,    failure: (m) => `LM Studio is not running. Start it and try again. (${m})` },
   llamaserver: { start: streamLlamaServer, defaultModel: LLAMASERVER_DEFAULT_MODEL, failure: (m) => `llama-server is not running. Start it and try again. (${m})` },
+  claudecode:  { start: streamClaudeCode,  defaultModel: CLAUDECODE_DEFAULT_MODEL,  failure: (m) => `Marven couldn't reach Claude Code: ${m}` },
   groq:        { start: streamGroq,        defaultModel: GROQ_DEFAULT_MODEL,        failure: (m) => `Marven couldn't reach Cloud models: ${m}` },
 };
 

@@ -10,6 +10,7 @@ import { streamAnthropic } from "@/lib/anthropic";
 import { streamNim } from "@/lib/nim";
 import { streamLMStudio } from "@/lib/lmstudio";
 import { streamLlamaServer } from "@/lib/llamaserver";
+import { streamClaudeCode } from "@/lib/claudeCode";
 import { parseChatStream } from "@/lib/chatStream";
 
 type AssistMode = "commit_message" | "commit_groups" | "pr_summary" | "explain_changes";
@@ -53,6 +54,7 @@ async function completeText(
   if (provider === "nim") return streamToText(streamNim(messages, model, systemPrompt));
   if (provider === "lmstudio") return streamToText(streamLMStudio(messages, model, systemPrompt));
   if (provider === "llamaserver") return streamToText(streamLlamaServer(messages, model, systemPrompt));
+  if (provider === "claudecode") return streamToText(streamClaudeCode(messages, model, systemPrompt));
   return streamToText(streamOpenAI(messages, model, systemPrompt));
 }
 

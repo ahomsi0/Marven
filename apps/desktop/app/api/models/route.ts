@@ -11,6 +11,7 @@ import { OPENROUTER_MODELS, DEFAULT_MODEL as OPENROUTER_DEFAULT_MODEL } from "@/
 import { OPENAI_MODELS, DEFAULT_MODEL as OPENAI_DEFAULT_MODEL } from "@/lib/openai";
 import { ANTHROPIC_MODELS, DEFAULT_MODEL as ANTHROPIC_DEFAULT_MODEL } from "@/lib/anthropic";
 import { getLMStudioModels, DEFAULT_MODEL as LMSTUDIO_DEFAULT_MODEL } from "@/lib/lmstudio";
+import { CLAUDE_CODE_MODELS, DEFAULT_MODEL as CLAUDECODE_DEFAULT_MODEL, claudeCodeStatus } from "@/lib/claudeCode";
 import { getLlamaServerModels, DEFAULT_MODEL as LLAMASERVER_DEFAULT_MODEL } from "@/lib/llamaserver";
 
 export async function GET(req: NextRequest) {
@@ -34,6 +35,25 @@ export async function GET(req: NextRequest) {
       );
     }
     return NextResponse.json({ provider: "anthropic", models: ANTHROPIC_MODELS, defaultModel: ANTHROPIC_DEFAULT_MODEL });
+  }
+
+  if (provider === "claudecode") {
+    const status = await claudeCodeStatus();
+    if (!status.installed || !status.loggedIn) {
+      return NextResponse.json(
+        {
+          provider: "claudecode",
+          models: [],
+          defaultModel: CLAUDECODE_DEFAULT_MODEL,
+          reason: status.installed ? "signedOut" : "missing",
+          error: status.installed
+            ? "Claude Code isn't signed in. Run `claude` in a terminal and sign in."
+            : "Claude Code isn't installed.",
+        },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json({ provider: "claudecode", models: CLAUDE_CODE_MODELS, defaultModel: CLAUDECODE_DEFAULT_MODEL });
   }
 
   if (provider === "nim") {

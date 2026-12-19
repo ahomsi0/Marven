@@ -4,7 +4,7 @@ export type SttProviderId = "local" | "groq";
 export type TtsProviderId = "system" | "elevenlabs";
 export type ProviderId =
   | "groq" | "openai" | "anthropic" | "nim" | "openrouter"
-  | "ollama" | "lmstudio" | "llamaserver";
+  | "ollama" | "lmstudio" | "llamaserver" | "claudecode";
 
 export interface VoiceDiagnostics {
   isVoiceSupported: boolean;

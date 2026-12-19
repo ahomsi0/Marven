@@ -8,23 +8,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AIProvider } from "@/types";
 
-export const CLOUD_PROVIDERS: AIProvider[] = ["groq", "openai", "anthropic", "nim", "openrouter"];
+export const CLOUD_PROVIDERS: AIProvider[] = ["groq", "openai", "anthropic", "nim", "openrouter", "claudecode"];
 export const LOCAL_PROVIDERS: AIProvider[] = ["ollama", "lmstudio", "llamaserver"];
 
 export const DEFAULT_ENABLED: Record<AIProvider, boolean> = {
   groq: true, openai: true, ollama: true,
   anthropic: false, nim: false, openrouter: false,
   lmstudio: false, llamaserver: false,
+  // Opt-in: runs the user's own Claude Code.
+  claudecode: false,
 };
 
 const emptyModels = (): Record<AIProvider, string[]> => ({
   groq: [], ollama: [], nim: [], openrouter: [], openai: [],
-  anthropic: [], lmstudio: [], llamaserver: [],
+  anthropic: [], lmstudio: [], llamaserver: [], claudecode: [],
 });
 
 const emptyErrors = (): Record<AIProvider, string | null> => ({
   groq: null, ollama: null, nim: null, openrouter: null, openai: null,
-  anthropic: null, lmstudio: null, llamaserver: null,
+  anthropic: null, lmstudio: null, llamaserver: null, claudecode: null,
 });
 
 export function useProviderModels() {

@@ -332,6 +332,12 @@ const settingsEn = {
     checking: "Checking…",
     running: "Running",
     notRunning: "Not detected",
+    claudeCode: "Your Claude Code",
+    claudeCodeHint:
+      "Runs Claude Code installed on this computer, with the account you signed in to it with. Chat only. Marven never sees your sign-in.",
+    claudeCodeReady: "Signed in",
+    claudeCodeSignedOut: "Not signed in. Open a terminal, run claude, and sign in.",
+    claudeCodeMissing: "Claude Code isn't installed",
   },
   keys: {
     desktopOnly: "Key storage is only available in the packaged desktop app.",
