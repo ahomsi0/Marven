@@ -14,6 +14,9 @@ import { getActiveTrigger } from "@/lib/mentions/parser";
 import { MentionPopup } from "./MentionPopup";
 import { MentionChip } from "./MentionChip";
 
+// Claude Code is chat-only in Marven, so Agent mode doesn't offer it.
+const AGENT_HIDDEN_PROVIDERS = ["claudecode"] as const;
+
 interface AgentPanelProps {
   messages: AgentMessage[];
   input: string;
@@ -494,6 +497,7 @@ export function AgentPanel({
                 provider={provider}
                 selectedModel={selectedModel}
                 onSelect={onModelSelect}
+                hideProviders={AGENT_HIDDEN_PROVIDERS}
               />
               {liteAgentMode === true && (
                 <span

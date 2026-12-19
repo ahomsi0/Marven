@@ -24,6 +24,7 @@ export const PROVIDER_LABELS: Record<AIProvider, string> = {
   anthropic:   "Anthropic",
   lmstudio:    "LM Studio",
   llamaserver: "llama-server",
+  claudecode:  "Claude Code",
 };
 
 // Cloud vs local get their own colours everywhere they appear.
@@ -44,6 +45,8 @@ interface ModelSelectorProps {
    * provider's slot.
    */
   onSelect: (provider: AIProvider, model: string) => void;
+  /** Providers this picker leaves out, e.g. chat-only ones in Agent mode. */
+  hideProviders?: readonly AIProvider[];
 }
 
 export function ModelSelector({
@@ -51,6 +54,7 @@ export function ModelSelector({
   selectedModel,
   direction = "up",
   onSelect,
+  hideProviders,
 }: ModelSelectorProps) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -109,9 +113,10 @@ export function ModelSelector({
     };
   }, [open, close]);
 
+  const shown = (p: AIProvider) => enabledProviders[p] && !hideProviders?.includes(p);
   const groups = [
-    { id: "cloud" as const, label: t("input.cloud"), Icon: CloudIcon, providers: CLOUD_PROVIDERS.filter((p) => enabledProviders[p]) },
-    { id: "local" as const, label: t("input.local"), Icon: HexagonIcon, providers: LOCAL_PROVIDERS.filter((p) => enabledProviders[p]) },
+    { id: "cloud" as const, label: t("input.cloud"), Icon: CloudIcon, providers: CLOUD_PROVIDERS.filter(shown) },
+    { id: "local" as const, label: t("input.local"), Icon: HexagonIcon, providers: LOCAL_PROVIDERS.filter(shown) },
   ].filter((g) => g.providers.length > 0);
 
   const popoverPos =

@@ -33,6 +33,7 @@ export function useModelSelection(activeMode: ConversationMode) {
     anthropic: "",
     lmstudio: "",
     llamaserver: "",
+    claudecode: "",
   };
   const [chatModelByProvider, setChatModelByProvider] = useState<Record<AIProvider, string>>(emptyModelMap);
   const [agentModelByProvider, setAgentModelByProvider] = useState<Record<AIProvider, string>>(emptyModelMap);

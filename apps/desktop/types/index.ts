@@ -1,5 +1,5 @@
 export type MessageRole = "user" | "assistant";
-export type AIProvider = "groq" | "ollama" | "nim" | "openrouter" | "openai" | "anthropic" | "lmstudio" | "llamaserver";
+export type AIProvider = "groq" | "ollama" | "nim" | "openrouter" | "openai" | "anthropic" | "lmstudio" | "llamaserver" | "claudecode";
 export type ConversationMode = "chat" | "agent";
 export type AgentSafetyProfile = "read-only" | "ask-before-write" | "trusted";
 

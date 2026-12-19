@@ -336,6 +336,12 @@ const settingsAr = {
     checking: "جارٍ الفحص…",
     running: "يعمل",
     notRunning: "غير مكتشف",
+    claudeCode: "Claude Code الخاص بك",
+    claudeCodeHint:
+      "يشغّل Claude Code المثبّت على هذا الحاسوب بالحساب الذي سجّلت الدخول به إليه. للمحادثة فقط. لا يطّلع Marven على بيانات دخولك.",
+    claudeCodeReady: "تم تسجيل الدخول",
+    claudeCodeSignedOut: "لم يتم تسجيل الدخول. افتح الطرفية وشغّل claude وسجّل الدخول.",
+    claudeCodeMissing: "Claude Code غير مثبّت",
   },
   keys: {
     desktopOnly: "تخزين المفاتيح متاح فقط في تطبيق سطح المكتب المثبّت.",

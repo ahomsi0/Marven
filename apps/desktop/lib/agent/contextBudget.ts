@@ -22,6 +22,8 @@ const BUDGETS: Record<AIProvider, number> = {
   openrouter: 24_000,
   openai: 48_000,
   anthropic: 48_000,
+  // Never used: Claude Code is chat-only in Marven.
+  claudecode: 48_000,
 };
 
 export function agentContextBudget(provider: AIProvider): number {
