@@ -12,6 +12,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.29.0",
+    items: [
+      { tag: "fix", label: "Saving a file no longer loses work: failed saves stay unsaved and say why, and Marven asks before replacing a file that changed on disk" },
+      { tag: "fix", label: "Closing a tab or opening another folder asks about unsaved edits first, and restored tabs show the file as it is now" },
+      { tag: "fix", label: "A damaged settings file is restored from a copy, so your API keys aren't lost" },
+      { tag: "imp", label: "Agent threads are stored with your chats on disk, so long ones no longer disappear when browser storage is full" },
+      { tag: "new", label: "Undo after clearing a chat or agent thread, and \"/\" then Enter no longer clears it" },
+      { tag: "new", label: "Replace all shows what will change before it does, and can be undone" },
+      { tag: "imp", label: "⌘R no longer reloads Marven; with the in-app browser open on a Mac, it reloads the page" },
+      { tag: "new", label: "Chat through your own installed Claude Code: turn it on in Settings → AI Backends (off by default)" },
+    ],
+  },
+  {
     version: "2.28.0",
     items: [
       { tag: "new", label: "Push-to-talk: hold the mic button to talk and let go to send, or pick a key to hold in Settings → General → Voice" },
