@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Search failed" }, { status: 400 });
     }
     targetFiles = [...new Set(found.matches.map((m) => m.path))];
-    
+
   }
 
   // Safety net against a runaway auto-discovered replace across the whole tree.
