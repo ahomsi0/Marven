@@ -30,6 +30,8 @@ let A: string;
 let B: string;
 let api: ReturnType<typeof useEditorTabs> & ReturnType<typeof useWorkspaceFolder>;
 let notices: Notice[];
+let started = 0;
+let running = 0;
 let puts: Array<Record<string, unknown>>;
 let beforePut: (() => Promise<Response | void>) | null;
 let watch: ((e: { relPath: string }) => void) | null;
@@ -51,8 +53,18 @@ function Harness({ active, conversations }: { active: string; conversations: Con
   return null;
 }
 
-/** Lets fetches, file reads and the renders they cause finish. */
-const settle = (ms = 40) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/**
+ * Lets fetches, file reads and the renders they cause finish: waits until
+ * nothing was running or started for `ms`, however slow the machine is.
+ */
+const settle = (ms = 40) => act(async () => {
+  const giveUp = Date.now() + 4_000;
+  let before: number;
+  do {
+    before = started;
+    await new Promise((r) => setTimeout(r, ms));
+  } while ((running > 0 || started !== before) && Date.now() < giveUp);
+});
 const run = async (fn: () => unknown) => {
   await act(async () => { void fn(); });
   await settle();
@@ -95,13 +107,21 @@ beforeEach(async () => {
       const answer = await beforePut?.();
       if (answer) return answer;
     }
-    return filesRoute[method]({ url: `http://x${url}`, json: async () => body } as never);
+    // Not counted while beforePut holds a save back on purpose.
+    started++;
+    running++;
+    try {
+      return await filesRoute[method]({ url: `http://x${url}`, json: async () => body } as never);
+    } finally {
+      running--;
+    }
   }));
   root = createRoot(document.createElement("div"));
   await show("one", [conversation("one", A)]);
 });
 
 afterEach(async () => {
+  await settle(); // so nothing still running reaches the next test
   act(() => root.unmount());
   window.removeEventListener(NOTICE_EVENT, onNotice);
   vi.unstubAllGlobals();
