@@ -33,17 +33,20 @@ import { getSystemPrompt } from "@/lib/systemPrompt";
 import { buildMemoryContext } from "@/lib/chatPrompt";
 import { isStopCommand } from "@/lib/voice/stopCommand";
 import i18n from "@/lib/i18n";
+import { showNotice } from "@/lib/notices";
 import {
   loadAgentSessionsFile,
   saveAgentSessionsFile,
   removePersistedSession,
+  upsertPersistedSession,
 } from "@/lib/agentSession";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
+import { UnsavedChangesModal } from "@/app/components/marven/UnsavedChangesModal";
 import { createMessage, getGreeting, greetingLine, mergeUsage, zeroUsage } from "@/app/page/chatHelpers";
 import { useModelSelection } from "@/app/page/useModelSelection";
 import { useConversationActions } from "@/app/page/useConversationActions";
 import { useLibrarySettings } from "@/app/page/useLibrarySettings";
-import { useWorkspaceFolder } from "@/app/page/useWorkspaceFolder";
+import { useWorkspaceFolder, type FolderChangeGuard } from "@/app/page/useWorkspaceFolder";
 import { useProfileAndMemories } from "@/app/page/useProfileAndMemories";
 import { useEditorTabs } from "@/app/page/useEditorTabs";
 import { useAgentSessionCache, useAgentSessionSync } from "@/app/page/useAgentSessions";
@@ -78,6 +81,9 @@ export default function Home() {
   conversationsRef.current = conversations;
   const [folders, setFolders] = useState<ConversationFolder[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+
+  const activeConversationIdRef = useRef(activeConversationId);
+  activeConversationIdRef.current = activeConversationId;
 
   const activeConversation = conversations.find((c) => c.id === activeConversationId) ?? null;
   const messages: Message[] = activeConversation?.messages ?? [];
@@ -154,22 +160,22 @@ export default function Home() {
   const [agentAttachments, setAgentAttachments] = useState<ImageAttachment[]>([]);
 
   // ─── Agent workspace ────────────────────────────────────────────────────────
+  const folderChangeGuardRef = useRef<FolderChangeGuard | null>(null);
   const {
     workspaceFiles,
-    setWorkspaceFiles,
     workspaceRoot,
-    setWorkspaceRoot,
     recentWorkspaces,
     readWorkspaceFile,
     loadWorkspaceFiles,
     openWorkspaceFolder,
+    restoreWorkspaceFolder,
     handleOpenFolder,
     folderInputVisible,
     setFolderInputVisible,
     folderInputValue,
     setFolderInputValue,
     handleFolderInputSubmit,
-  } = useWorkspaceFolder({ activeConversationId, activeMode, setConversations });
+  } = useWorkspaceFolder({ activeConversationId, activeMode, setConversations, folderChangeGuardRef });
 
   // ─── User profile + memories (declared early for useAgentStream) ─────────
   const { userProfile, setUserProfile, memories, setMemories } = useProfileAndMemories({
@@ -180,11 +186,11 @@ export default function Home() {
   // ─── Multi-tab editor state ─────────────────────────────────────────────────
   const {
     openTabs,
-    setOpenTabs,
     activeTabIndex,
     setActiveTabIndex,
     fileBuffers,
-    setFileBuffers,
+    restoreEditor,
+    reloadOpenFiles,
     activeFilePath,
     activeBuffer,
     workspaceFilesRef,
@@ -199,10 +205,14 @@ export default function Home() {
     reorderTabs,
     saveAgentFile,
     updateActiveFileContent,
+    unsavedPrompt,
+    confirmLeaveFolder,
+    closeFileTabs,
     diskConflictPath,
     handleDiskConflictReload,
     handleDiskConflictKeep,
   } = useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile, loadWorkspaceFiles });
+  folderChangeGuardRef.current = { confirmLeave: confirmLeaveFolder, closeFiles: closeFileTabs };
 
   // Derived state — backward compat with existing handlers
   const selectedAgentFilePath = activeFilePath;
@@ -233,7 +243,10 @@ export default function Home() {
     w.__marvenUnsavedFiles = () =>
       listUnsavedFiles([
         fileBuffersRef.current,
-        ...[...agentEditorByConvRef.current.values()].map((e) => e.fileBuffers),
+        // The shown conversation's cached copy is from when it was last left.
+        ...[...agentEditorByConvRef.current]
+          .filter(([id]) => id !== lastAgentConvIdRef.current)
+          .map(([, e]) => e.fileBuffers),
       ]);
     return () => {
       delete w.__marvenUnsavedFiles;
@@ -281,6 +294,7 @@ export default function Home() {
     send: agentStreamSend,
     stop: agentStreamStop,
     clearMessages: agentStreamClearMessages,
+    prependMessages: agentStreamPrependMessages,
     loadMessages: agentStreamLoadMessages,
     injectAssistantMessage: agentStreamInjectAssistantMessage,
     liveTerminalOutput,
@@ -358,15 +372,12 @@ export default function Home() {
     activeMode,
     conversations,
     openTabs,
-    setOpenTabs,
     activeTabIndex,
-    setActiveTabIndex,
     fileBuffers,
-    setFileBuffers,
+    restoreEditor,
+    reloadOpenFiles,
     workspaceRoot,
-    setWorkspaceRoot,
-    setWorkspaceFiles,
-    openWorkspaceFolder,
+    restoreWorkspaceFolder,
     loadWorkspaceFiles,
     refreshFileBuffer,
     openFileTab,
@@ -741,9 +752,41 @@ export default function Home() {
     await agentStreamSend(trimmed, { attachments, baseMessages: nextMessages });
   }
 
+  /** Empties the shown agent thread, offering to bring it back. */
+  function clearAgentThread() {
+    const convId = activeConversationId;
+    if (!convId || agentStreamMessages.length === 0) return;
+    const cleared = agentStreamMessages;
+    const usage = agentUsageByConvRef.current.get(convId) ?? zeroUsage("estimated");
+    agentStreamClearMessages();
+    agentUsageByConvRef.current.set(convId, zeroUsage("estimated"));
+    setAgentTokenUsage(zeroUsage("estimated"));
+    showNotice({
+      text: i18n.t("cleared.agent"),
+      action: {
+        label: i18n.t("cleared.undo"),
+        run: () => {
+          // Anything said since the clear stays, after the restored thread.
+          if (lastAgentConvIdRef.current === convId) {
+            agentStreamPrependMessages(cleared);
+          } else if (agentMessagesByConvRef.current.has(convId)) {
+            const thread = [...cleared, ...agentMessagesByConvRef.current.get(convId)!];
+            agentMessagesByConvRef.current.set(convId, thread);
+            const file = loadAgentSessionsFile();
+            if (file[convId]) saveAgentSessionsFile(upsertPersistedSession(file, convId, { ...file[convId], messages: thread }));
+          } else {
+            return; // the conversation was deleted meanwhile
+          }
+          const restored = mergeUsage(usage, agentUsageByConvRef.current.get(convId) ?? zeroUsage("estimated"));
+          agentUsageByConvRef.current.set(convId, restored);
+          if (activeConversationIdRef.current === convId) setAgentTokenUsage(restored);
+        },
+      },
+    });
+  }
+
   // ─── Slash commands (chat and agent inputs) ─────────────────────────────────
   const { handleSlashCommand, handleAgentSlashCommand } = useSlashCommands({
-    activeConversationId,
     userProfile,
     weather,
     ensureActiveConversation,
@@ -753,10 +796,8 @@ export default function Home() {
     requestToggleWakeWord,
     toggleSpeech,
     speakReply,
-    agentStreamClearMessages,
+    clearAgentThread,
     agentStreamInjectAssistantMessage,
-    agentUsageByConvRef,
-    setAgentTokenUsage,
     loadWorkspaceFiles,
   });
 
@@ -807,7 +848,7 @@ export default function Home() {
         checkpoints={checkpoints}
         onApproveToolCall={approve}
         recentWorkspaces={recentWorkspaces}
-        onSelectRecent={openWorkspaceFolder}
+        onSelectRecent={(folder) => void openWorkspaceFolder(folder)}
         appVersion={packageJson.version}
         userName={userProfile?.name}
         userAvatar={userProfile?.avatar}
@@ -866,7 +907,7 @@ export default function Home() {
           saveAgentFile().catch(() => {});
         }}
         onCloseAgentFile={() => {
-          if (activeTabIndex >= 0) closeTab(activeTabIndex);
+          void closeTab(activeTabIndex);
         }}
         onRefreshAgentFiles={() => {
           loadWorkspaceFiles().catch(() => {});
@@ -877,7 +918,7 @@ export default function Home() {
         onApplyWorkspaceEdit={handleApplyWorkspaceEdit}
         inlineCompletions={inlineCompletionSettings}
         onSelectTab={setActiveTabIndex}
-        onCloseTab={closeTab}
+        onCloseTab={(index) => void closeTab(index)}
         onReorderTabs={reorderTabs}
         onOpenSettings={openSettingsTab}
         onOpenPreviewTab={openPreviewTab}
@@ -892,11 +933,19 @@ export default function Home() {
         onAgentEditorScroll={updateActiveTabScroll}
         onEditAgentUserMessage={handleEditAgentUserMessage}
       />
+      {unsavedPrompt && (
+        <UnsavedChangesModal
+          paths={unsavedPrompt.paths}
+          onSave={() => unsavedPrompt.settle("save")}
+          onDiscard={() => unsavedPrompt.settle("discard")}
+          onCancel={() => unsavedPrompt.settle("cancel")}
+        />
+      )}
       {diskConflictPath && (
         <DiskConflictModal
           path={diskConflictPath}
           onReloadDisk={() => void handleDiskConflictReload()}
-          onKeepLocal={handleDiskConflictKeep}
+          onKeepLocal={() => void handleDiskConflictKeep()}
         />
       )}
       {profileLoaded && userProfile === null && (

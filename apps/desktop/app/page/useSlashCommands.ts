@@ -1,10 +1,8 @@
-import type { MutableRefObject } from "react";
-import type { Message, TokenUsage } from "@/types";
+import type { Message } from "@/types";
 import type { UserProfile } from "@/lib/userProfile";
-import { createMessage, getGreeting, zeroUsage, type Setter, type WeatherInfo } from "./chatHelpers";
+import { createMessage, getGreeting, type WeatherInfo } from "./chatHelpers";
 
 interface SlashCommandsArgs {
-  activeConversationId: string | null;
   userProfile: UserProfile | null | undefined;
   weather: WeatherInfo | null;
   ensureActiveConversation: (firstMessage: string) => string;
@@ -14,16 +12,13 @@ interface SlashCommandsArgs {
   requestToggleWakeWord: () => void;
   toggleSpeech: () => void;
   speakReply: (text: string) => void;
-  agentStreamClearMessages: () => void;
+  clearAgentThread: () => void;
   agentStreamInjectAssistantMessage: (content: string) => void;
-  agentUsageByConvRef: MutableRefObject<Map<string, TokenUsage>>;
-  setAgentTokenUsage: Setter<TokenUsage>;
   loadWorkspaceFiles: () => Promise<void>;
 }
 
 /** The `/` commands typed in the chat input and in the agent input. */
 export function useSlashCommands({
-  activeConversationId,
   userProfile,
   weather,
   ensureActiveConversation,
@@ -33,10 +28,8 @@ export function useSlashCommands({
   requestToggleWakeWord,
   toggleSpeech,
   speakReply,
-  agentStreamClearMessages,
+  clearAgentThread,
   agentStreamInjectAssistantMessage,
-  agentUsageByConvRef,
-  setAgentTokenUsage,
   loadWorkspaceFiles,
 }: SlashCommandsArgs) {
   async function handleSlashCommand(cmd: string) {
@@ -89,11 +82,7 @@ export function useSlashCommands({
   function handleAgentSlashCommand(cmd: string) {
     switch (cmd) {
       case "/clear":
-        agentStreamClearMessages();
-        if (activeConversationId) {
-          agentUsageByConvRef.current.set(activeConversationId, zeroUsage("estimated"));
-          setAgentTokenUsage(zeroUsage("estimated"));
-        }
+        clearAgentThread();
         break;
       case "/refresh":
         loadWorkspaceFiles().catch(() => {});

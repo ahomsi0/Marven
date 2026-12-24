@@ -3,14 +3,20 @@
  * don't wipe the tool-use transcript, open tabs, or in-memory buffers.
  */
 import type { AgentMessage, EditorTab } from "@/types";
+import { UNKNOWN_VERSION, type FileBuffer } from "@/lib/editorBuffers";
 
 const STORAGE_KEY = "marven_agent_sessions_v1";
 const CORRUPT_BACKUP_KEY = "marven_agent_sessions_corrupt_backup_v1";
+/** What versions up to 2.28 put at the end of a buffer they had cut short to save space. */
+const TRUNCATED_MARK = "\n/* …truncated for storage … */";
+const LARGE_BUFFER_CHARS = 120_000;
 
 export interface SerializedBufferEntry {
   path: string;
   content: string;
   dirty: boolean;
+  root?: string | null;
+  version?: string;
 }
 
 export interface PersistedAgentSession {
@@ -50,18 +56,13 @@ export function saveAgentSessionsFile(data: AgentSessionsFile): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // Quota — best effort: drop largest buffer contents and retry once
+    // Quota — best effort: leave out the largest buffers and retry once. A
+    // buffer is never cut short: a restored half-file could be saved over the
+    // whole one. The quit prompt still lists the edits left out here.
     try {
       const slim: AgentSessionsFile = {};
       for (const [id, s] of Object.entries(data)) {
-        slim[id] = {
-          ...s,
-          buffers: s.buffers.map((b) =>
-            b.content.length > 120_000
-              ? { ...b, content: b.content.slice(0, 120_000) + "\n/* …truncated for storage … */" }
-              : b,
-          ),
-        };
+        slim[id] = { ...s, buffers: s.buffers.filter((b) => b.content.length <= LARGE_BUFFER_CHARS) };
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
     } catch {
@@ -70,22 +71,27 @@ export function saveAgentSessionsFile(data: AgentSessionsFile): void {
   }
 }
 
-export function buffersToEntries(
-  m: Map<string, { content: string; dirty: boolean; loading: boolean }>,
-): SerializedBufferEntry[] {
+/** Unsaved edits only: files without any are read from disk again when restored. */
+export function buffersToEntries(m: ReadonlyMap<string, FileBuffer>): SerializedBufferEntry[] {
   const out: SerializedBufferEntry[] = [];
   for (const [path, v] of m.entries()) {
-    out.push({ path, content: v.content, dirty: v.dirty });
+    if (v.dirty) out.push({ path, content: v.content, dirty: true, root: v.root, version: v.version });
   }
   return out;
 }
 
-export function entriesToBuffers(
-  entries: SerializedBufferEntry[],
-): Map<string, { content: string; dirty: boolean; loading: boolean }> {
-  const next = new Map<string, { content: string; dirty: boolean; loading: boolean }>();
+export function entriesToBuffers(entries: SerializedBufferEntry[]): Map<string, FileBuffer> {
+  const next = new Map<string, FileBuffer>();
   for (const e of entries) {
-    next.set(e.path, { content: e.content, dirty: e.dirty, loading: false });
+    if (!e.dirty || e.content.endsWith(TRUNCATED_MARK)) continue;
+    next.set(e.path, {
+      content: e.content,
+      dirty: true,
+      loading: false,
+      root: e.root,
+      // Saved by a version that didn't record it: ask before replacing the file.
+      version: e.version ?? UNKNOWN_VERSION,
+    });
   }
   return next;
 }

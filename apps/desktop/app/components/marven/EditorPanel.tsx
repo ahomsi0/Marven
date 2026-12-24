@@ -868,7 +868,9 @@ export function EditorPanel({
                 ) : isPdf ? (
                   <PdfPreview path={relativeFilePath ?? selectedFilePath ?? ""} workspaceRoot={workspaceRoot} />
                 ) : isMarkdown ? (
+                  // One editor per file: a shared one would let undo reach into the previous file's text.
                   <MarkdownView
+                    key={`${workspaceRoot ?? ""}:${selectedFilePath}`}
                     value={fileContent}
                     onChange={onFileContentChange}
                     onSave={onSaveFile}
@@ -882,6 +884,7 @@ export function EditorPanel({
                   />
                 ) : (
                   <CodeEditor
+                    key={`${workspaceRoot ?? ""}:${selectedFilePath}`}
                     value={fileContent}
                     onChange={onFileContentChange}
                     language={fileExt}

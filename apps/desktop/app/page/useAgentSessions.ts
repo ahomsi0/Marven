@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { AgentMessage, Conversation, ConversationMode, EditorTab, TokenUsage, WorkspaceFile } from "@/types";
+import type { AgentMessage, Conversation, ConversationMode, EditorTab, TokenUsage } from "@/types";
 import {
   loadAgentSessionsFile,
   saveAgentSessionsFile,
@@ -7,15 +7,14 @@ import {
   buffersToEntries,
   entriesToBuffers,
 } from "@/lib/agentSession";
+import type { FileBuffer } from "@/lib/editorBuffers";
 import type { useAgentStream } from "@/hooks/useAgentStream";
-import type { Setter } from "./chatHelpers";
-import type { FileBuffer } from "./useEditorTabs";
 
 /** One agent conversation's editor state, kept while another one is shown. */
 export type AgentEditorState = {
   openTabs: EditorTab[];
   activeTabIndex: number;
-  fileBuffers: Map<string, { content: string; dirty: boolean; loading: boolean }>;
+  fileBuffers: Map<string, FileBuffer>;
 };
 
 /**
@@ -73,15 +72,12 @@ interface AgentSessionSyncArgs {
   activeMode: ConversationMode;
   conversations: Conversation[];
   openTabs: EditorTab[];
-  setOpenTabs: Setter<EditorTab[]>;
   activeTabIndex: number;
-  setActiveTabIndex: Setter<number>;
   fileBuffers: Map<string, FileBuffer>;
-  setFileBuffers: Setter<Map<string, FileBuffer>>;
+  restoreEditor: (saved: AgentEditorState | null, root: string | null) => void;
+  reloadOpenFiles: (root: string) => void;
   workspaceRoot: string | null;
-  setWorkspaceRoot: Setter<string | null>;
-  setWorkspaceFiles: Setter<WorkspaceFile[]>;
-  openWorkspaceFolder: (folderPath: string) => Promise<void>;
+  restoreWorkspaceFolder: (folderPath: string | null) => Promise<string | null>;
   loadWorkspaceFiles: (rootHint?: string) => Promise<void>;
   refreshFileBuffer: (rawPath: string, root?: string | null) => void;
   openFileTab: (rawPath: string) => void;
@@ -101,15 +97,12 @@ export function useAgentSessionSync({
   activeMode,
   conversations,
   openTabs,
-  setOpenTabs,
   activeTabIndex,
-  setActiveTabIndex,
   fileBuffers,
-  setFileBuffers,
+  restoreEditor,
+  reloadOpenFiles,
   workspaceRoot,
-  setWorkspaceRoot,
-  setWorkspaceFiles,
-  openWorkspaceFolder,
+  restoreWorkspaceFolder,
   loadWorkspaceFiles,
   refreshFileBuffer,
   openFileTab,
@@ -223,27 +216,19 @@ export function useAgentSessionSync({
         }),
       );
     }
-    // Load the incoming conversation's editor state (or empty defaults).
+    // Show the incoming conversation's tabs and unsaved edits, then open its
+    // folder (or none) and read its files from disk: they may have changed
+    // since it was last shown.
     const savedEditor = activeConversationId
-      ? agentEditorByConvRef.current.get(activeConversationId)
+      ? agentEditorByConvRef.current.get(activeConversationId) ?? null
       : null;
-    setOpenTabs(savedEditor?.openTabs ?? []);
-    setActiveTabIndex(savedEditor?.activeTabIndex ?? -1);
-    setFileBuffers(savedEditor?.fileBuffers ?? new Map());
-    // Load this conversation's workspace root (if any) — re-PATCH the server
-    // and refresh files so the explorer matches.
-    const conv = conversations.find((c) => c.id === activeConversationId);
-    const savedRoot = conv?.workspaceRoot ?? null;
-    if (savedRoot) {
-      openWorkspaceFolder(savedRoot).catch(() => {});
-    } else {
-      // No workspace for this conversation — clear UI state so the landing
-      // page shows for a fresh agent.
-      setWorkspaceRoot(null);
-      setWorkspaceFiles([]);
-    }
-  // openWorkspaceFolder is intentionally excluded — it depends on activeConversationId
-  // and would loop. Same for openTabs/activeTabIndex/fileBuffers — we only read
+    const savedRoot = conversations.find((c) => c.id === activeConversationId)?.workspaceRoot ?? null;
+    restoreEditor(savedEditor, savedRoot);
+    void restoreWorkspaceFolder(savedRoot).then((root) => {
+      if (root) reloadOpenFiles(root);
+    });
+  // The restore functions are intentionally excluded: they're new every render.
+  // Same for openTabs/activeTabIndex/fileBuffers — we only read
   // them at switch-time to snapshot, not as deps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeConversationId, activeMode, agentStreamLoadMessages, conversations]);

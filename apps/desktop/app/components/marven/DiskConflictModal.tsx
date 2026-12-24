@@ -1,5 +1,7 @@
 "use client";
 
+import { useOverlayGuard } from "@/lib/overlays";
+
 interface DiskConflictModalProps {
   path: string;
   onReloadDisk: () => void;
@@ -7,6 +9,7 @@ interface DiskConflictModalProps {
 }
 
 export function DiskConflictModal({ path, onReloadDisk, onKeepLocal }: DiskConflictModalProps) {
+  useOverlayGuard(); // the in-app browser would draw over it
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50" aria-hidden />

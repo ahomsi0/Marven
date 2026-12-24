@@ -12,6 +12,7 @@ import {
   type SettingsRequest,
 } from "@/lib/settingsNav";
 import { MemoryToast } from "./MemoryToast";
+import { NoticeToast } from "./NoticeToast";
 import { ReportProblemPanel } from "./ReportProblemPanel";
 import { MemoryManager } from "./MemoryManager";
 
@@ -55,6 +56,7 @@ export function GlobalPanels() {
   return (
     <>
       <MemoryToast />
+      <NoticeToast />
       {fallback && <FallbackDialog request={fallback} onClose={() => setFallback(null)} />}
     </>
   );

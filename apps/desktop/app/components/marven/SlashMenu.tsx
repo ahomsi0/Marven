@@ -7,20 +7,21 @@ export interface SlashCommand {
   description: string;
 }
 
+// The first entry runs on "/" + Enter, so /clear comes last.
 export const SLASH_COMMANDS: SlashCommand[] = [
-  { command: "/clear", description: "Clear current conversation" },
   { command: "/new", description: "Start a new conversation" },
   { command: "/shortcuts", description: "Open shortcuts manager" },
   { command: "/help", description: "Show commands & tips" },
   { command: "/voice", description: 'Toggle "Hey Marven" wake word' },
   { command: "/speech", description: "Toggle text-to-speech" },
   { command: "/briefing", description: "Morning briefing — time, weather & news" },
+  { command: "/clear", description: "Clear current conversation" },
 ];
 
 export const AGENT_SLASH_COMMANDS: SlashCommand[] = [
-  { command: "/clear", description: "Clear agent conversation" },
   { command: "/refresh", description: "Refresh workspace file list" },
   { command: "/help", description: "Show agent commands" },
+  { command: "/clear", description: "Clear agent conversation" },
 ];
 
 interface SlashMenuProps {

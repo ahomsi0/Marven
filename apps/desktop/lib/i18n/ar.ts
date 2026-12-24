@@ -136,6 +136,23 @@ const ar: Shape<typeof en> = {
     imagesNotSent: "هذا النموذج لا يرى الصور، لذا لن تُرسَل. اختر نموذج رؤية مثل llava أو gemma3.",
     pageAttachment: "صفحة: {{title}}",
   },
+  unsaved: {
+    title: "هل تريد حفظ التغييرات؟",
+    body: "هذه التعديلات غير محفوظة على القرص بعد:",
+    more: "…و{{n}} أخرى",
+    discard: "عدم الحفظ",
+    saveFailed: "لم يُحفظ {{file}}: {{reason}}",
+    saveUnreachable: "لم يستجب خادم Marven المحلي.",
+    notText: "{{file}} ليس ملفًا نصيًا، لذا لا يمكن حفظ تعديلك.",
+    reloadFailed: "تعذّرت قراءة {{file}} من القرص، لذا أُبقي على تعديلاتك.",
+    noFolder: "لا يوجد مجلد مفتوح.",
+    folderFailed: "تعذّر فتح {{folder}}. ربما نُقل أو أُعيدت تسميته أو حُذف.",
+  },
+  cleared: {
+    chat: "تم مسح المحادثة.",
+    agent: "تم مسح محادثة الوكيل.",
+    undo: "تراجع",
+  },
   memoryToast: {
     remembered: "تم الحفظ: {{text}}",
     undo: "تراجع",
