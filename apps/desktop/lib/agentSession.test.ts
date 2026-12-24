@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileBuffer } from "./editorBuffers";
 import { UNKNOWN_VERSION } from "./editorBuffers";
-import { buffersToEntries, entriesToBuffers, saveAgentSessionsFile, type PersistedAgentSession } from "./agentSession";
+import { __resetAgentSessionsForTests, buffersToEntries, entriesToBuffers, saveAgentSessionsFile, type PersistedAgentSession } from "./agentSession";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  __resetAgentSessionsForTests();
+  vi.unstubAllGlobals();
+});
 
 describe("agentSession", () => {
   it("round-trips unsaved edits with their folder and version", () => {
@@ -29,7 +32,9 @@ describe("agentSession", () => {
   it("leaves a big buffer out when storage is full, never part of it", () => {
     let stored = "";
     vi.stubGlobal("window", {});
+    vi.stubGlobal("fetch", undefined);
     vi.stubGlobal("localStorage", {
+      getItem: () => null,
       setItem: (_: string, v: string) => {
         if (v.length > 150_000) throw new Error("QuotaExceededError");
         stored = v;

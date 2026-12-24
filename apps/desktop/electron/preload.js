@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   /** Last ~300 redacted log lines (main process + renderer warnings/errors). */
   getRecentLogs: () => ipcRenderer.invoke('get-recent-logs'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
+  // What went wrong with the settings file, once: see electron/settingsFile.js.
+  takeSettingsProblem: () => ipcRenderer.invoke('take-settings-problem'),
+  onSettingsProblem: subscribe('settings-problem'),
   // Asks the user, in a native dialog, to trust an MCP server command.
   mcpTrust: (command) => ipcRenderer.invoke('mcp-trust', command),
   openExternal: (url, browser) => ipcRenderer.invoke('open-external', url, browser),

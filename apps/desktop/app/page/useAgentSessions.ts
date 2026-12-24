@@ -6,6 +6,11 @@ import {
   upsertPersistedSession,
   buffersToEntries,
   entriesToBuffers,
+  hydrateAgentSessions,
+  onAgentSessionsAdopted,
+  sendAgentSessionsNow,
+  sendAgentSessionsOnClose,
+  withNewMessages,
 } from "@/lib/agentSession";
 import type { FileBuffer } from "@/lib/editorBuffers";
 import type { useAgentStream } from "@/hooks/useAgentStream";
@@ -68,6 +73,7 @@ interface AgentSessionSyncArgs {
   cache: AgentSessionCache;
   agentStreamMessages: AgentMessage[];
   agentStreamLoadMessages: ReturnType<typeof useAgentStream>["loadMessages"];
+  agentStreamUpdateMessages: ReturnType<typeof useAgentStream>["updateMessages"];
   activeConversationId: string | null;
   activeMode: ConversationMode;
   conversations: Conversation[];
@@ -93,6 +99,7 @@ export function useAgentSessionSync({
   cache,
   agentStreamMessages,
   agentStreamLoadMessages,
+  agentStreamUpdateMessages,
   activeConversationId,
   activeMode,
   conversations,
@@ -131,7 +138,7 @@ export function useAgentSessionSync({
     agentMessagesByConvRef.current.set(owner, agentStreamMessages);
   }, [agentStreamMessages]);
 
-  // Persist agent thread + editor to localStorage (survives app restart).
+  // Persist agent thread + editor (lib/agentSession.ts), so they survive a restart.
   useEffect(() => {
     const owner = lastAgentConvIdRef.current;
     if (!owner) return;
@@ -170,12 +177,61 @@ export function useAgentSessionSync({
       persistAgentWriteRef.current = null;
       write?.();
     };
-    window.addEventListener("pagehide", flush);
-    window.addEventListener("beforeunload", flush);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      window.removeEventListener("beforeunload", flush);
+    const onClose = () => {
+      flush();
+      sendAgentSessionsOnClose();
     };
+    // The main process waits for this before quitting (electron/main.js).
+    const w = window as typeof window & { __marvenFlushAgentSessions?: () => Promise<void> };
+    w.__marvenFlushAgentSessions = () => {
+      flush();
+      return sendAgentSessionsNow();
+    };
+    window.addEventListener("pagehide", onClose);
+    window.addEventListener("beforeunload", onClose);
+    return () => {
+      delete w.__marvenFlushAgentSessions;
+      window.removeEventListener("pagehide", onClose);
+      window.removeEventListener("beforeunload", onClose);
+    };
+  }, []);
+
+  // The threads were first read from localStorage. Take the ones SQLite has a
+  // newer copy of (or that didn't fit in localStorage), also for the shown one.
+  const editorRef = useRef({ openTabs, fileBuffers, workspaceRoot, restoreEditor, reloadOpenFiles });
+  editorRef.current = { openTabs, fileBuffers, workspaceRoot, restoreEditor, reloadOpenFiles };
+  useEffect(() => {
+    const unsubscribe = onAgentSessionsAdopted((adopted) => {
+      for (const { id, session, remote, loaded } of adopted) {
+        agentMessagesByConvRef.current.set(id, session.messages);
+        const editor: AgentEditorState = {
+          openTabs: session.openTabs,
+          activeTabIndex: session.activeTabIndex,
+          fileBuffers: entriesToBuffers(session.buffers),
+        };
+        agentEditorByConvRef.current.set(id, editor);
+        if (id !== lastAgentConvIdRef.current) continue;
+        agentStreamUpdateMessages((current) => withNewMessages(remote.messages, current, loaded?.messages));
+        const now = editorRef.current;
+        // Files opened or edited in the moment since startup stay.
+        const pathsAtStart = new Set((loaded?.openTabs ?? []).map((t) => (t.kind === "file" ? t.path : "")));
+        const have = new Set(editor.openTabs.map((t) => (t.kind === "file" ? t.path : "")));
+        const edited = [...now.fileBuffers].filter(([path, b]) =>
+          b.dirty && !loaded?.buffers.some((o) => o.path === path && o.content === b.content));
+        const keep = new Set(edited.map(([path]) => path));
+        const opened = now.openTabs.filter((t) =>
+          t.kind === "file" && !have.has(t.path) && (keep.has(t.path) || !pathsAtStart.has(t.path)));
+        now.restoreEditor({
+          ...editor,
+          openTabs: [...editor.openTabs, ...opened],
+          fileBuffers: new Map([...editor.fileBuffers, ...edited]),
+        }, now.workspaceRoot);
+        if (now.workspaceRoot) now.reloadOpenFiles(now.workspaceRoot);
+      }
+    });
+    void hydrateAgentSessions();
+    return unsubscribe;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // When the active conversation changes (or we enter agent mode), swap the

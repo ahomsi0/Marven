@@ -294,7 +294,7 @@ export default function Home() {
     send: agentStreamSend,
     stop: agentStreamStop,
     clearMessages: agentStreamClearMessages,
-    prependMessages: agentStreamPrependMessages,
+    updateMessages: agentStreamUpdateMessages,
     loadMessages: agentStreamLoadMessages,
     injectAssistantMessage: agentStreamInjectAssistantMessage,
     liveTerminalOutput,
@@ -366,6 +366,7 @@ export default function Home() {
   // show files the agent writes.
   useAgentSessionSync({
     cache: agentSessionCache,
+    agentStreamUpdateMessages,
     agentStreamMessages,
     agentStreamLoadMessages,
     activeConversationId,
@@ -768,7 +769,7 @@ export default function Home() {
         run: () => {
           // Anything said since the clear stays, after the restored thread.
           if (lastAgentConvIdRef.current === convId) {
-            agentStreamPrependMessages(cleared);
+            agentStreamUpdateMessages((current) => [...cleared, ...current]);
           } else if (agentMessagesByConvRef.current.has(convId)) {
             const thread = [...cleared, ...agentMessagesByConvRef.current.get(convId)!];
             agentMessagesByConvRef.current.set(convId, thread);

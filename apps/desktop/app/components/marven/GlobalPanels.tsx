@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { useT } from "@/lib/i18n";
+import i18n, { useT } from "@/lib/i18n";
+import { showNotice } from "@/lib/notices";
 import { useOverlayGuard } from "@/lib/overlays";
 import {
   OPEN_SETTINGS_EVENT,
@@ -15,6 +16,11 @@ import { MemoryToast } from "./MemoryToast";
 import { NoticeToast } from "./NoticeToast";
 import { ReportProblemPanel } from "./ReportProblemPanel";
 import { MemoryManager } from "./MemoryManager";
+
+interface SettingsProblemBridge {
+  takeSettingsProblem?: () => Promise<"restored" | "reset" | "unreadable" | "write-failed" | null>;
+  onSettingsProblem?: (cb: () => void) => () => void;
+}
 
 // How long to wait for a Settings view to mount and claim a request before
 // showing the panel standalone.
@@ -51,6 +57,19 @@ export function GlobalPanels() {
       window.removeEventListener(REPORT_PROBLEM_EVENT, onReportProblem);
       window.removeEventListener(OPEN_SETTINGS_EVENT, onOpenSettings);
     };
+  }, []);
+
+  // The settings file was damaged at startup, or a save of it failed.
+  useEffect(() => {
+    const electron = (window as typeof window & { marvenElectron?: SettingsProblemBridge }).marvenElectron;
+    if (!electron?.takeSettingsProblem) return;
+    const check = () => {
+      electron.takeSettingsProblem?.().then((problem) => {
+        if (problem) showNotice({ tone: "error", text: i18n.t(`settingsProblem.${problem}`) });
+      }).catch(() => {});
+    };
+    check();
+    return electron.onSettingsProblem?.(check);
   }, []);
 
   return (
