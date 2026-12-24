@@ -250,6 +250,58 @@ describe("/api/workspace/* route handlers", () => {
     expect(json.results[0].path).toBe("inside.txt");
   });
 
+  describe("search and replace", () => {
+    const replace = async (body: Record<string, unknown>) => {
+      const res = await replacePost(makeReq("http://x/api/workspace/search-replace", { workspaceRoot, ...body }));
+      return { status: res.status, ...(await res.json()) };
+    };
+    const put = (name: string, data: string | Buffer) => fs.writeFile(path.join(workspaceRoot, name), data);
+    const get = (name: string) => fs.readFile(path.join(workspaceRoot, name), "utf8");
+
+    it("a dry run reports what would change and changes nothing", async () => {
+      await put("two.txt", "needle needle\r\nneedle\r\n");
+      const plan = await replace({ query: "needle", replacement: "pin", dryRun: true });
+      expect(plan).toMatchObject({ replacedCount: 4, skipped: [], undoable: true });
+      expect(plan.filesModified.sort()).toEqual(["inside.txt", "two.txt"]);
+      expect(await get("inside.txt")).toBe("needle inside\n");
+    });
+
+    it("undo puts files back, except ones edited since", async () => {
+      await put("two.txt", "needle\r\n");
+      const done = await replace({ query: "needle", replacement: "pin" });
+      expect(await get("two.txt")).toBe("pin\r\n");
+      await put("inside.txt", "edited after");
+      expect(await replace({ undo: done.undoId })).toMatchObject({ restored: ["two.txt"], skipped: ["inside.txt"] });
+      expect(await get("two.txt")).toBe("needle\r\n");
+      expect(await get("inside.txt")).toBe("edited after");
+      expect((await replace({ undo: done.undoId })).status).toBe(404);
+    });
+
+    it("leaves files in another encoding alone", async () => {
+      const latin1 = Buffer.from("needle caf\xe9", "latin1");
+      await put("old.txt", latin1);
+      expect((await replace({ query: "needle", replacement: "pin" })).skipped).toEqual(["old.txt"]);
+      expect((await fs.readFile(path.join(workspaceRoot, "old.txt"))).equals(latin1)).toBe(true);
+    });
+
+    it("matches each line by itself, like the search does", async () => {
+      await put("lines.txt", "foo\n\nfoo\n");
+      await replace({ query: "^foo\\s*", replacement: "bar", regex: true });
+      expect(await get("lines.txt")).toBe("bar\n\nbar\n");
+    });
+
+    it("doesn't delete matches when the replacement is missing", async () => {
+      expect((await replace({ query: "needle" })).status).toBe(400);
+      expect(await get("inside.txt")).toBe("needle inside\n");
+    });
+
+    it("writes nothing when one of the paths is outside", async () => {
+      const res = await replace({ query: "needle", replacement: "pin", files: ["inside.txt", path.join(siblingRoot, "outside.txt")] });
+      expect(res.status).toBe(400);
+      expect(await get("inside.txt")).toBe("needle inside\n");
+    });
+  });
+
   it("search-replace rejects absolute paths outside the workspace", async () => {
     const outsideAbs = path.join(siblingRoot, "outside.txt");
 

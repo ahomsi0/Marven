@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
+import { AlertDialog, DialogFileList } from "./AlertDialog";
 
 // Shape mirrors /api/workspace/search response.
 interface SearchMatch {
@@ -19,6 +21,19 @@ interface SearchResponse {
 }
 interface SearchError {
   error: string;
+}
+
+/** Mirrors /api/workspace/search-replace. */
+interface ReplaceOutcome {
+  replacedCount: number;
+  filesModified: string[];
+  skipped: string[];
+  undoId?: string | null;
+  undoable?: boolean;
+}
+/** The search a replace was asked for, held while the user confirms it. */
+interface PendingReplace extends ReplaceOutcome {
+  request: { query: string; replacement: string; caseSensitive: boolean; regex: boolean; workspaceRoot: string | null };
 }
 
 interface GlobalSearchPanelProps {
@@ -99,7 +114,11 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
   const [replaceExpanded, setReplaceExpanded] = useState(false);
   const [replaceQuery, setReplaceQuery] = useState("");
   const [replacing, setReplacing] = useState(false);
-  const [replaceResult, setReplaceResult] = useState<{ count: number; files: number } | null>(null);
+  const [replaceResult, setReplaceResult] = useState<{ text: string; failed?: boolean; undoId?: string | null } | null>(null);
+  const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
+  // Bumped after files were changed, to search again.
+  const [searchRun, setSearchRun] = useState(0);
+  const { t } = useT();
   const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -172,7 +191,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, caseSensitive, regex, workspaceRoot]);
+  }, [query, caseSensitive, regex, workspaceRoot, searchRun]);
 
   // Escape closes the panel.
   useEffect(() => {
@@ -185,6 +204,64 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  async function callReplace<T>(body: Record<string, unknown>): Promise<T | null> {
+    setReplacing(true);
+    setReplaceResult(null);
+    try {
+      const res = await fetch("/api/workspace/search-replace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? String(res.status));
+      return data as T;
+    } catch (err) {
+      setReplaceResult({ failed: true, text: t("replace.failed", { reason: err instanceof Error ? err.message : String(err) }) });
+      return null;
+    } finally {
+      setReplacing(false);
+    }
+  }
+
+  const replaceRequest = () => ({ query, replacement: replaceQuery, caseSensitive, regex, workspaceRoot });
+
+  /** Works out what "Replace all" would change, and asks. */
+  async function askReplaceAll() {
+    const request = replaceRequest();
+    const plan = await callReplace<ReplaceOutcome>({ ...request, dryRun: true });
+    if (!plan) return;
+    if (plan.replacedCount === 0) {
+      setReplaceResult({ text: [t("replace.none"), skippedText(plan)].filter(Boolean).join(" ") });
+      return;
+    }
+    setPendingReplace({ ...plan, request });
+  }
+
+  const skippedText = (o: ReplaceOutcome) => (o.skipped.length ? t("replace.skipped", { n: o.skipped.length }) : "");
+
+  async function replaceIn(request: PendingReplace["request"], files: string[]) {
+    const done = await callReplace<ReplaceOutcome>({ ...request, files });
+    if (!done) return;
+    setReplaceResult({
+      text: [t("replace.done", { n: done.replacedCount, files: done.filesModified.length }), skippedText(done)].filter(Boolean).join(" "),
+      undoId: done.undoId,
+    });
+    setSearchRun((n) => n + 1);
+  }
+
+  async function undoReplace(undoId: string) {
+    const undone = await callReplace<{ restored: string[]; skipped: string[] }>({ undo: undoId, workspaceRoot });
+    if (!undone) return;
+    setReplaceResult({
+      text: [
+        t("replace.undone", { files: undone.restored.length }),
+        undone.skipped.length ? t("replace.undoSkipped", { n: undone.skipped.length }) : "",
+      ].filter(Boolean).join(" "),
+    });
+    setSearchRun((n) => n + 1);
+  }
 
   function toggleFile(path: string) {
     setCollapsed((prev) => {
@@ -312,28 +389,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
             <button
               type="button"
               disabled={replacing || !query.trim() || results.length === 0}
-              onClick={async () => {
-                setReplacing(true);
-                setReplaceResult(null);
-                try {
-                  const res = await fetch("/api/workspace/search-replace", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ query, replacement: replaceQuery, caseSensitive, regex, workspaceRoot }),
-                  });
-                  const data = await res.json();
-                  if (res.ok) {
-                    setReplaceResult({ count: data.replacedCount, files: data.filesModified.length });
-                    // Re-run search to update results
-                    setResults([]);
-                    setTotalMatches(0);
-                  }
-                } catch {
-                  // ignore
-                } finally {
-                  setReplacing(false);
-                }
-              }}
+              onClick={() => void askReplaceAll()}
               className="rounded border border-[var(--m-border)] px-2 py-0.5 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-40"
             >
               {replacing ? "…" : "Replace all"}
@@ -347,9 +403,43 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
         {error ? <span className="text-red-400">{error}</span> : statusText}
       </div>
       {replaceResult && (
-        <p className="border-b border-[var(--m-border-subtle)] px-3 py-1 text-[10px] text-green-400">
-          Replaced {replaceResult.count} occurrence{replaceResult.count !== 1 ? "s" : ""} in {replaceResult.files} file{replaceResult.files !== 1 ? "s" : ""}
+        <p
+          role={replaceResult.failed ? "alert" : "status"}
+          className={`border-b border-[var(--m-border-subtle)] px-3 py-1 text-[10px] ${replaceResult.failed ? "text-red-400" : "text-green-400"}`}
+        >
+          {replaceResult.text}
+          {replaceResult.undoId && (
+            <button
+              type="button"
+              disabled={replacing}
+              onClick={() => void undoReplace(replaceResult.undoId!)}
+              className="ms-2 font-medium text-[var(--m-accent)] hover:underline"
+            >
+              {t("cleared.undo")}
+            </button>
+          )}
         </p>
+      )}
+      {pendingReplace && (
+        <AlertDialog
+          title={t("replace.title")}
+          confirm={{
+            label: t("replace.confirm"),
+            run: () => {
+              setPendingReplace(null);
+              void replaceIn(pendingReplace.request, pendingReplace.filesModified);
+            },
+          }}
+          onCancel={() => setPendingReplace(null)}
+        >
+          <p dir="ltr" className="break-all text-start font-mono text-[11px] text-[var(--m-text)]">
+            {pendingReplace.request.query} → {pendingReplace.request.replacement || t("replace.empty")}
+          </p>
+          <p className="mt-2">{t("replace.body", { n: pendingReplace.replacedCount, files: pendingReplace.filesModified.length })}</p>
+          <DialogFileList paths={pendingReplace.filesModified} />
+          {pendingReplace.skipped.length > 0 && <p className="mt-2">{skippedText(pendingReplace)}</p>}
+          {pendingReplace.undoable === false && <p className="mt-2">{t("replace.noUndo")}</p>}
+        </AlertDialog>
       )}
 
       {/* Results — scrollable list */}
@@ -390,18 +480,8 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                 {replaceExpanded && (
                   <button
                     type="button"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      setReplacing(true);
-                      try {
-                        await fetch("/api/workspace/search-replace", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ query, replacement: replaceQuery, caseSensitive, regex, files: [file.path], workspaceRoot }),
-                        });
-                        setReplaceResult(null); // clear previous result
-                      } catch { /* ignore */ } finally { setReplacing(false); }
-                    }}
+                    disabled={replacing}
+                    onClick={() => void replaceIn(replaceRequest(), [file.path])}
                     className="ml-1 rounded px-1.5 py-0.5 text-[9px] text-[var(--m-text-faint)] opacity-0 transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)] group-hover:opacity-100"
                     title="Replace in this file"
                   >

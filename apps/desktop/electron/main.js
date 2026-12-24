@@ -25,6 +25,7 @@ const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
 const { createNotch } = require('./notch');
 const { appMenuTemplate } = require('./appMenu');
+const { createSettingsFile } = require('./settingsFile');
 const projectServer = require('./projectServer');
 const linuxDisplay = require('./linuxDisplay');
 const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
@@ -369,7 +370,7 @@ async function unsavedFilesInMainWindow() {
 }
 
 /**
- * Let the window finish saving conversations to SQLite before it goes away.
+ * Let the window finish saving conversations and agent threads to SQLite before it goes away.
  * Its unload-time save is a keepalive request capped at 64 KB, so a large
  * change could otherwise wait until the next launch. Never blocks for long.
  */
@@ -378,7 +379,7 @@ async function flushConversationsInMainWindow() {
   try {
     await Promise.race([
       mainWindow.webContents.executeJavaScript(
-        'typeof window.__marvenFlushConversations === "function" ? window.__marvenFlushConversations().then(() => true) : true',
+        'Promise.allSettled([window.__marvenFlushConversations?.(), window.__marvenFlushAgentSessions?.()]).then(() => true)',
       ),
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]);
@@ -483,54 +484,30 @@ function decryptSetting(value) {
   return secretStore.read(value);
 }
 
+const settingsFile = createSettingsFile(settingsPath);
+
 function readStoredSettings() {
-  try {
-    const p = settingsPath();
-    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8')) || {};
-  } catch (err) {
-    console.warn('[Marven] Could not read settings:', err && err.message);
-  }
-  return {};
+  return settingsFile.read();
 }
 
+/** Throws when the settings couldn't be saved; the user is told as well. */
 function writeStoredSettings(settings) {
   try {
-    const p = settingsPath();
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, JSON.stringify(settings, null, 2), { mode: 0o600 });
-    try { fs.chmodSync(p, 0o600); } catch {}
+    settingsFile.write(settings);
   } catch (err) {
-    console.error('[Marven] Could not write settings:', err.message);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('settings-problem');
+    throw err;
   }
 }
 
-/**
- * Persist only the Mini Me position. Reads the raw file (never decrypting or
- * re-encrypting secrets), refuses to write if the file is unreadable, and
- * replaces it atomically.
- */
+/** Persist only the Mini Me position, leaving everything else (and the encrypted keys) as stored. */
 function saveCompanionPosition(position) {
   if (!position || typeof position !== 'object') return;
-  const p = settingsPath();
-  let raw = {};
   try {
-    if (fs.existsSync(p)) {
-      raw = JSON.parse(fs.readFileSync(p, 'utf8'));
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-    }
-  } catch (err) {
-    console.warn('[Marven] Not saving Mini Me position, settings unreadable:', err && err.message);
-    return;
-  }
-  const tmp = `${p}.tmp`;
-  try {
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify({ ...raw, miniMePosition: position }, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, p);
-    try { fs.chmodSync(p, 0o600); } catch {}
-  } catch (err) {
-    console.error('[Marven] Could not save Mini Me position:', err.message);
-    try { fs.unlinkSync(tmp); } catch {}
+    settingsFile.write({ ...readStoredSettings(), miniMePosition: position });
+  } catch {
+    // Logged by settingsFile; not worth interrupting anyone for.
+    settingsFile.takeProblem();
   }
 }
 
@@ -630,6 +607,8 @@ registerBrowserIpc(inAppBrowser, () => mainWindow);
 inAppBrowser.setSearchEngine(readStoredSettings().browserSearchEngine);
 
 ipc.handle('get-settings', () => publicSettings(loadSettings()));
+// Asked for when the window opens and after a 'settings-problem' message.
+ipc.handle('take-settings-problem', () => settingsFile.takeProblem());
 ipc.handle('save-settings', async (_, settings) => {
   // The main process owns the Mini Me position; the renderer may not overwrite it.
   let incoming = settings;
@@ -1107,7 +1086,7 @@ function buildTrayMenu() {
       click(item) {
         void persistSettings({ miniMeEnabled: item.checked }).then((next) => {
           if (companion) companion.applySettings(next);
-        });
+        }).catch(() => rebuildTrayMenu()); // not saved: show the checkbox as it still is
       },
     },
     { type: 'separator' },
@@ -1553,6 +1532,7 @@ app.whenReady().then(async () => {
   } catch (err) {
     console.error('[Marven] Could not load saved API keys:', err && err.message);
   }
+  settingsFile.ensureCopy();
   applySettings(loadSettings());
   await startNextServer();
 

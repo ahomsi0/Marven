@@ -151,6 +151,28 @@ const en = {
     agent: "Agent conversation cleared.",
     undo: "Undo",
   },
+  settingsProblem: {
+    restored: "Your settings file was damaged. Marven restored it from its copy.",
+    reset: "Your settings file was damaged and couldn't be restored, so settings are back to their defaults and API keys need entering again. The damaged file was kept as settings.damaged.json.",
+    unreadable: "Marven can't read its settings file right now, so changes to settings won't be saved.",
+    "write-failed": "That setting couldn't be saved. Check that the disk isn't full.",
+  },
+  agentThreads: {
+    notSaved: "Agent conversations can't be saved right now. Copy anything you need before quitting.",
+  },
+  replace: {
+    title: "Replace in all files?",
+    body: "Matches to replace: {{n}}. Files: {{files}}.",
+    empty: "(nothing: matches are deleted)",
+    confirm: "Replace",
+    none: "Nothing to replace.",
+    failed: "Replace failed: {{reason}}",
+    done: "Matches replaced: {{n}}. Files changed: {{files}}.",
+    skipped: "Files skipped because they couldn't be edited: {{n}}.",
+    noUndo: "This is too large to undo afterwards.",
+    undone: "Undone. Files put back: {{files}}.",
+    undoSkipped: "Files left alone because they changed since: {{n}}.",
+  },
   memoryToast: {
     remembered: "Remembered: {{text}}",
     undo: "Undo",

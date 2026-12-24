@@ -76,7 +76,10 @@ export function useBackupRestore({
         pendingAgent();
       }
       saveConversations(backupStateRef.current.conversations);
-      onReady(collectBackup(localStorage));
+      const backup = collectBackup(localStorage);
+      // All of them: localStorage may hold only some (lib/agentSession.ts).
+      backup.data.agentSessions = loadAgentSessionsFile() as unknown as Record<string, unknown>;
+      onReady(backup);
     };
 
     const onRestore = (e: Event) => {
@@ -105,7 +108,19 @@ export function useBackupRestore({
       }
 
       // Agent threads' own state (messages, open files).
-      const sessions = mergeAgentSessions(loadAgentSessionsFile(), d.agentSessions, fromBackup) as ReturnType<typeof loadAgentSessionsFile>;
+      const before = loadAgentSessionsFile();
+      const sessions = mergeAgentSessions(before, d.agentSessions, fromBackup) as ReturnType<typeof loadAgentSessionsFile>;
+      for (const [id, session] of Object.entries(sessions)) {
+        if (session === before[id]) continue;
+        if (!session || !Array.isArray(session.messages)) {
+          // Not a thread: keep what's here.
+          if (before[id]) sessions[id] = before[id];
+          else delete sessions[id];
+          continue;
+        }
+        // Restored now: with its old time it would lose to a copy already stored.
+        sessions[id] = { ...session, openTabs: session.openTabs ?? [], buffers: session.buffers ?? [], savedAt: new Date().toISOString() };
+      }
       saveAgentSessionsFile(sessions);
       for (const id of Object.keys(d.agentSessions)) {
         const session = sessions[id];

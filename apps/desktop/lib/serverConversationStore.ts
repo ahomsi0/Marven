@@ -23,6 +23,13 @@ export interface ConversationDoc {
   [key: string]: unknown;
 }
 
+/** One agent conversation's thread, open tabs and unsaved edits (lib/agentSession.ts). */
+export interface AgentSessionDoc {
+  messages: unknown[];
+  savedAt?: string;
+  [key: string]: unknown;
+}
+
 export function conversationDbPath(): string {
   const base = process.env.MARVEN_USER_DATA
     ? process.env.MARVEN_USER_DATA
@@ -46,6 +53,7 @@ export class ConversationStore {
   private removeStmt: Database.Statement;
   private listStmt: Database.Statement;
   private countStmt: Database.Statement;
+  private removeSessionStmt: Database.Statement;
 
   constructor(dbPath = conversationDbPath()) {
     this.db = new Database(dbPath);
@@ -58,6 +66,11 @@ export class ConversationStore {
         data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_conversations_seq ON conversations(seq);
+      CREATE TABLE IF NOT EXISTS agent_sessions (
+        id TEXT PRIMARY KEY,
+        saved_at TEXT NOT NULL,
+        data TEXT NOT NULL
+      );
     `);
     this.nextSeqStmt = this.db.prepare(
       "SELECT COALESCE(MAX(seq), 0) + 1 AS s FROM conversations",
@@ -70,6 +83,7 @@ export class ConversationStore {
     );
     this.removeStmt = this.db.prepare("DELETE FROM conversations WHERE id = ?");
     this.listStmt = this.db.prepare("SELECT data FROM conversations ORDER BY seq ASC");
+    this.removeSessionStmt = this.db.prepare("DELETE FROM agent_sessions WHERE id = ?");
     this.countStmt = this.db.prepare("SELECT COUNT(*) AS c FROM conversations");
   }
 
@@ -117,7 +131,7 @@ export class ConversationStore {
         const seq = existing?.seq ?? (this.nextSeqStmt.get() as { s: number }).s;
         this.upsertStmt.run(doc.id, seq, updatedAt, JSON.stringify(doc));
       }
-      for (const id of deleted) this.removeStmt.run(id);
+      for (const id of deleted) this.remove(id);
     });
     tx(convs);
   }
@@ -125,9 +139,45 @@ export class ConversationStore {
   /** Delete specific conversations without touching the rest (tombstone sync). */
   deleteMany(ids: string[]): void {
     const tx = this.db.transaction((list: string[]) => {
-      for (const id of list) this.removeStmt.run(id);
+      for (const id of list) this.remove(id);
     });
     tx(ids);
+  }
+
+  /** A deleted conversation takes its agent thread with it. */
+  private remove(id: string): void {
+    this.removeStmt.run(id);
+    this.removeSessionStmt.run(id);
+  }
+
+  listAgentSessions(): Record<string, AgentSessionDoc> {
+    const rows = this.db.prepare("SELECT id, data FROM agent_sessions").all() as Array<{ id: string; data: string }>;
+    const out: Record<string, AgentSessionDoc> = {};
+    for (const { id, data } of rows) {
+      try {
+        out[id] = JSON.parse(data) as AgentSessionDoc;
+      } catch {
+        // Skip a corrupt row rather than failing the rest.
+      }
+    }
+    return out;
+  }
+
+  /** Stores the given threads; one older than the stored copy (by `savedAt`) is ignored. */
+  upsertAgentSessions(sessions: Record<string, AgentSessionDoc>): void {
+    const savedAtOf = this.db.prepare("SELECT saved_at FROM agent_sessions WHERE id = ?");
+    const upsert = this.db.prepare(
+      `INSERT INTO agent_sessions (id, saved_at, data) VALUES (?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET saved_at = excluded.saved_at, data = excluded.data`,
+    );
+    this.db.transaction(() => {
+      for (const [id, session] of Object.entries(sessions)) {
+        const savedAt = session.savedAt || new Date().toISOString();
+        const existing = savedAtOf.get(id) as { saved_at: string } | undefined;
+        if (existing && isOlder(savedAt, existing.saved_at)) continue;
+        upsert.run(id, savedAt, JSON.stringify(session));
+      }
+    })();
   }
 
   count(): number {

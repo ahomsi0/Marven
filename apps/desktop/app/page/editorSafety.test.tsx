@@ -8,6 +8,7 @@ import fs from "fs/promises";
 import os from "os";
 import path from "path";
 import type { AgentMessage, Conversation } from "@/types";
+import { __resetAgentSessionsForTests } from "@/lib/agentSession";
 import { NOTICE_EVENT, type Notice } from "@/lib/notices";
 import { setActiveWorkspaceRoot } from "@/lib/workspaceState";
 import * as filesRoute from "@/app/api/workspace/files/route";
@@ -21,6 +22,7 @@ const conversation = (id: string, workspaceRoot: string | null) =>
   ({ id, name: id, mode: "agent", messages: [], workspaceRoot }) as unknown as Conversation;
 const NO_MESSAGES: AgentMessage[] = [];
 const loadNothing = () => null;
+const updateNothing = () => {};
 
 let root: Root;
 let dir: string;
@@ -42,7 +44,7 @@ function Harness({ active, conversations }: { active: string; conversations: Con
   const editor = useEditorTabs(folder);
   guard.current = { confirmLeave: editor.confirmLeaveFolder, closeFiles: editor.closeFileTabs };
   useAgentSessionSync({
-    cache, agentStreamMessages: NO_MESSAGES, agentStreamLoadMessages: loadNothing,
+    cache, agentStreamMessages: NO_MESSAGES, agentStreamLoadMessages: loadNothing, agentStreamUpdateMessages: updateNothing,
     activeConversationId: active, activeMode: "agent", conversations, ...editor, ...folder,
   });
   api = { ...editor, ...folder };
@@ -72,6 +74,7 @@ beforeEach(async () => {
   await write(A, "nested/notes.txt", "nested");
   await write(B, "notes.txt", "B");
   localStorage.clear();
+  __resetAgentSessionsForTests();
   notices = [];
   puts = [];
   beforePut = null;
@@ -350,6 +353,7 @@ it("after a restart, reads files again and brings back only unsaved edits", asyn
   act(() => root.unmount());
   await write(A, "nested/notes.txt", "pulled");
   setActiveWorkspaceRoot(null);
+  __resetAgentSessionsForTests();
 
   root = createRoot(document.createElement("div"));
   await show("one", [conversation("one", A)]);
