@@ -610,8 +610,13 @@ function createBrowserManager({ dir, getWindow, appPort }) {
     });
     // Browser shortcuts while focus is in the panel's toolbar (the page's own
     // view handles them while the page has focus).
+    // ⌘R means "reload this page" whenever a page is showing, wherever the focus
+    // is. Only on macOS: Ctrl+R elsewhere belongs to the terminal.
     win.webContents.on('before-input-event', (event, input) => {
-      if (ses && panelFocused && handleShortcut(input)) event.preventDefault();
+      if (!ses) return;
+      const reloadsShownPage = process.platform === 'darwin' && host.isShown()
+        && shortcutAction(input)?.action === 'reload';
+      if ((panelFocused || reloadsShownPage) && handleShortcut(input)) event.preventDefault();
     });
     win.on('closed', () => {
       host.windowClosed();

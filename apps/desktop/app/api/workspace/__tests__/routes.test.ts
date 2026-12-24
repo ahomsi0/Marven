@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
 
 import { setActiveWorkspaceRoot } from "@/lib/workspaceState";
 
-import { POST as filesReadPost } from "../files/route";
+import { GET as filesListGet, PATCH as filesOpenPatch, POST as filesReadPost, PUT as filesSavePut } from "../files/route";
 import { GET as rawGet } from "../files/raw/route";
 import { GET as serveGet } from "../serve/route";
 import { GET as previewGet } from "../preview/[...slug]/route";
@@ -47,6 +47,74 @@ describe("/api/workspace/* route handlers", () => {
   afterEach(async () => {
     setActiveWorkspaceRoot(null);
     await fs.rm(parentDir, { recursive: true, force: true });
+  });
+
+  describe("saving a file", () => {
+    const read = async (file: string) =>
+      (await filesReadPost(makeReq("http://x/api/workspace/files", { root: workspaceRoot, path: file }))).json();
+    const save = (body: Record<string, unknown>) =>
+      filesSavePut(makeReq("http://x/api/workspace/files", { root: workspaceRoot, path: "inside.txt", ...body }));
+    const onDisk = (file = "inside.txt") => fs.readFile(path.join(workspaceRoot, file), "utf8");
+
+    it("writes the text and hands back the version the next save starts from", async () => {
+      const { version } = await read("inside.txt");
+      const res = await save({ content: "one", baseVersion: version });
+      expect(res.status).toBe(200);
+      const saved = await res.json();
+      expect(saved.version).toBe((await read("inside.txt")).version);
+      expect((await save({ content: "two", baseVersion: saved.version })).status).toBe(200);
+      expect(await onDisk()).toBe("two");
+    });
+
+    it("refuses to replace a file that changed since it was read", async () => {
+      const { version } = await read("inside.txt");
+      await fs.writeFile(path.join(workspaceRoot, "inside.txt"), "pulled from git");
+      const res = await save({ content: "mine", baseVersion: version });
+      expect(res.status).toBe(409);
+      expect(await onDisk()).toBe("pulled from git");
+    });
+
+    it("doesn't call it a conflict when the disk already has the same text", async () => {
+      expect((await save({ content: "needle inside\n", baseVersion: "unknown" })).status).toBe(200);
+      expect((await save({ content: "other", baseVersion: "unknown" })).status).toBe(409);
+    });
+
+    it("creates a new file, or one deleted meanwhile", async () => {
+      expect((await save({ path: "new/file.txt", content: "hi", baseVersion: "unknown" })).status).toBe(200);
+      expect(await onDisk("new/file.txt")).toBe("hi");
+    });
+
+    it("never writes text over an image or another encoding", async () => {
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
+      const latin1 = Buffer.from("caf\xe9", "latin1");
+      for (const [name, bytes] of [["logo.png", png], ["old.txt", latin1]] as const) {
+        await fs.writeFile(path.join(workspaceRoot, name), bytes);
+        const { content, version, editable } = await read(name);
+        expect(editable).toBe(false);
+        expect((await save({ path: name, content, baseVersion: version })).status).toBe(415);
+        expect((await fs.readFile(path.join(workspaceRoot, name))).equals(bytes)).toBe(true);
+      }
+    });
+
+    it("rejects a save with no content instead of emptying the file", async () => {
+      expect((await save({})).status).toBe(400);
+      expect(await onDisk()).toBe("needle inside\n");
+    });
+  });
+
+  it("lists the folder asked for, not the active one", async () => {
+    setActiveWorkspaceRoot(siblingRoot);
+    const list = async (query: string) => filesListGet(makeReq(`http://x/api/workspace/files${query}`));
+    const names = async (res: Response) => (await res.json()).files.map((f: { name: string }) => f.name);
+    expect(await names(await list(`?root=${encodeURIComponent(workspaceRoot)}`))).toContain("inside.txt");
+    expect(await names(await list(""))).toEqual(["outside.txt"]);
+    expect((await list("?root=%2F")).status).toBe(403);
+  });
+
+  it("closes the active folder", async () => {
+    await filesOpenPatch(makeReq("http://x/api/workspace/files", { root: null }));
+    const res = await filesListGet(makeReq("http://x/api/workspace/files"));
+    expect(await res.json()).toEqual({ root: null, files: [] });
   });
 
   it("files read uses the explicit root instead of the global active workspace", async () => {

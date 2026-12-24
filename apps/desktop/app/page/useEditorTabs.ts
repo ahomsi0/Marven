@@ -1,22 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditorTab, LspPosition, LspTextEdit, LspWorkspaceEdit, WorkspaceFile } from "@/types";
+import { UNKNOWN_VERSION, sameRoot, toRelativePath, withLoadingBuffers, type FileBuffer } from "@/lib/editorBuffers";
 import { formatBeforeSave, getFormatOnSave, isFormattable } from "@/lib/formatOnSave";
+import i18n from "@/lib/i18n";
+import { showNotice } from "@/lib/notices";
 import { createRestRequest } from "@/lib/restStorage";
-
-/** One open file's text in the editor. */
-export type FileBuffer = { content: string; dirty: boolean; loading: boolean; error?: string };
+import type { Setter } from "./chatHelpers";
 
 type ReadWorkspaceFile = (
   relPath: string,
   root: string | null,
 ) => Promise<{ ok: boolean; status: number; data: any }>;
 
-export function toRelativePath(p: string, root: string | null): string {
-  if (!root) return p;
-  if (p.startsWith(root)) {
-    return p.slice(root.length).replace(/^\/+/, "");
-  }
-  return p;
+/** How a save ended. Only "saved" and "unchanged" mean the disk has the text. */
+export type SaveResult = "saved" | "unchanged" | "conflict" | "failed";
+
+type UnsavedPrompt = { paths: string[]; settle: (choice: "save" | "discard" | "cancel") => void };
+
+const nameOf = (path: string) => path.split(/[\\/]/).pop() || path;
+
+/** State whose latest value is also readable right away, from async work that outlives a render. */
+function useLiveState<T>(initial: T) {
+  const [state, setState] = useState(initial);
+  const ref = useRef(initial);
+  const set: Setter<T> = useCallback((action) => {
+    const next = typeof action === "function" ? (action as (prev: T) => T)(ref.current) : action;
+    if (Object.is(next, ref.current)) return;
+    ref.current = next;
+    setState(next);
+  }, []);
+  return [state, set, ref] as const;
 }
 
 // ── LSP cross-file rename / refactor support ───────────────────────────────
@@ -69,40 +82,116 @@ interface EditorTabsArgs {
  */
 export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile, loadWorkspaceFiles }: EditorTabsArgs) {
   // ─── Multi-tab editor state ─────────────────────────────────────────────────
-  const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
-  const [activeTabIndex, setActiveTabIndex] = useState<number>(-1);
-  const [fileBuffers, setFileBuffers] = useState<Map<string, FileBuffer>>(new Map());
+  const [openTabs, setOpenTabs, openTabsRef] = useLiveState<EditorTab[]>([]);
+  const [activeTabIndex, setActiveTabIndex, activeTabIndexRef] = useLiveState<number>(-1);
+  const [fileBuffers, setFileBuffers, fileBuffersRef] = useLiveState<Map<string, FileBuffer>>(new Map());
+  // Bumped when another conversation's tabs are swapped in: a read or save that
+  // was still running then must not touch the new conversation's buffers.
+  const editorEpochRef = useRef(0);
+  const [unsavedPrompt, setUnsavedPrompt] = useState<UnsavedPrompt | null>(null);
 
   // Derived state — backward compat with existing handlers
   const activeTab = activeTabIndex >= 0 && activeTabIndex < openTabs.length ? openTabs[activeTabIndex] : null;
   const activeFilePath = activeTab?.kind === "file" ? activeTab.path : null;
   const activeBuffer = activeFilePath ? fileBuffers.get(activeFilePath) : null;
 
+  const workspaceRootRef = useRef(workspaceRoot);
+  workspaceRootRef.current = workspaceRoot;
+
   const watchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWatchPathsRef = useRef<Set<string>>(new Set());
-  const ignoreWorkspaceEventsRef = useRef<Set<string>>(new Set());
   const [diskConflictPath, setDiskConflictPath] = useState<string | null>(null);
 
+  /** Changes one buffer, if it's still there. */
+  function patchBuffer(path: string, change: (buf: FileBuffer) => FileBuffer) {
+    setFileBuffers((prev) => {
+      const buf = prev.get(path);
+      const next = buf && change(buf);
+      return !next || next === buf ? prev : new Map(prev).set(path, next);
+    });
+  }
+
+  /** Reads a buffer's file into it, unless the user has edits there. */
+  async function loadBuffer(path: string) {
+    const start = fileBuffersRef.current.get(path);
+    if (!start || (start.dirty && !start.loading)) return;
+    const epoch = editorEpochRef.current;
+    const root = start.root ?? null;
+    let error: string | undefined;
+    let data: any = null;
+    try {
+      const res = await readWorkspaceFile(path, root);
+      data = res.data;
+      if (!res.ok) error = `${res.status}: ${data?.error ?? "request failed"}`;
+      else if (typeof data?.content !== "string") error = data?.error ?? "no content in response";
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+    if (epoch !== editorEpochRef.current) return;
+    patchBuffer(path, (buf) => {
+      if ((buf.dirty && !buf.loading) || !sameRoot(buf.root, root)) return buf;
+      // Edited and saved while this read ran: what it read is the older text.
+      if (!buf.loading && buf.version !== start.version) return buf;
+      if (error !== undefined) {
+        // A refresh that fails keeps the text on screen; a first load has none.
+        return buf.loading ? { content: "", dirty: false, loading: false, error, root, version: UNKNOWN_VERSION } : buf;
+      }
+      if (!buf.loading && !buf.error && buf.version === data.version && buf.content === data.content) return buf;
+      return {
+        content: data.content,
+        dirty: false,
+        loading: false,
+        root,
+        version: data.version,
+        ...(data.editable === false ? { editable: false } : {}),
+      };
+    });
+  }
+
+  /** The file changed on disk: show the new text, or ask when there are edits it would replace. */
   function refreshFileBuffer(rawPath: string, root: string | null = workspaceRoot) {
-    const rel = toRelativePath(rawPath, root);
-    const basename = rawPath.split("/").filter(Boolean).pop() ?? rawPath;
-    readWorkspaceFile(rel, root)
-      .then(({ ok, data }) => {
-        if (!ok || typeof data?.content !== "string") return;
-        setFileBuffers((prev) => {
-          const existing =
-            prev.get(rel) ?? prev.get(rawPath) ?? prev.get(basename) ?? null;
-          if (!existing) return prev;
-          if (existing.dirty) return prev;
-          const next = new Map(prev);
-          const fresh = { content: data.content, dirty: false, loading: false };
-          next.set(rel, fresh);
-          if (rawPath !== rel) next.set(rawPath, fresh);
-          if (basename !== rel && basename !== rawPath) next.set(basename, fresh);
-          return next;
-        });
-      })
-      .catch(() => {});
+    const path = toRelativePath(rawPath, root);
+    const buf = fileBuffersRef.current.get(path);
+    if (!buf || !sameRoot(buf.root, root)) return;
+    if (buf.dirty) void checkForConflict(path);
+    else void loadBuffer(path);
+  }
+
+  async function checkForConflict(path: string) {
+    // Our own save also reports a change; let it finish and record its version.
+    await savesRef.current.get(path);
+    const buf = fileBuffersRef.current.get(path);
+    if (!buf?.dirty) return;
+    const epoch = editorEpochRef.current;
+    const { ok, data } = await readWorkspaceFile(path, buf.root ?? null).catch(() => ({ ok: false, data: null as any }));
+    if (!ok || epoch !== editorEpochRef.current) return;
+    const now = fileBuffersRef.current.get(path);
+    if (now?.dirty && now.version !== data.version && now.content !== data.content) setDiskConflictPath(path);
+  }
+
+  /**
+   * Shows a conversation's own tabs and unsaved edits. Everything else is read
+   * from disk again by reloadOpenFiles once its folder is open.
+   */
+  function restoreEditor(
+    saved: { openTabs: EditorTab[]; activeTabIndex: number; fileBuffers: ReadonlyMap<string, FileBuffer> } | null,
+    root: string | null,
+  ) {
+    editorEpochRef.current += 1;
+    unsavedPromptRef.current?.settle("cancel");
+    setDiskConflictPath(null);
+    const tabs = saved?.openTabs ?? [];
+    setOpenTabs(tabs);
+    setActiveTabIndex(Math.min(saved?.activeTabIndex ?? -1, tabs.length - 1));
+    setFileBuffers(withLoadingBuffers(tabs, saved?.fileBuffers ?? new Map(), root));
+  }
+
+  function reloadOpenFiles(root: string) {
+    for (const [path, buf] of fileBuffersRef.current) {
+      // Buffers from before folders were recorded belong to the conversation's own.
+      if (!buf.dirty || buf.root == null) patchBuffer(path, (b) => ({ ...b, root }));
+      if (!buf.dirty) void loadBuffer(path);
+    }
   }
 
   const updateActiveTabScroll = useCallback((scrollTop: number) => {
@@ -126,6 +215,9 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
   const loadWorkspaceFilesRef = useRef(loadWorkspaceFiles);
   loadWorkspaceFilesRef.current = loadWorkspaceFiles;
 
+  const refreshFileBufferRef = useRef(refreshFileBuffer);
+  refreshFileBufferRef.current = refreshFileBuffer;
+
   const flushPendingWatchPaths = useCallback(() => {
     const root = workspaceRoot;
     if (!root) return;
@@ -134,26 +226,13 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
     // A path the tree doesn't know yet means something was created outside
     // the editor (Mini Me's builds, a terminal, another app): refresh the tree.
     const known = new Set(workspaceFilesRef.current.map((f) => f.path));
-    if (paths.some((p) => !known.has(p.replace(/\\/g, "/")) && !ignoreWorkspaceEventsRef.current.has(p.replace(/\\/g, "/")))) {
+    if (paths.some((p) => !known.has(p))) {
       loadWorkspaceFilesRef.current(root).catch(() => {});
     }
-    for (const relRaw of paths) {
-      const norm = relRaw.replace(/\\/g, "/");
-      if (ignoreWorkspaceEventsRef.current.has(norm)) continue;
-      setFileBuffers((prev) => {
-        const keys = [...prev.keys()];
-        const matchKey =
-          keys.find((k) => k === norm || k.endsWith("/" + norm)) ??
-          keys.find((k) => toRelativePath(k, root) === norm);
-        if (!matchKey) return prev;
-        const buf = prev.get(matchKey);
-        if (buf?.dirty) {
-          Promise.resolve().then(() => setDiskConflictPath(matchKey));
-        } else {
-          Promise.resolve().then(() => refreshFileBuffer(matchKey, root));
-        }
-        return prev;
-      });
+    const open = [...fileBuffersRef.current.keys()];
+    for (const p of paths) {
+      const path = open.find((k) => k.replace(/\\/g, "/") === p);
+      if (path) refreshFileBufferRef.current(path, root);
     }
   }, [workspaceRoot]);
 
@@ -192,59 +271,20 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
   }, [workspaceRoot, flushPendingWatchPaths]);
 
   function openFileTab(rawPath: string) {
-    const path = workspaceRoot && rawPath.startsWith(workspaceRoot)
-      ? rawPath.slice(workspaceRoot.length).replace(/^\/+/, "")
-      : rawPath;
-    // If already open, just activate
-    const existingIdx = openTabs.findIndex((t) => t.kind === "file" && t.path === path);
+    const root = workspaceRoot;
+    const path = toRelativePath(rawPath, root);
+    const existingIdx = openTabsRef.current.findIndex((t) => t.kind === "file" && t.path === path);
     if (existingIdx >= 0) {
       setActiveTabIndex(existingIdx);
-      return;
+    } else {
+      setOpenTabs((prev) => [...prev, { kind: "file" as const, path }]);
+      setActiveTabIndex(openTabsRef.current.length - 1);
     }
-    // Append + activate. Avoid calling another setter inside an updater (anti-pattern
-    // that breaks under strict-mode double-render). Compute the new length from the
-    // current snapshot before queuing the updates.
-    const newIndex = openTabs.length;
-    console.log("[openFileTab] opening", path, "as tab", newIndex);
-    setOpenTabs((prev) => [...prev, { kind: "file" as const, path }]);
-    setActiveTabIndex(newIndex);
-    // Mark loading and fetch
-    setFileBuffers((prev) => {
-      const next = new Map(prev);
-      next.set(path, { content: "", dirty: false, loading: true });
-      return next;
-    });
-    readWorkspaceFile(path, workspaceRoot)
-      .then(({ ok, status, data }) => {
-        const errorMsg = !ok
-          ? `${status}: ${data?.error ?? "request failed"}`
-          : (typeof data?.content !== "string" ? (data?.error ?? "no content in response") : null);
-        setFileBuffers((prev) => {
-          const next = new Map(prev);
-          const existing = next.get(path);
-          // Apply the load result when:
-          //   - no buffer exists yet
-          //   - the buffer is still in loading state (any "dirty" was spurious,
-          //     set by the editor reflecting our own placeholder content)
-          //   - the user hasn't actually started editing (dirty=false)
-          if (!existing || existing.loading || !existing.dirty) {
-            next.set(path, {
-              content: typeof data?.content === "string" ? data.content : "",
-              dirty: false,
-              loading: false,
-              error: errorMsg ?? undefined,
-            });
-          }
-          return next;
-        });
-      })
-      .catch((err) => {
-        setFileBuffers((prev) => {
-          const next = new Map(prev);
-          next.set(path, { content: "", dirty: false, loading: false, error: err instanceof Error ? err.message : String(err) });
-          return next;
-        });
-      });
+    if (!fileBuffersRef.current.has(path)) {
+      setFileBuffers((prev) => new Map(prev).set(path, { content: "", dirty: false, loading: true, root }));
+    }
+    // Also for a file that was already open: it may have changed since.
+    void loadBuffer(path);
   }
 
   async function handleApplyWorkspaceEdit(edit: LspWorkspaceEdit): Promise<void> {
@@ -268,15 +308,15 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
     for (const { uri, edits } of groups) {
       // LSP URIs are file://… ; convert to absolute path, then to workspace-relative.
       const absPath = decodeURIComponent(uri.replace(/^file:\/\//, ""));
-      const relPath = absPath.startsWith(workspaceRoot)
-        ? absPath.slice(workspaceRoot.length).replace(/^\/+/, "")
-        : absPath;
+      const relPath = toRelativePath(absPath, workspaceRoot);
 
       // Pull current content from the open buffer; otherwise read from disk.
       let current: string;
-      const buffered = fileBuffers.get(relPath)?.content;
-      if (buffered !== undefined) {
-        current = buffered;
+      let base: FileBuffer;
+      const buffered = fileBuffersRef.current.get(relPath);
+      if (buffered && !buffered.loading && !buffered.error) {
+        current = buffered.content;
+        base = buffered;
       } else {
         const res = await readWorkspaceFile(relPath, workspaceRoot);
         if (!res.ok || typeof res.data?.content !== "string") {
@@ -284,6 +324,7 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
           continue;
         }
         current = res.data.content;
+        base = { content: current, dirty: false, loading: false, root: workspaceRoot, version: res.data.version };
       }
 
       const next = applyEditsToText(current, edits);
@@ -291,7 +332,7 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
 
       setFileBuffers((prev) => {
         const map = new Map(prev);
-        map.set(relPath, { content: next, dirty: true, loading: false });
+        map.set(relPath, { ...base, content: next, dirty: true });
         return map;
       });
 
@@ -338,33 +379,78 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
     setActiveTabIndex(newIndex);
   }
 
-  function closeTab(index: number) {
-    const closedTab = openTabs[index];
+  /** Removes a tab and its buffer, unsaved edits included: ask first (closeTab does). */
+  function removeTab(tab: EditorTab) {
+    const index = openTabsRef.current.indexOf(tab);
+    if (index < 0) return;
     setOpenTabs((prev) => prev.filter((_, i) => i !== index));
-    const newLength = openTabs.length - 1;
+    const newLength = openTabsRef.current.length;
     setActiveTabIndex((curIdx) => {
       if (newLength <= 0) return -1;
       if (index < curIdx) return curIdx - 1;
       if (index === curIdx) return Math.min(curIdx, newLength - 1);
       return curIdx;
     });
-    // Free the in-memory buffer (all key aliases written by refreshFileBuffer)
-    // unless it holds unsaved edits — otherwise long editing sessions
-    // accumulate every opened file's full text.
-    if (closedTab?.kind === "file") {
-      const rel = toRelativePath(closedTab.path, workspaceRoot);
-      const basename = closedTab.path.split("/").filter(Boolean).pop() ?? closedTab.path;
+    if (tab.kind === "file") {
       setFileBuffers((prev) => {
-        const buf =
-          prev.get(rel) ?? prev.get(closedTab.path) ?? prev.get(basename) ?? null;
-        if (!buf || buf.dirty) return prev;
         const next = new Map(prev);
-        next.delete(rel);
-        next.delete(closedTab.path);
-        next.delete(basename);
+        next.delete(tab.path);
         return next;
       });
     }
+  }
+
+  async function closeTab(index: number) {
+    const tab = openTabsRef.current[index];
+    if (!tab) return;
+    if (tab.kind === "file" && !(await confirmUnsaved([tab.path]))) return;
+    // The tab object may have been replaced meanwhile (its scroll position is kept on it).
+    const now = tab.kind === "file"
+      ? openTabsRef.current.find((t) => t.kind === "file" && t.path === tab.path)
+      : tab;
+    if (now) removeTab(now);
+  }
+
+  // ─── Unsaved edits ──────────────────────────────────────────────────────────
+  const unsavedPromptRef = useRef<UnsavedPrompt | null>(null);
+
+  /** Settles unsaved edits before they'd be dropped. True when it's fine to go on. */
+  async function confirmUnsaved(paths: string[]): Promise<boolean> {
+    const unsaved = paths.filter((p) => fileBuffersRef.current.get(p)?.dirty);
+    if (unsaved.length === 0) return true;
+    const epoch = editorEpochRef.current;
+    unsavedPromptRef.current?.settle("cancel");
+    const choice = await new Promise<"save" | "discard" | "cancel">((resolve) => {
+      const prompt: UnsavedPrompt = {
+        paths: unsaved,
+        settle: (answer) => {
+          unsavedPromptRef.current = null;
+          setUnsavedPrompt(null);
+          resolve(answer);
+        },
+      };
+      unsavedPromptRef.current = prompt;
+      setUnsavedPrompt(prompt);
+    });
+    if (choice === "cancel" || epoch !== editorEpochRef.current) return false;
+    if (choice === "discard") return true;
+    for (const path of unsaved) {
+      const result = await saveFile(path);
+      if (result === "conflict" || result === "failed") return false;
+    }
+    // Typed in while it was being saved: not on disk, so don't close it.
+    return epoch === editorEpochRef.current && !unsaved.some((p) => fileBuffersRef.current.get(p)?.dirty);
+  }
+
+  /** For opening another folder: see FolderChangeGuard. */
+  const confirmLeaveFolder = () => confirmUnsaved([...fileBuffersRef.current.keys()]);
+
+  function closeFileTabs() {
+    for (const tab of openTabsRef.current) {
+      if (tab.kind === "file") removeTab(tab);
+    }
+    setFileBuffers(new Map());
+    setDiskConflictPath(null);
   }
 
   function reorderTabs(fromIndex: number, toIndex: number) {
@@ -391,101 +477,141 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
     });
   }
 
-  async function saveAgentFile() {
-    if (!activeFilePath || !activeBuffer) return;
+  // Saves run one at a time per file: a second ⌘S waits for the first, so it
+  // compares against the version that one wrote.
+  const savesRef = useRef<Map<string, Promise<SaveResult>>>(new Map());
+
+  function saveFile(path: string): Promise<SaveResult> {
+    const before = savesRef.current.get(path) ?? Promise.resolve();
+    const save: Promise<SaveResult> = before.then(() => writeBuffer(path)).finally(() => {
+      if (savesRef.current.get(path) === save) savesRef.current.delete(path);
+    });
+    savesRef.current.set(path, save);
+    return save;
+  }
+
+  function saveFailed(path: string, reason: string): SaveResult {
+    showNotice({ tone: "error", text: i18n.t("unsaved.saveFailed", { file: nameOf(path), reason }) });
+    return "failed";
+  }
+
+  async function writeBuffer(path: string): Promise<SaveResult> {
+    const buf = fileBuffersRef.current.get(path);
+    // Nothing of the user's to write. A file that is still loading has no text
+    // yet, and saving it would empty the file.
+    if (!buf || buf.loading || !buf.dirty) return "unchanged";
+    if (buf.editable === false) {
+      showNotice({ tone: "error", text: i18n.t("unsaved.notText", { file: nameOf(path) }) });
+      return "failed";
+    }
+    const root = buf.root ?? null;
+    if (!root) return saveFailed(path, i18n.t("unsaved.noFolder"));
+    const epoch = editorEpochRef.current;
 
     // Format-on-save — only for known languages, and only if the user hasn't
     // disabled it via Settings → General. Falls back to the original content
     // if Prettier throws (syntax error, etc.).
-    let content = activeBuffer.content;
-    const ext = activeFilePath.split(".").pop()?.toLowerCase() ?? "";
+    let content = buf.content;
+    const ext = path.split(".").pop()?.toLowerCase() ?? "";
     if (getFormatOnSave() && isFormattable(ext)) {
       content = await formatBeforeSave(content, ext);
     }
 
-    await fetch("/api/workspace/files", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        path: activeFilePath,
-        content,
-        ...(workspaceRoot ? { root: workspaceRoot } : {}),
-      }),
-    });
+    let res: Response;
+    let data: any;
+    try {
+      const put = () => fetch("/api/workspace/files", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path, content, root, baseVersion: buf.version ?? UNKNOWN_VERSION }),
+      });
+      res = await put();
+      if (res.status === 403 && sameRoot(root, workspaceRootRef.current)) {
+        // The server forgot the open folder (it restarted): announce it again,
+        // like reads do.
+        await fetch("/api/workspace/files", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ root }),
+        });
+        res = await put();
+      }
+      data = await res.json().catch(() => ({}));
+    } catch {
+      return saveFailed(path, i18n.t("unsaved.saveUnreachable"));
+    }
+    if (res.status === 409) {
+      if (epoch === editorEpochRef.current) setDiskConflictPath(path);
+      return "conflict";
+    }
+    if (!res.ok) return saveFailed(path, data?.error ?? `error ${res.status}`);
 
-    setFileBuffers((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(activeFilePath!);
-      if (existing) next.set(activeFilePath!, { ...existing, content, dirty: false });
-      return next;
-    });
-    await loadWorkspaceFiles();
+    if (epoch === editorEpochRef.current) {
+      patchBuffer(path, (now) => {
+        if (!sameRoot(now.root, root)) return now;
+        const saved = { ...now, version: data.version, error: undefined };
+        // Anything typed while the save ran stays, and stays unsaved.
+        return now.content === buf.content ? { ...saved, content, dirty: false } : saved;
+      });
+    }
+    loadWorkspaceFilesRef.current().catch(() => {});
 
     // Fire-and-forget incremental index update — the route is a no-op if
     // indexing is disabled, and we don't want save latency to depend on it.
-    if (workspaceRoot && activeFilePath) {
-      fetch("/api/index/update-file", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceRoot, path: activeFilePath }),
-      }).catch(() => {});
-    }
+    fetch("/api/index/update-file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceRoot: root, path }),
+    }).catch(() => {});
+    return "saved";
+  }
+
+  async function saveAgentFile(): Promise<void> {
+    const tab = openTabsRef.current[activeTabIndexRef.current];
+    if (tab?.kind === "file") await saveFile(tab.path);
   }
 
   /** The editor's text changed: mark the active file's buffer dirty with it. */
   function updateActiveFileContent(value: string) {
     if (!activeFilePath) return;
-    setFileBuffers((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(activeFilePath) ?? { content: "", dirty: false, loading: false };
-      next.set(activeFilePath, { content: value, dirty: true, loading: existing.loading });
-      return next;
-    });
+    patchBuffer(activeFilePath, (buf) =>
+      buf.loading || buf.content === value ? buf : { ...buf, content: value, dirty: true });
   }
 
+  /** Take the file on disk, giving up the edits. If it can't be read, they stay. */
   async function handleDiskConflictReload() {
-    const key = diskConflictPath;
-    if (!key || !workspaceRoot) {
-      setDiskConflictPath(null);
+    const path = diskConflictPath;
+    setDiskConflictPath(null);
+    const buf = path ? fileBuffersRef.current.get(path) : null;
+    if (!path || !buf) return;
+    const epoch = editorEpochRef.current;
+    const { ok, data } = await readWorkspaceFile(path, buf.root ?? null).catch(() => ({ ok: false, data: null as any }));
+    if (epoch !== editorEpochRef.current) return;
+    if (!ok) {
+      showNotice({ tone: "error", text: i18n.t("unsaved.reloadFailed", { file: nameOf(path) }) });
       return;
     }
-    const rel = toRelativePath(key, workspaceRoot) || key;
-    ignoreWorkspaceEventsRef.current.add(rel);
-    setTimeout(() => {
-      ignoreWorkspaceEventsRef.current.delete(rel);
-    }, 1200);
-    const { ok, data } = await readWorkspaceFile(rel, workspaceRoot);
-    if (ok && typeof data?.content === "string") {
-      setFileBuffers((prev) => {
-        const next = new Map(prev);
-        for (const k of prev.keys()) {
-          if (k === key || k === rel || k.endsWith("/" + rel) || toRelativePath(k, workspaceRoot) === rel) {
-            next.set(k, { content: data.content, dirty: false, loading: false });
-          }
-        }
-        return next;
-      });
-    }
-    setDiskConflictPath(null);
+    patchBuffer(path, (now) => ({ ...now, content: data.content, version: data.version, dirty: false, error: undefined }));
   }
 
-  function handleDiskConflictKeep() {
-    const key = diskConflictPath;
-    if (key && workspaceRoot) {
-      const rel = toRelativePath(key, workspaceRoot) || key;
-      ignoreWorkspaceEventsRef.current.add(rel);
-      setTimeout(() => ignoreWorkspaceEventsRef.current.delete(rel), 1000);
-    }
+  /** Keep the editor's text: from here on it counts as based on the file as it is now. */
+  async function handleDiskConflictKeep() {
+    const path = diskConflictPath;
     setDiskConflictPath(null);
+    const buf = path ? fileBuffersRef.current.get(path) : null;
+    if (!path || !buf) return;
+    const epoch = editorEpochRef.current;
+    const { ok, data } = await readWorkspaceFile(path, buf.root ?? null).catch(() => ({ ok: false, data: null as any }));
+    if (ok && epoch === editorEpochRef.current) patchBuffer(path, (now) => ({ ...now, version: data.version }));
   }
 
   return {
     openTabs,
-    setOpenTabs,
     activeTabIndex,
     setActiveTabIndex,
     fileBuffers,
-    setFileBuffers,
+    restoreEditor,
+    reloadOpenFiles,
     activeFilePath,
     activeBuffer,
     workspaceFilesRef,
@@ -500,6 +626,9 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
     reorderTabs,
     saveAgentFile,
     updateActiveFileContent,
+    unsavedPrompt,
+    confirmLeaveFolder,
+    closeFileTabs,
     diskConflictPath,
     handleDiskConflictReload,
     handleDiskConflictKeep,

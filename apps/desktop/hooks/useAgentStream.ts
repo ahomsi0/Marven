@@ -657,6 +657,11 @@ export function useAgentStream({
     setError(null);
   }, []);
 
+  /** Puts a cleared thread back in front of whatever came after it; a running turn carries on. */
+  const prependMessages = useCallback((older: AgentMessage[]) => {
+    setMessages((prev) => [...older, ...prev]);
+  }, []);
+
   // Used when switching between agent conversations — aborts any in-flight
   // stream first (bumping the generation so its queued handlers no-op) and
   // restores the full message thread of the conversation we're switching to.
@@ -752,7 +757,7 @@ export function useAgentStream({
   }, [send]);
 
   return {
-    messages, isRunning, error, send, stop, clearMessages, loadMessages, injectAssistantMessage,
+    messages, isRunning, error, send, stop, clearMessages, prependMessages, loadMessages, injectAssistantMessage,
     liveTerminalOutput, checkpoints, approve,
   };
 }

@@ -134,6 +134,23 @@ const en = {
     imagesNotSent: "This model can't see images — they won't be sent. Pick a vision model like llava or gemma3.",
     pageAttachment: "Page: {{title}}",
   },
+  unsaved: {
+    title: "Save your changes?",
+    body: "These edits aren't on disk yet:",
+    more: "…and {{n}} more",
+    discard: "Don't save",
+    saveFailed: "{{file}} wasn't saved: {{reason}}",
+    saveUnreachable: "Marven's local server didn't answer.",
+    notText: "{{file}} isn't a text file, so your edit can't be saved.",
+    reloadFailed: "Couldn't read {{file}} from disk, so your edits were kept.",
+    noFolder: "No folder is open.",
+    folderFailed: "Couldn't open {{folder}}. It may have been moved, renamed or deleted.",
+  },
+  cleared: {
+    chat: "Chat cleared.",
+    agent: "Agent conversation cleared.",
+    undo: "Undo",
+  },
   memoryToast: {
     remembered: "Remembered: {{text}}",
     undo: "Undo",

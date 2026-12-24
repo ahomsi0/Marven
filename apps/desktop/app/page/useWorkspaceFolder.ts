@@ -1,11 +1,41 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Conversation, ConversationMode, WorkspaceFile } from "@/types";
+import i18n from "@/lib/i18n";
+import { sameRoot } from "@/lib/editorBuffers";
+import { showNotice } from "@/lib/notices";
 import type { Setter } from "./chatHelpers";
+
+/** What the editor does when the user opens another folder. */
+export interface FolderChangeGuard {
+  /** Settles unsaved edits; false when the user would rather stay. */
+  confirmLeave: () => Promise<boolean>;
+  /** Closes the previous folder's files. */
+  closeFiles: () => void;
+}
 
 interface WorkspaceFolderArgs {
   activeConversationId: string | null;
   activeMode: ConversationMode;
   setConversations: Setter<Conversation[]>;
+  /** Filled in by the page once the editor exists (it needs this hook's folder). */
+  folderChangeGuardRef: MutableRefObject<FolderChangeGuard | null>;
+}
+
+const SLOW_FOLDER_MS = 250;
+
+/** Registers a folder with the server and makes it the active one; null closes it. */
+async function announceFolder(root: string | null): Promise<{ ok: boolean; root: string | null }> {
+  try {
+    const res = await fetch("/api/workspace/files", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ root }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, root: typeof data?.root === "string" ? data.root : root };
+  } catch {
+    return { ok: false, root };
+  }
 }
 
 /**
@@ -13,10 +43,15 @@ interface WorkspaceFolderArgs {
  * folders, opening one (dialog or typed path), reading files from it, and
  * reindexing it when it changes.
  */
-export function useWorkspaceFolder({ activeConversationId, activeMode, setConversations }: WorkspaceFolderArgs) {
+export function useWorkspaceFolder({ activeConversationId, activeMode, setConversations, folderChangeGuardRef }: WorkspaceFolderArgs) {
   // ─── Agent workspace ────────────────────────────────────────────────────────
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[]>([]);
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
+  const workspaceRootRef = useRef(workspaceRoot);
+  workspaceRootRef.current = workspaceRoot;
+  // Bumped by every folder change, so one that finishes late (a slow disk, a
+  // quick switch between agents) can't replace the folder chosen after it.
+  const folderChangeRef = useRef(0);
   const [recentWorkspaces, setRecentWorkspaces] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try { return JSON.parse(localStorage.getItem("marven-recent-workspaces") ?? "[]"); }
@@ -54,11 +89,7 @@ export function useWorkspaceFolder({ activeConversationId, activeMode, setConver
         // The index routes only serve folders the server knows were opened. On
         // startup this can run before the restored folder is re-announced.
         if (res.status === 403 && !cancelled) {
-          await fetch("/api/workspace/files", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ root: workspaceRoot }),
-          });
+          await announceFolder(workspaceRoot);
           if (!cancelled) await runFull();
         }
       } catch {
@@ -90,65 +121,94 @@ export function useWorkspaceFolder({ activeConversationId, activeMode, setConver
     if (first.ok) return first;
     const recoverableRoot = root ?? workspaceRoot;
     if (recoverableRoot && first.data?.error && /workspace/i.test(first.data.error)) {
-      await fetch("/api/workspace/files", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ root: recoverableRoot }),
-      });
+      await announceFolder(recoverableRoot);
       return doRead();
     }
     return first;
   }
 
-  // `rootHint` is the folder the caller just opened: right after
-  // setWorkspaceRoot() this closure still sees the previous root, so the
-  // recovery below would otherwise have nothing to re-announce.
+  // Lists the open folder's files. Asks for that folder by name: the server's
+  // active one can belong to another window (Mini Me's builds).
   async function loadWorkspaceFiles(rootHint?: string) {
-    const knownRoot = rootHint ?? workspaceRoot;
-    let res = await fetch("/api/workspace/files");
-    let data = await res.json();
-
-    // If the server forgot the workspace root (e.g. dev-mode hot reload) but the
-    // client still knows it, re-set it server-side and refetch. Keeps the agent
-    // workspace from collapsing back to the landing page after agent writes.
-    if (!data.root && knownRoot) {
-      await fetch("/api/workspace/files", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ root: knownRoot }),
-      });
-      res = await fetch("/api/workspace/files");
-      data = await res.json();
-    }
-
-    const files: WorkspaceFile[] = data.files ?? [];
-    setWorkspaceFiles(files);
-    // Only adopt the server's root if it provided one — never wipe a known client root
-    if (data.root) setWorkspaceRoot(data.root);
+    const root = rootHint ?? workspaceRootRef.current;
+    if (!root) return;
+    const change = folderChangeRef.current;
+    const list = () => fetch(`/api/workspace/files?${new URLSearchParams({ root })}`);
+    let res = await list();
+    // The server forgot the folder (a restart, a dev-mode hot reload).
+    if (res.status === 403 && (await announceFolder(root)).ok) res = await list();
+    if (!res.ok) return;
+    const data = await res.json();
+    if (change === folderChangeRef.current) setWorkspaceFiles(data.files ?? []);
   }
 
+  function folderFailed(folderPath: string) {
+    showNotice({ tone: "error", text: i18n.t("unsaved.folderFailed", { folder: folderPath }) });
+  }
+
+  /** The user picked a folder: settle unsaved edits, then swap folder, files and tabs together. */
   async function openWorkspaceFolder(folderPath: string) {
-    const res = await fetch("/api/workspace/files", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ root: folderPath }),
-    });
-    if (res.ok) {
-      setWorkspaceRoot(folderPath);
-      await loadWorkspaceFiles(folderPath);
-      setRecentWorkspaces((prev) => {
-        const next = [folderPath, ...prev.filter((p) => p !== folderPath)].slice(0, 25);
-        try { localStorage.setItem("marven-recent-workspaces", JSON.stringify(next)); } catch {}
-        return next;
-      });
-      // Persist the folder choice to the active agent conversation so it
-      // re-opens automatically next time the user switches back.
-      if (activeConversationId && activeMode === "agent") {
-        setConversations((prev) =>
-          prev.map((c) => (c.id === activeConversationId ? { ...c, workspaceRoot: folderPath } : c))
-        );
-      }
+    const guard = folderChangeGuardRef.current;
+    const leaving = !sameRoot(folderPath, workspaceRootRef.current);
+    if (leaving && guard && !(await guard.confirmLeave())) return;
+    const change = ++folderChangeRef.current;
+    const opened = await announceFolder(folderPath);
+    if (change !== folderChangeRef.current) return;
+    if (!opened.ok || !opened.root) {
+      folderFailed(folderPath);
+      return;
     }
+    const root = opened.root;
+    if (!sameRoot(root, workspaceRootRef.current)) {
+      guard?.closeFiles();
+      setWorkspaceFiles([]);
+    }
+    setWorkspaceRoot(root);
+    setRecentWorkspaces((prev) => {
+      const next = [root, ...prev.filter((p) => p !== root)].slice(0, 25);
+      try { localStorage.setItem("marven-recent-workspaces", JSON.stringify(next)); } catch {}
+      return next;
+    });
+    // Persist the folder choice to the active agent conversation so it
+    // re-opens automatically next time the user switches back.
+    if (activeConversationId && activeMode === "agent") {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === activeConversationId ? { ...c, workspaceRoot: root } : c))
+      );
+    }
+    await loadWorkspaceFiles(root);
+  }
+
+  /**
+   * Another agent conversation was opened: show its folder, or none. A folder
+   * that's gone closes the previous one too, so nothing reads, writes or runs
+   * in the wrong project. Returns the folder once it's open.
+   */
+  async function restoreWorkspaceFolder(folderPath: string | null): Promise<string | null> {
+    const change = ++folderChangeRef.current;
+    const close = () => {
+      if (change !== folderChangeRef.current) return;
+      setWorkspaceRoot(null);
+      setWorkspaceFiles([]);
+    };
+    if (!folderPath) close();
+    // Normally the next folder is open within milliseconds, so the previous one
+    // stays up to avoid a flicker, but not while waiting for a slow disk.
+    const slow = setTimeout(() => {
+      if (!sameRoot(folderPath, workspaceRootRef.current)) close();
+    }, SLOW_FOLDER_MS);
+    const opened = await announceFolder(folderPath);
+    clearTimeout(slow);
+    if (change !== folderChangeRef.current || !folderPath) return null;
+    if (!opened.ok || !opened.root) {
+      close();
+      folderFailed(folderPath);
+      await announceFolder(null);
+      return null;
+    }
+    setWorkspaceRoot(opened.root);
+    await loadWorkspaceFiles(opened.root).catch(() => {});
+    return change === folderChangeRef.current ? opened.root : null;
   }
 
   function handleOpenFolder() {
@@ -172,13 +232,12 @@ export function useWorkspaceFolder({ activeConversationId, activeMode, setConver
 
   return {
     workspaceFiles,
-    setWorkspaceFiles,
     workspaceRoot,
-    setWorkspaceRoot,
     recentWorkspaces,
     readWorkspaceFile,
     loadWorkspaceFiles,
     openWorkspaceFolder,
+    restoreWorkspaceFolder,
     handleOpenFolder,
     folderInputVisible,
     setFolderInputVisible,

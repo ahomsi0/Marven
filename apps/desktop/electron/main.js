@@ -24,6 +24,7 @@ const { withAppCsp } = require('./appCsp');
 const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
 const { createNotch } = require('./notch');
+const { appMenuTemplate } = require('./appMenu');
 const projectServer = require('./projectServer');
 const linuxDisplay = require('./linuxDisplay');
 const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
@@ -1541,6 +1542,7 @@ app.on('before-quit', (e) => {
 });
 
 app.whenReady().then(async () => {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate({ isPackaged: app.isPackaged })));
   // The XWayland relaunch made it this far: it worked.
   if (relaunchedIntoXWayland) removeXWaylandMarker();
   // Decrypt the API keys (and encrypt any still in plaintext) before anything

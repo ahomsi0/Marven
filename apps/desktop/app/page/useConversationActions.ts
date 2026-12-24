@@ -14,6 +14,7 @@ import {
   type PendingVersion,
 } from "@/lib/messageVersions";
 import i18n from "@/lib/i18n";
+import { showNotice } from "@/lib/notices";
 import { createMessage, mergeUsage, zeroUsage, type Setter } from "./chatHelpers";
 
 interface ConversationActionsArgs {
@@ -206,15 +207,33 @@ export function useConversationActions({
     });
   }, []);
 
+  /** Empties the shown chat, offering to bring it back. */
   function handleClearChat() {
-    if (!activeConversationId) return;
-    upsertConversation(activeConversationId, (conv) => ({
+    if (!activeConversationId || !activeConversation || activeConversation.messages.length === 0) return;
+    const convId = activeConversationId;
+    // A reply cut off by the clear must not come back still "typing".
+    const cleared = activeConversation.messages.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m));
+    const usage = activeConversation.tokenUsage ?? zeroUsage("actual");
+    upsertConversation(convId, (conv) => ({
       ...conv,
       messages: [],
       tokenUsage: zeroUsage("actual"),
       updatedAt: new Date().toISOString(),
     }));
     setChatTokenUsage(zeroUsage("actual"));
+    showNotice({
+      text: i18n.t("cleared.chat"),
+      action: {
+        label: i18n.t("cleared.undo"),
+        // Anything said since the clear stays, after the restored messages.
+        run: () => upsertConversation(convId, (conv) => ({
+          ...conv,
+          messages: [...cleared, ...conv.messages],
+          tokenUsage: conv.messages.length ? mergeUsage(usage, conv.tokenUsage ?? zeroUsage("actual")) : usage,
+          updatedAt: new Date().toISOString(),
+        })),
+      },
+    });
   }
 
   /** Show another version of an edited / retried message. */
