@@ -343,7 +343,7 @@ const settingsEn = {
     notRunning: "Not detected",
     claudeCode: "Your Claude Code",
     claudeCodeHint:
-      "Runs Claude Code installed on this computer, with the account you signed in to it with. Chat only. Marven never sees your sign-in.",
+      "Runs Claude Code installed on this computer, with the account you signed in to it with. Works in chats and agents: in agents, Marven still runs every step and asks for your approval. Uses your Claude plan's limits. Marven never sees your sign-in.",
     claudeCodeReady: "Signed in",
     claudeCodeSignedOut: "Not signed in. Open a terminal, run claude, and sign in.",
     claudeCodeMissing: "Claude Code isn't installed",

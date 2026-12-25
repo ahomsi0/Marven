@@ -153,7 +153,7 @@ interface LoopOptions {
 
 /** Errors worth failing over for — transient capacity issues or a dead model. */
 const FAILOVER_ERROR_RE =
-  /rate limit|429|too many requests|overloaded|capacity|529|\b50[23]\b|model_not_found|does not exist|decommissioned|no longer available|not found|toolss?_not_supported/i;
+  /rate limit|usage limit|429|too many requests|overloaded|capacity|529|\b50[23]\b|model_not_found|does not exist|decommissioned|no longer available|not found|toolss?_not_supported/i;
 
 /** Provider errors that mean the request was longer than the model accepts. */
 const CONTEXT_OVERFLOW_RE =
