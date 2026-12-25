@@ -60,7 +60,6 @@ interface UseAgentStreamOptions {
   conversationId?: string | null;
   memory?: string;
   mcpServers?: MCPServer[];
-  requireWriteApproval?: boolean;
   planMode?: boolean;
   liteAgentMode?: boolean;
   autoVerifyEnabled?: boolean;
@@ -78,7 +77,6 @@ export function useAgentStream({
   conversationId,
   memory,
   mcpServers,
-  requireWriteApproval,
   planMode,
   liteAgentMode,
   autoVerifyEnabled,
@@ -102,6 +100,7 @@ export function useAgentStream({
   const streamGenRef = useRef(0);
   const planPendingCallIdRef = useRef<string | null>(null);
   const planModeOverrideRef = useRef<boolean | null>(null);
+  const lastPlanModeRef = useRef(false);
   // Latest committed thread, readable from stable callbacks (loadMessages
   // needs the outgoing thread at switch time). loadMessages/clearMessages also
   // set it synchronously so a send() in the same tick sees the new thread.
@@ -150,6 +149,8 @@ export function useAgentStream({
       baseMessages?: AgentMessage[];
       /** Set on Marven's own test-and-fix turns: which attempt this is (1-based). */
       autoFixAttempt?: number;
+      /** The folder access to use when it has only just been changed and not rendered yet. */
+      safetyProfile?: AgentSafetyProfile;
     },
   ) => {
     const attachments = opts?.attachments;
@@ -248,6 +249,7 @@ export function useAgentStream({
     // Consume a one-shot planMode override (used when re-triggering after plan approval)
     const effectivePlanMode = planModeOverrideRef.current !== null ? planModeOverrideRef.current : (planMode ?? false);
     planModeOverrideRef.current = null;
+    lastPlanModeRef.current = effectivePlanMode;
     const callIdToTool = new Map<string, string>();
     // Runs that used the browser, ended in main when the agent stream ends
     // (or this turn fails or stops first).
@@ -285,7 +287,7 @@ export function useAgentStream({
       const res = await fetch("/api/agent/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, history, provider, model, workspaceRoot, conversationId, memory, mcpServers: (mcpServers ?? []).filter((s) => s.enabled), requireWriteApproval: requireWriteApproval ?? false, planMode: effectivePlanMode, attachments: attachments ?? [], liteAgentMode, safetyProfile, mentions: mentions ?? [], browsing }),
+        body: JSON.stringify({ prompt, history, provider, model, workspaceRoot, conversationId, memory, mcpServers: (mcpServers ?? []).filter((s) => s.enabled), planMode: effectivePlanMode, attachments: attachments ?? [], liteAgentMode, safetyProfile: opts?.safetyProfile ?? safetyProfile, mentions: mentions ?? [], browsing }),
         signal: abort.signal,
       });
       if (!res.ok) {
@@ -342,8 +344,8 @@ export function useAgentStream({
             toolCalls: (msg.toolCalls ?? []).map((tc) => {
               if (tc.callId !== event.callId) return tc;
               const nextStatus: ToolCallState["status"] =
-                tc.status === "awaiting_approval" ? "rejected" : "done";
-              return { ...tc, status: nextStatus, output: event.output };
+                tc.status === "awaiting_approval" || event.blocked ? "rejected" : "done";
+              return { ...tc, status: nextStatus, output: event.output, ...(event.blocked ? { blocked: event.blocked } : {}) };
             }),
           }));
           return;
@@ -731,7 +733,7 @@ export function useAgentStream({
         ),
       }));
     }
-    // The server didn't take the approval (e.g. it had already timed out), so
+    // The server didn't take the approval (e.g. the run had already ended), so
     // the call isn't running on: put the card back so the result that follows
     // is labelled for what happened. Only if no result has landed meanwhile.
     const undoRunning = () => {
@@ -761,8 +763,15 @@ export function useAgentStream({
     }
   }, [send]);
 
+  /** Carries on with a turn that was stopped by a read-only folder, now that the user has allowed edits. */
+  const resumeBlocked = useCallback((prompt: string, access: AgentSafetyProfile) => {
+    // A plan that was already approved isn't asked for again.
+    planModeOverrideRef.current = lastPlanModeRef.current;
+    return send(prompt, { safetyProfile: access });
+  }, [send]);
+
   return {
-    messages, isRunning, error, send, stop, clearMessages, updateMessages, loadMessages, injectAssistantMessage,
+    messages, isRunning, error, send, resumeBlocked, stop, clearMessages, updateMessages, loadMessages, injectAssistantMessage,
     liveTerminalOutput, checkpoints, approve,
   };
 }

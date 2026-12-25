@@ -2,7 +2,7 @@ import type { AgentEvent, ApprovalScope, BrowserAction, BrowserResult, BrowserTo
 import { executeTool, assertSafePath, READ_FILE_OUTPUT_CAP, rememberScope, writeFileRefusal } from "./tools";
 import type { ProviderStepResult } from "./groq";
 import { readFile, stat } from "fs/promises";
-import { approvalTimedOut, registerApproval, registerScopedApproval } from "./approvals";
+import { registerApproval, registerScopedApproval } from "./approvals";
 import { clipMiddle } from "./clip";
 import { registerBrowserCall } from "./browserBridge";
 import { browserSecretRefusal, isActingBrowserTool, isBrowserTool } from "./browserGate";
@@ -114,6 +114,8 @@ interface LoopOptions {
   /** Workspace-relative files whose whole content is already in the prompt (@-mentions). */
   preReadPaths?: string[];
   safetyProfile?: AgentSafetyProfile;
+  /** Read again before every tool call, so choosing a stricter level applies to a run that has already started. */
+  currentSafetyProfile?: () => AgentSafetyProfile;
   /**
    * MCP tools in this run, by their namespaced tool name. Every call to one
    * needs the user's approval unless the profile is "trusted", and none run
@@ -146,11 +148,11 @@ const CONTEXT_OVERFLOW_RE =
   /context[_ ]length|context window|maximum context|context_length_exceeded|prompt is too long|too many tokens|request too large|reduce the length/i;
 
 /** What the model is told when a call wasn't approved. */
-function rejectionText(callId: string): string {
-  return approvalTimedOut(callId)
-    ? "Not approved: nobody answered the approval request in time. Don't retry it; tell the user what you wanted to do and let them ask again."
-    : "Rejected by user.";
-}
+const REJECTED = "Rejected by user.";
+
+/** What the model is told when it tries to change a folder that is read-only. */
+const READ_ONLY_REFUSAL =
+  "Blocked: this folder is read-only, so nothing was changed or run. Don't retry it or look for another way. In a sentence or two, tell the user what you would change and that the folder is read-only; Marven shows them a button to allow edits.";
 
 function isFailoverEligible(err: Error): boolean {
   return FAILOVER_ERROR_RE.test(err.message);
@@ -233,7 +235,7 @@ async function* runAgentLoopBody(
   const exec = options.executeToolFn ?? executeTool;
   // Direct library callers retain the historical opt-in behavior. The API
   // route always supplies the persisted profile, whose default is safe.
-  const safetyProfile = options.safetyProfile ? normalizeAgentSafetyProfile(options.safetyProfile) : undefined;
+  let safetyProfile = options.safetyProfile ? normalizeAgentSafetyProfile(options.safetyProfile) : undefined;
 
   // Tracks absolute paths the agent has read via read_file this run.
   // Consumed by write_file's read-before-write + size-shrink guards in tools.ts
@@ -306,7 +308,7 @@ async function* runAgentLoopBody(
     }
   }
 
-  // Shows an approval card and waits for the answer (false on timeout).
+  // Shows an approval card and waits for the answer.
   async function* requestApproval(
     callId: string,
     tool: string,
@@ -316,7 +318,7 @@ async function* runAgentLoopBody(
     yield { type: "pending_approval", callId, tool, args, ...(preview ? { preview } : {}) };
     return options._testApprovalResult !== undefined
       ? options._testApprovalResult
-      : await registerApproval(callId, 60_000, options.signal);
+      : await registerApproval(callId, options.signal);
   }
 
   // Ends a call without running it.
@@ -340,9 +342,6 @@ async function* runAgentLoopBody(
   ): AsyncGenerator<AgentEvent, { output: string; image?: ImageAttachment }> {
     const browser = options.browser;
     if (!browser) return { output: "Browser tools are not available in this run." };
-    if (safetyProfile === "read-only" && isActingBrowserTool(tool)) {
-      return { output: "Blocked by the workspace safety profile: this agent is in read-only mode, so it can read pages but not act on them." };
-    }
     const refusal = browserSecretRefusal(tool, args, browser.secrets);
     if (refusal) return { output: refusal };
 
@@ -359,7 +358,7 @@ async function* runAgentLoopBody(
           `Approving lets the agent open pages on ${host} for the rest of this run.`,
         ]);
         if (!(yield* requestApproval(callId, tool, args, preview))) {
-          return { output: approvalTimedOut(callId) ? rejectionText(callId) : BROWSER_DENIED };
+          return { output: BROWSER_DENIED };
         }
         openApprovals.add(host);
       }
@@ -396,7 +395,7 @@ async function* runAgentLoopBody(
       const answer =
         options._testApprovalResult !== undefined
           ? { accept: options._testApprovalResult, scope: options._testApprovalScope ?? "once" }
-          : await registerScopedApproval(callId, 60_000, options.signal);
+          : await registerScopedApproval(callId, options.signal);
       if (!answer.accept) return { output: BROWSER_DENIED };
       if (!approvedHosts.includes(approval.host)) approvedHosts.push(approval.host);
       if (approval.kind === "site" && answer.scope === "site") siteApprovals.add(approval.host);
@@ -443,14 +442,14 @@ async function* runAgentLoopBody(
       return;
     }
 
+    if (options.currentSafetyProfile) safetyProfile = options.currentSafetyProfile();
     const mcpTool = options.mcpTools?.get(tool);
     const changesSomething =
       tool === "write_file" || tool === "apply_patch" || tool === "run_command" || tool === "remember" ||
       isGitMutation(tool) || !!mcpTool || isActingBrowserTool(tool);
     if (safetyProfile === "read-only" && changesSomething) {
-      const rejection = "Blocked by the workspace safety profile: this agent is in read-only mode.";
-      yield { type: "tool_result", callId, output: rejection, truncated: false };
-      history.push({ role: "tool_result", callId, content: rejection });
+      yield { type: "tool_result", callId, output: READ_ONLY_REFUSAL, truncated: false, blocked: "read-only" };
+      history.push({ role: "tool_result", callId, content: READ_ONLY_REFUSAL });
       return;
     }
     // Plan mode: nothing may change before the user approves the plan. Reading
@@ -553,7 +552,7 @@ async function* runAgentLoopBody(
         }
 
         if (!(yield* requestApproval(callId, tool, args, preview))) {
-          yield* refuse(callId, rejectionText(callId));
+          yield* refuse(callId, REJECTED);
           return;
         }
         // The user approved this diff; don't apply the call to a file that
@@ -577,9 +576,9 @@ async function* runAgentLoopBody(
         tool,
         args,
       };
-      const approved = await registerApproval(callId, 60_000, options.signal);
+      const approved = await registerApproval(callId, options.signal);
       if (!approved) {
-        const rejection = rejectionText(callId);
+        const rejection = REJECTED;
         yield {
           type: "tool_result",
           callId,
@@ -610,7 +609,7 @@ async function* runAgentLoopBody(
         ...showHidden(typeof args.command === "string" ? args.command : "").split("\n").map((line) => `  ${line}`),
       ]);
       if (!(yield* requestApproval(callId, tool, args, preview))) {
-        yield* refuse(callId, rejectionText(callId));
+        yield* refuse(callId, REJECTED);
         return;
       }
     }
@@ -625,7 +624,7 @@ async function* runAgentLoopBody(
         formatArgs(args),
       ]);
       if (!(yield* requestApproval(callId, tool, args, preview))) {
-        yield* refuse(callId, rejectionText(callId));
+        yield* refuse(callId, REJECTED);
         return;
       }
     }
@@ -648,7 +647,7 @@ async function* runAgentLoopBody(
           `Approving lets the agent fetch pages from ${host} for the rest of this run.`,
         ]);
         if (!(yield* requestApproval(callId, tool, args, preview))) {
-          yield* refuse(callId, rejectionText(callId));
+          yield* refuse(callId, REJECTED);
           return;
         }
         fetchApprovals.add(host);
@@ -666,7 +665,7 @@ async function* runAgentLoopBody(
         ...content.split("\n").map((line) => `  ${line}`),
       ]);
       if (!(yield* requestApproval(callId, tool, args, preview))) {
-        yield* refuse(callId, rejectionText(callId));
+        yield* refuse(callId, REJECTED);
         return;
       }
     }

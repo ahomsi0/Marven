@@ -16,6 +16,7 @@ export function notifyUser(title: string, body: string): void {
     try {
       const n = new Notification(title, { body });
       n.onerror = requestAttention;
+      n.onclick = () => window.focus();
     } catch {
       requestAttention();
     }

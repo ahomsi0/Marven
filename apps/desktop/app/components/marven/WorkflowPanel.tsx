@@ -1,12 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { AgentMessage, WorkspaceFile } from "@/types";
-import {
-  getRequireWriteApproval,
-  setRequireWriteApproval,
-  setPlanMode,
-} from "@/lib/agentSettings";
 
 type TabKey = "scan" | "timeline" | "review" | "release" | "memory";
 
@@ -61,8 +56,6 @@ interface WorkflowPanelProps {
   files: WorkspaceFile[];
   messages: AgentMessage[];
   isRunning: boolean;
-  planMode?: boolean;
-  onPlanModeChange?: (value: boolean) => void;
   onRunAgentPrompt?: (prompt: string) => void;
   onSelectFile?: (path: string) => void;
   onClose: () => void;
@@ -129,8 +122,6 @@ export function WorkflowPanel({
   files,
   messages,
   isRunning,
-  planMode,
-  onPlanModeChange,
   onRunAgentPrompt,
   onSelectFile,
   onClose,
@@ -144,12 +135,6 @@ export function WorkflowPanel({
   const [verifyOutput, setVerifyOutput] = useState("");
   const [memoryDraft, setMemoryDraft] = useState("");
   const [memorySaved, setMemorySaved] = useState(false);
-  const [writeApproval, setWriteApprovalState] = useState(false);
-
-  useEffect(() => {
-    setWriteApprovalState(getRequireWriteApproval());
-  }, []);
-
   const timeline = useMemo(() => buildTimeline(messages, isRunning), [messages, isRunning]);
   const docs = useMemo(
     () => files.filter((file) => /\.(md|mdx|txt|rst)$/i.test(file.path)).slice(0, 24),
@@ -240,15 +225,6 @@ export function WorkflowPanel({
       setMemorySaved(true);
       window.setTimeout(() => setMemorySaved(false), 1800);
     }
-  }
-
-  function applyPermissionProfile(profile: "read" | "ask" | "auto" | "full") {
-    const nextPlan = profile === "read";
-    const nextApproval = profile === "ask" || profile === "read";
-    setPlanMode(nextPlan);
-    onPlanModeChange?.(nextPlan);
-    setRequireWriteApproval(nextApproval);
-    setWriteApprovalState(nextApproval);
   }
 
   return (
@@ -406,15 +382,6 @@ export function WorkflowPanel({
             {tab === "memory" && (
               <div className="space-y-4">
                 <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-                  <div className="mb-2 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Permission profiles</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <ProfileButton label="Read-only" active={Boolean(planMode) && writeApproval} onClick={() => applyPermissionProfile("read")} />
-                    <ProfileButton label="Ask edits" active={!planMode && writeApproval} onClick={() => applyPermissionProfile("ask")} />
-                    <ProfileButton label="Auto edit" active={!planMode && !writeApproval} onClick={() => applyPermissionProfile("auto")} />
-                    <ProfileButton label="Full flow" active={!planMode && !writeApproval} onClick={() => applyPermissionProfile("full")} />
-                  </div>
-                </div>
-                <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
                   <div className="mb-2 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Project memory</div>
                   <textarea
                     value={memoryDraft}
@@ -473,18 +440,3 @@ function Section({ title, items, onItemClick }: { title: string; items: string[]
   );
 }
 
-function ProfileButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-md border px-2 py-1.5 text-[12px] transition-colors ${
-        active
-          ? "border-[var(--m-accent)]/50 bg-[var(--m-accent)]/10 text-[var(--m-accent)]"
-          : "border-[var(--m-border)] bg-[var(--m-bg)] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}

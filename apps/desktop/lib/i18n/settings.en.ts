@@ -175,17 +175,11 @@ const settingsEn = {
     formatOnSave: "Format on save",
     formatOnSaveHint:
       "Run Prettier on JS/TS, CSS, JSON, Markdown, HTML, and YAML files when saving. Falls back to the original on syntax errors.",
-    requireApproval: "Require approval before writing files",
-    requireApprovalHint:
-      "Show a diff preview and ask before write_file or apply_patch execute. Adds a confirmation step for every agent write.",
+    agentAccess: "What the agent may do",
+    agentAccessHint: "Choose it beside the agent's message box, for each folder: Read only, Ask before changes, or Full access. New folders start read-only.",
     agentBrowsing: "Let the agent use the browser",
     agentBrowsingHint:
       "The agent can open pages in tabs of its own and read them. Clicking and typing on a site, and submitting forms, ask you first. It never fills in passwords or payment details.",
-    safetyProfile: "Agent safety profile",
-    safetyProfileHint: "Controls whether this workspace may write files, run commands, or use MCP tools.",
-    safetyReadOnly: "Read only — no writes, commands, Git, or MCP",
-    safetyAskBeforeWrite: "Ask before writes, commands and Git changes",
-    safetyTrusted: "Trusted — no agent approval prompts",
     autoVerify: "Auto-verify agent changes",
     autoVerifyHint:
       "After the agent edits files, automatically run verification commands in the workspace and show the results inline.",

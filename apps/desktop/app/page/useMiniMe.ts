@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import type { AgentMessage, Conversation, ConversationMode, ImageAttachment, WorkspaceFile } from "@/types";
+import type { AgentMessage, AgentSafetyProfile, Conversation, ConversationMode, ImageAttachment, WorkspaceFile } from "@/types";
 import { createConversation, createConversationWithMode } from "@/lib/storage";
 import { getWakeWordOn } from "@/lib/voice/wakeSetting";
 import { isWorkspaceTrusted, setWorkspaceTrusted } from "@/lib/workspaceTrust";
@@ -106,7 +106,7 @@ interface MiniMeHandoffArgs {
   workspaceRoot: string | null;
   workspaceFiles: WorkspaceFile[];
   workspaceFilesRef: MutableRefObject<WorkspaceFile[]>;
-  workspaceTrusted: boolean;
+  agentAccess: AgentSafetyProfile;
   agentSettingsLoaded: boolean;
   openFileTab: (rawPath: string) => void;
   openPreviewTab: (url: string) => void;
@@ -137,7 +137,7 @@ export function useMiniMeHandoff({
   workspaceRoot,
   workspaceFiles,
   workspaceFilesRef,
-  workspaceTrusted,
+  agentAccess,
   agentSettingsLoaded,
   openFileTab,
   openPreviewTab,
@@ -329,7 +329,7 @@ export function useMiniMeHandoff({
       lastAgentConvId: lastAgentConvIdRef.current,
       mode: activeMode,
       workspaceRoot,
-      workspaceTrusted: workspaceTrusted && isWorkspaceTrusted(pending.root),
+      workspaceTrusted: agentAccess !== "read-only" && isWorkspaceTrusted(pending.root),
       settingsLoaded: agentSettingsLoaded,
       running: agentStreamIsRunning,
       messageCount: agentStreamMessages.length,
@@ -347,7 +347,7 @@ export function useMiniMeHandoff({
       void agentStreamSend(pending.prompt);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeConversationId, activeMode, workspaceRoot, workspaceTrusted, agentSettingsLoaded, agentStreamIsRunning, agentStreamMessages.length, agentStreamSend, autostartCheck]);
+  }, [activeConversationId, activeMode, workspaceRoot, agentAccess, agentSettingsLoaded, agentStreamIsRunning, agentStreamMessages.length, agentStreamSend, autostartCheck]);
 
   return { queueSiteOpen };
 }

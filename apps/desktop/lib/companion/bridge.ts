@@ -51,7 +51,7 @@ export interface HitRect {
   height: number;
 }
 
-/** Settings pages Mini Me may open: AI keys, General (the Agent's safety profile), Mini Me. */
+/** Settings pages Mini Me may open: AI keys, General, Mini Me. */
 export type CompanionSettingsPage = "keys-ai" | "general" | "mini-me";
 
 type Unsubscribe = () => void;

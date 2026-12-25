@@ -152,7 +152,6 @@ export function BuildCard({ view, handlers }: { view: BuildView; handlers: Build
                 {t("companion.build.stop")}
               </button>
             </div>
-            {view.note && <p className="mt-1 text-[11px] leading-snug text-[var(--m-text-muted)]">{view.note}</p>}
           </>
         )}
       </div>

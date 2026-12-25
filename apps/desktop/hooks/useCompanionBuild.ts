@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentEvent, AIProvider } from "@/types";
 import i18n from "@/lib/i18n";
 import { consumeSse } from "@/lib/agent/sse";
-import { normalizeAgentSafetyProfile, type AgentSafetyProfile } from "@/lib/agent/safety";
+import { folderAccessCeiling, normalizeAgentSafetyProfile, type AgentSafetyProfile, type FolderAccessSettings } from "@/lib/agent/safety";
 import {
   approvalSummary,
   extractLiveUrl,
@@ -71,8 +71,6 @@ export interface BuildView {
   error: string | null;
   /** The Settings page that fixes the error, offered as a button. */
   settingsPage: CompanionSettingsPage | null;
-  /** A short note under the progress line (e.g. an approval that timed out). */
-  note: string | null;
 }
 
 /** Why the bubble should come up: the host opens it (unfocused) and reacts. */
@@ -99,7 +97,6 @@ interface Options {
 const APPROVE_RETRIES = 8;
 const APPROVE_RETRY_MS = 250;
 const ERROR_DETAIL_MAX = 160;
-const NOTE_MS = 8000;
 const PACKAGE_JSON_MAX = 64_000;
 const WRITE_TOOLS = new Set(["write_file", "apply_patch"]);
 
@@ -113,11 +110,13 @@ function buildPrompt(request: string, name: string, edit: boolean): string {
   return `${request}\n\n(You're working in a brand-new, empty project folder made for this request. Build it there. When you're done, end with a short, friendly summary of what you made and how to open it.)`;
 }
 
-async function readAgentSettings(): Promise<{ agentSafetyProfile?: unknown; liteAgentMode?: unknown } | null> {
+type AgentSettings = FolderAccessSettings & { liteAgentMode?: unknown };
+
+async function readAgentSettings(): Promise<AgentSettings | null> {
   try {
     const electron = (window as unknown as { marvenElectron?: { getSettings?: () => Promise<unknown> } }).marvenElectron;
     const s = electron?.getSettings ? await electron.getSettings() : null;
-    return s && typeof s === "object" ? (s as { agentSafetyProfile?: unknown; liteAgentMode?: unknown }) : null;
+    return s && typeof s === "object" ? (s as AgentSettings) : null;
   } catch {
     return null;
   }
@@ -127,14 +126,14 @@ export type FolderPrep =
   | {
       ok: true;
       root: string;
-      settings: { agentSafetyProfile?: unknown; liteAgentMode?: unknown } | null;
+      settings: AgentSettings | null;
       profile: AgentSafetyProfile;
     }
   | { ok: false; message: string; settingsPage: CompanionSettingsPage | null; blocked: boolean; gone?: boolean };
 
 /**
  * Gets a project ready for the Agent, for "Build it here" and "Open in Marven"
- * alike: checks the user's real safety profile (read-only means no building at
+ * alike: checks what the user lets the Agent do (read-only means no building at
  * all), makes a fresh folder under the projects folder, and marks it trusted
  * (Mini Me made it; the main window agrees when it opens it). Network errors throw.
  */
@@ -146,9 +145,10 @@ export async function prepareProjectFolder(
   opts?: { edit?: boolean },
 ): Promise<FolderPrep> {
   const settings = await readAgentSettings();
-  const profile = normalizeAgentSafetyProfile(settings?.agentSafetyProfile);
+  // A project the user made read-only stays that way; a new one follows the old setting for every folder.
+  const profile = existingRoot ? folderAccessCeiling(settings, existingRoot) : normalizeAgentSafetyProfile(settings?.agentSafetyProfile);
   if (profile === "read-only") {
-    return { ok: false, message: i18n.t("companion.build.readOnly"), settingsPage: "general", blocked: true };
+    return { ok: false, message: i18n.t("companion.build.readOnly"), settingsPage: null, blocked: true };
   }
   if (existingRoot && opts?.edit) {
     // A project Mini Me built before: the server approves it for the Agent
@@ -198,7 +198,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
  * Answers a pending approval. A 404 right after the event can mean the server
  * hasn't registered it yet, so that is retried; afterwards it means the
- * approval is gone (answered, timed out, or the run ended). True when accepted by the server.
+ * approval is gone (answered, or the run ended). True when accepted by the server.
  */
 async function postApproval(callId: string, accept: boolean, retries = 0, keepTrying: () => boolean = () => true): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
@@ -317,7 +317,6 @@ export function useCompanionBuild(options: Options) {
         liveUrl: null,
         error: null,
         settingsPage: null,
-        note: null,
       });
 
       let root: string | null = null;
@@ -329,7 +328,7 @@ export function useCompanionBuild(options: Options) {
         if (runId !== runIdRef.current) return;
         settled = true;
         note(i18n.t("companion.build.failedNote", { error: message }));
-        patch(runId, { phase, error: message, settingsPage, approval: null, note: null, queue: queueLabels() });
+        patch(runId, { phase, error: message, settingsPage, approval: null, queue: queueLabels() });
         optionsRef.current.onAttention(phase === "blocked" ? "blocked" : "failed");
       };
 
@@ -375,7 +374,6 @@ export function useCompanionBuild(options: Options) {
             // No MCP tools: each call would need its own approval in the bubble,
             // and a small project doesn't need them.
             mcpServers: [],
-            requireWriteApproval: false,
             planMode: false,
             attachments: [],
             liteAgentMode: typeof settings?.liteAgentMode === "boolean" ? settings.liteAgentMode : undefined,
@@ -407,16 +405,7 @@ export function useCompanionBuild(options: Options) {
             case "tool_result": {
               const liveUrl = extractLiveUrl(event.output);
               const changes: Partial<BuildView> = {};
-              if (current.approval?.callId === event.callId) {
-                changes.approval = null;
-                // Still on screen and unanswered: the server's 60 s timeout said no.
-                if (!current.approval.sending) {
-                  changes.note = i18n.t("companion.build.skipped");
-                  setTimeout(() => {
-                    if (viewRef.current?.note) patch(runId, { note: null });
-                  }, NOTE_MS);
-                }
-              }
+              if (current.approval?.callId === event.callId) changes.approval = null;
               // The step is over; the model is thinking until its next call.
               changes.label = { key: "companion.build.step.next" };
               if (liveUrl) changes.liveUrl = liveUrl;
@@ -438,7 +427,7 @@ export function useCompanionBuild(options: Options) {
               const runsCode = asked.kind === "command" && runsProjectCode(asked.detail);
               const scripts = runsCode ? await readProjectScripts(runRoot) : null;
               if (!alive()) return;
-              patch(runId, { approval: { callId: event.callId, ...asked, runsProjectCode: runsCode, scripts, sending: false }, note: null });
+              patch(runId, { approval: { callId: event.callId, ...asked, runsProjectCode: runsCode, scripts, sending: false } });
               optionsRef.current.onAttention("approval");
               return;
             }
@@ -546,7 +535,7 @@ export function useCompanionBuild(options: Options) {
       const runId = runIdRef.current;
       patch(runId, { approval: { ...approval, sending: true } });
       await postApproval(approval.callId, accept);
-      // Accepted, denied, or already gone (timed out): the card is done either way.
+      // Accepted, denied, or already gone (the run ended): the card is done either way.
       if (viewRef.current?.approval?.callId === approval.callId) patch(runId, { approval: null });
     },
     [patch],

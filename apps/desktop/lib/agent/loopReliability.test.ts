@@ -201,7 +201,7 @@ describe("Stop", () => {
   it("turns down a pending approval at once", async () => {
     const stop = new AbortController();
     const started = Date.now();
-    const answer = registerApproval("stop-test-approval", 60_000, stop.signal);
+    const answer = registerApproval("stop-test-approval", stop.signal);
     stop.abort();
     expect(await answer).toBe(false);
     expect(Date.now() - started).toBeLessThan(1_000);

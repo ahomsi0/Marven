@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import type { AIProvider, ApprovalScope, WorkspaceFile, AgentMessage, EditorTab, CustomShortcut, MCPServer, PromptTemplate, ImageAttachment, EditorProblem } from "@/types";
+import type { AgentSafetyProfile, AIProvider, ApprovalScope, WorkspaceFile, AgentMessage, EditorTab, CustomShortcut, MCPServer, PromptTemplate, ImageAttachment, EditorProblem } from "@/types";
 import type { VoiceState } from "@/hooks/useVoice";
 import { AgentPanel } from "./AgentPanel";
 import { EditorPanel } from "./EditorPanel";
@@ -11,7 +11,7 @@ import { GlobalSearchPanel } from "./GlobalSearchPanel";
 import { GitPanel } from "./GitPanel";
 import { WorkflowPanel } from "./WorkflowPanel";
 import { WorkspaceLanding } from "./WorkspaceLanding";
-import { WorkspaceAccessButton } from "./WorkspaceAccessButton";
+import { ApprovalBar } from "./ApprovalBar";
 import { DotsIcon, FolderIcon, GlobeIcon, SidebarIcon } from "./Icons";
 import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { TerminalView } from "./TerminalView";
@@ -344,8 +344,13 @@ interface AgentWorkspaceProps {
   onEditorScroll?: (scrollTop: number) => void;
   onEditAgentUserMessage?: (messageId: string, newContent: string) => void | Promise<void>;
   onRunAgentPrompt?: (prompt: string) => void;
-  workspaceTrusted?: boolean;
-  onWorkspaceTrustChange?: (trusted: boolean) => void;
+  /** What the agent may do in this folder. */
+  access?: AgentSafetyProfile;
+  onAccessChange?: (access: AgentSafetyProfile) => void;
+  /** Allow edits in this folder and carry on with a request it refused. */
+  onAllowEdits?: () => void;
+  /** What the running agent is waiting for, if anything. */
+  waitingApproval?: string | null;
   /** Opens the app-wide command palette (mounted by the layout). */
   onOpenCommandPalette?: () => void;
   /** The workspace's own palette commands are published here while mounted. */
@@ -430,8 +435,10 @@ export function AgentWorkspace({
   onEditorScroll,
   onEditAgentUserMessage,
   onRunAgentPrompt,
-  workspaceTrusted = false,
-  onWorkspaceTrustChange,
+  access,
+  onAccessChange,
+  onAllowEdits,
+  waitingApproval,
   onOpenCommandPalette,
   paletteCommandsRef,
   browserOpen,
@@ -973,6 +980,10 @@ export function AgentWorkspace({
           liteAgentMode={liteAgentMode}
           workspaceFiles={files}
           onEditUserMessage={onEditAgentUserMessage}
+          access={access}
+          folderName={workspaceRoot?.split(/[\\/]/).filter(Boolean).pop()}
+          onAccessChange={onAccessChange}
+          onAllowEdits={onAllowEdits}
                 />
   );
 
@@ -994,8 +1005,6 @@ export function AgentWorkspace({
                   files={files}
                   messages={messages}
                   isRunning={isRunning}
-                  planMode={planMode}
-                  onPlanModeChange={onPlanModeChange}
                   onRunAgentPrompt={onRunAgentPrompt}
                   onSelectFile={onSelectFile}
                   onClose={() => setShowWorkflowPanel(false)}
@@ -1245,14 +1254,6 @@ export function AgentWorkspace({
 
         <div className="mx-1 h-5 w-px bg-[var(--m-border)]" />
 
-        {/* Folder access — always visible; click explains it and switches it */}
-        {workspaceRoot && (
-          <WorkspaceAccessButton
-            trusted={!!workspaceTrusted}
-            onChange={(next) => onWorkspaceTrustChange?.(next)}
-          />
-        )}
-
         {memoryLineCount > 0 && (
           <div ref={memoryRef}>
             <button
@@ -1497,20 +1498,6 @@ export function AgentWorkspace({
                     onOpenRestTab?.();
                   },
                 },
-                ...(workspaceRoot
-                  ? [{
-                      key: "trust",
-                      label: workspaceTrusted ? t("agent.menuReadOnly") : t("agent.menuTrust"),
-                      dividerBefore: true,
-                      icon: (
-                        <svg fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                          <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z" />
-                          {!workspaceTrusted && <path d="m9 12 2 2 4-4" />}
-                        </svg>
-                      ),
-                      onClick: () => onWorkspaceTrustChange?.(!workspaceTrusted),
-                    }]
-                  : []),
               ]}
             />
           )}
@@ -1529,6 +1516,10 @@ export function AgentWorkspace({
         </div>
       </div>
 
+      {/* The editor alone hides the conversation, and with it the approval card. */}
+      {waitingApproval && codeMode && editorLayout === "full" && (
+        <ApprovalBar action={waitingApproval} onReview={() => setEditorLayout("hybrid")} />
+      )}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {codeMode ? (
           <>

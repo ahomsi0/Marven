@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import type { ApprovalScope, BrowserActionKind, ToolCallState } from "@/types";
 import { useT } from "@/lib/i18n";
 import { hostOf } from "@/lib/inAppBrowser";
 import { BrowserApprovalCard } from "./browser/BrowserApprovalCard";
 import { actionKey } from "./browser/actionText";
 import { isolate, marked } from "./browser/isolate";
-
-const APPROVAL_TIMEOUT_SECONDS = 60;
 
 /** A file diff, or with `text` what a call without one would do: wrapped and never cut, so all of it can be read. */
 function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
@@ -163,29 +161,6 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
   const [expanded, setExpanded] = useState(false);
   const canExpand = output !== undefined || toolCall.liveOutput !== undefined;
 
-  // 60-second countdown shown while awaiting approval. Resets whenever status
-  // re-enters awaiting_approval; clears on unmount or status change. When the
-  // counter reaches 0 we stop ticking — the agent loop auto-rejects via its
-  // own timeout in registerApproval, and the next status update reflects it.
-  const [approvalSecondsLeft, setApprovalSecondsLeft] = useState<number>(APPROVAL_TIMEOUT_SECONDS);
-  useEffect(() => {
-    if (status !== "awaiting_approval") {
-      setApprovalSecondsLeft(APPROVAL_TIMEOUT_SECONDS);
-      return;
-    }
-    setApprovalSecondsLeft(APPROVAL_TIMEOUT_SECONDS);
-    const id = setInterval(() => {
-      setApprovalSecondsLeft((s) => {
-        if (s <= 1) {
-          clearInterval(id);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [status]);
-
   return (
     <div
       className={`overflow-hidden rounded-md border-l-2 transition-colors ${
@@ -236,6 +211,7 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
           {toolCall.status === "awaiting_approval" && (
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-accent)] animate-pulse" role="img" aria-label={t("approval.waiting")} />
           )}
+          {toolCall.blocked && <span className="text-[12px] text-[var(--m-warn)]">{t("agent.access.readOnly")}</span>}
           {toolCall.status === "rejected" && (
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-danger)]/70" role="img" aria-label={t("approval.rejected")} />
           )}
@@ -292,7 +268,6 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
         <BrowserApprovalCard
           callId={toolCall.callId}
           approval={toolCall.browserApproval}
-          secondsLeft={approvalSecondsLeft}
           onApprove={onApprove}
         />
       )}
@@ -300,9 +275,7 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
       {toolCall.tool !== "__plan__" && toolCall.status === "awaiting_approval" && !toolCall.browserApproval && (
         <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 flex items-center justify-between gap-2">
           <span className="text-[12px] text-[var(--m-accent)]">
-            {approvalSecondsLeft > 0
-              ? t("browser.agent.approval.timeLeft", { n: approvalSecondsLeft })
-              : t("browser.agent.approval.timedOut")}
+            {t("approval.waiting")}
           </span>
           <div className="flex gap-1.5">
             <button

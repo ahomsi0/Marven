@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type {
+  AgentSafetyProfile,
   AIProvider,
   AgentMessage,
   Conversation,
@@ -22,6 +23,7 @@ import type {
 import type { VoiceState } from "@/hooks/useVoice";
 import { Message } from "@/app/components/marven/Message";
 import { InputBar } from "@/app/components/marven/InputBar";
+import { ApprovalBar } from "./ApprovalBar";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { Sidebar } from "@/app/components/marven/Sidebar";
 import { PROVIDER_LABELS, shortModelName } from "@/app/components/marven/ModelSelector";
@@ -143,8 +145,13 @@ interface ChatLayoutProps {
   agentPlanMode?: boolean;
   onAgentPlanModeChange?: (v: boolean) => void;
   liteAgentMode?: boolean;
-  workspaceTrusted?: boolean;
-  onWorkspaceTrustChange?: (trusted: boolean) => void;
+  /** What the agent may do in the open folder. */
+  agentAccess?: AgentSafetyProfile;
+  onAgentAccessChange?: (access: AgentSafetyProfile) => void;
+  onAgentAllowEdits?: () => void;
+  /** What a running agent is waiting for, if anything. */
+  waitingApproval?: string | null;
+  onReviewApproval?: () => void;
   conversationId?: string | null;
   folders: ConversationFolder[];
   onCreateFolder: () => void;
@@ -274,8 +281,11 @@ export function ChatLayout({
   agentPlanMode,
   onAgentPlanModeChange,
   liteAgentMode,
-  workspaceTrusted,
-  onWorkspaceTrustChange,
+  agentAccess,
+  onAgentAccessChange,
+  onAgentAllowEdits,
+  waitingApproval,
+  onReviewApproval,
   conversationId,
   folders,
   onCreateFolder,
@@ -810,8 +820,10 @@ export function ChatLayout({
                 planMode={agentPlanMode}
                 onPlanModeChange={onAgentPlanModeChange}
                 liteAgentMode={liteAgentMode}
-                workspaceTrusted={workspaceTrusted}
-                onWorkspaceTrustChange={onWorkspaceTrustChange}
+                access={agentAccess}
+                onAccessChange={onAgentAccessChange}
+                onAllowEdits={onAgentAllowEdits}
+                waitingApproval={waitingApproval}
                 conversationId={conversationId}
                 onOpenPreviewTab={onOpenPreviewTab}
                 onPreviewSite={onPreviewSite}
@@ -823,6 +835,7 @@ export function ChatLayout({
               />
             ) : (
               <>
+                {waitingApproval && onReviewApproval && <ApprovalBar action={waitingApproval} onReview={onReviewApproval} />}
                 {/* Messages */}
                 <ReplyAnnouncer messages={messages} busy={isLoading} />
                 <main
