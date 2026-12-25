@@ -15,8 +15,11 @@ touches.
   you open, or what prompts you send.
 - **Your code never leaves your machine unless you ask it to** by selecting a
   cloud AI provider for a request.
-- **Local-first by default.** With Ollama, LM Studio, or llama-server as your
-  provider, your prompts, code, and conversations stay on your computer.
+- **Fully local if you choose.** With a model that runs on your computer
+  (Ollama, LM Studio, or llama-server), your prompts, code, and conversations
+  stay there. Setup says which AI Marven starts with and where your messages
+  go. Ollama's own "cloud" models are the exception: they run on Ollama's
+  servers.
   Marven still makes a few small requests of its own, such as looking up the
   weather when it starts; every one is listed under
   [Other network connections](#other-network-connections).
@@ -104,7 +107,7 @@ the browser"**.
 - **Asking first:** An address can carry information just by being opened, so
   the agent asks before it opens a site for the first time in a run, showing
   the full address. It doesn't ask for servers on your own computer, or when
-  you've set the workspace to trusted.
+  you've given the agent Full access to the folder.
 - **Your sign-ins:** The agent's tabs use the same browser session as your own
   tabs, so on a site where you're signed in, the agent acts as you. It asks
   before acting on each new site and before every form it submits, showing
@@ -147,6 +150,10 @@ API key, no proxy, and no relay server. Requests go directly from your
 machine to the provider you chose, exactly as if you'd called their API
 yourself.
 
+**Claude Code** is off until you turn it on in **Settings → AI Backends**. It
+runs the Claude Code app installed on your computer, signed in as you, and
+sends your chat messages to Anthropic. Marven never sees that sign-in.
+
 Each AI provider has its own privacy policy. Read theirs to understand what
 they do with the data you send to them. Notably:
 
@@ -178,6 +185,8 @@ Marven makes, and when it makes them.
 
 **When you use a feature that needs it:**
 
+- **Adding a key in setup** asks that provider whether the key works. Only the
+  key is sent, and only to its own provider.
 - **`/briefing`** fetches the top BBC News headlines through
   `api.rss2json.com`.
 - **Local voice** downloads the Whisper model from Hugging Face once.
@@ -188,7 +197,7 @@ Marven makes, and when it makes them.
 - **Clone repo** contacts the Git host you give it.
 - **Agent tools:** `web_search` sends your query to DuckDuckGo's Instant Answer
   API; `fetch_url` fetches the address it's given, after asking
-  once per site unless the workspace is trusted. `run_command`, the git
+  once per site unless the agent has Full access to the folder. `run_command`, the git
   tools, and any MCP servers you add can reach whatever the command or server
   connects to.
 - **Report a problem** sends nothing from the app. It opens a GitHub issue
@@ -214,7 +223,7 @@ Marven makes, and when it makes them.
 
 ## API keys
 
-API keys you enter in Settings (for cloud AI providers and ElevenLabs) are stored
+API keys you enter in setup or Settings (for cloud AI providers and ElevenLabs) are stored
 locally on your machine in Marven's Electron settings file. Electron encrypts
 them with the operating system secure-storage facility when available and
 restricts the fallback file to the current user. The renderer receives only a
@@ -230,7 +239,8 @@ app lives in `apps/desktop/`, and the paths below are relative to it:
 
 - The list of network endpoints Marven contacts: `lib/groq.ts`,
   `lib/openai.ts`, `lib/anthropic.ts`, `lib/nim.ts`, `lib/openrouter.ts`,
-  `lib/ollama.ts`, `lib/lmstudio.ts`, `lib/llamaserver.ts`, and
+  `lib/ollama.ts`, `lib/lmstudio.ts`, `lib/llamaserver.ts`,
+  `lib/providerKeys.ts` (the key check in setup), and
   `app/api/tts/route.ts` for optional ElevenLabs speech output. Those are
   the files that make outbound HTTP calls related to AI and voice.
 - The other requests: `app/api/weather/route.ts`, `app/api/news/route.ts`,

@@ -70,6 +70,16 @@ export function useModelSelection(activeMode: ConversationMode) {
   // Which provider `models` belongs to, and the route's ranked default for it.
   const [modelsFor, setModelsFor] = useState<{ provider: AIProvider; defaultModel: string } | null>(null);
 
+  // A key or address that was just saved can bring back a list that failed to load.
+  const [reload, setReload] = useState(0);
+  const noModels = !modelsLoading && models.length === 0;
+  useEffect(() => {
+    if (!noModels) return;
+    const again = () => setReload((n) => n + 1);
+    window.addEventListener("marven:settings-changed", again);
+    return () => window.removeEventListener("marven:settings-changed", again);
+  }, [noModels]);
+
   const provider = activeMode === "agent" ? agentProvider : chatProvider;
   const selectedModel =
     activeMode === "agent"
@@ -102,7 +112,7 @@ export function useModelSelection(activeMode: ConversationMode) {
     }
     loadModels();
     return () => { cancelled = true; };
-  }, [provider]);
+  }, [provider, reload]);
 
   // Keep the ACTIVE mode's pick on a model the provider actually offers. This
   // re-checks whenever the list, the mode or the pick changes — not only when
@@ -139,7 +149,17 @@ export function useModelSelection(activeMode: ConversationMode) {
     }
   }
 
+  /** What setup found or the user added there, for both chat and the agent. */
+  function startWith(next: AIProvider, model?: string) {
+    setChatProvider(next);
+    setAgentProvider(next);
+    if (!model) return;
+    setChatModelByProvider((prev) => ({ ...prev, [next]: model }));
+    setAgentModelByProvider((prev) => ({ ...prev, [next]: model }));
+  }
+
   return {
+    startWith,
     setChatProvider,
     setAgentProvider,
     setChatModelByProvider,
