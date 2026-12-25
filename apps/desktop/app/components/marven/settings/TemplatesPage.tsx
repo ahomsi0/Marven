@@ -30,10 +30,10 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
           key={t.id}
           className="flex items-start gap-2 rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2"
         >
-          <span className="font-mono text-[12px] text-[#d19a66] min-w-[80px]">
+          <span className="font-mono text-[12px] text-[var(--m-accent)] min-w-[80px]">
             /{t.trigger}
           </span>
-          <span className="flex-1 text-[11px] text-[var(--m-text-muted)] truncate">
+          <span className="flex-1 text-[12px] text-[var(--m-text-muted)] truncate">
             {t.label ?? t.prompt.slice(0, 60)}
           </span>
           <button
@@ -42,7 +42,7 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
               const updated = templates.filter((x) => x.id !== t.id);
               onTemplatesChange(updated);
             }}
-            className="text-[var(--m-text-faint)] hover:text-red-400 text-[12px] shrink-0"
+            className="text-[var(--m-text-faint)] hover:text-[var(--m-danger)] text-[12px] shrink-0"
           >
             ×
           </button>
@@ -53,14 +53,14 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
         <button
           type="button"
           onClick={() => setShowAddTemplate(true)}
-          className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[11px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+          className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
         >
           {tr("settings.templates.add")}
         </button>
       ) : (
         <div className="mt-2 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] p-3 space-y-2">
           <div className="flex gap-2">
-            <div className="flex items-center rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 text-[11px] text-[var(--m-text-faint)]">
+            <div className="flex items-center rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 text-[12px] text-[var(--m-text-faint)]">
               /
             </div>
             <input
@@ -71,13 +71,13 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
                 )
               }
               placeholder={tr("settings.templates.triggerPlaceholder")}
-              className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+              className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
             />
             <input
               value={newTemplateLabel}
               onChange={(e) => setNewTemplateLabel(e.target.value)}
               placeholder={tr("settings.shortcuts.labelOptional")}
-              className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+              className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
             />
           </div>
           <textarea
@@ -85,10 +85,10 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
             onChange={(e) => setNewPrompt(e.target.value)}
             placeholder={tr("settings.templates.promptPlaceholder")}
             rows={3}
-            className="w-full resize-none rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className="w-full resize-none rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           />
           {templateError && (
-            <p className="text-[10px] text-red-400">{templateError}</p>
+            <p className="text-[12px] text-[var(--m-danger)]">{templateError}</p>
           )}
           <div className="flex justify-end gap-2">
             <button
@@ -100,7 +100,7 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
                 setNewPrompt("");
                 setTemplateError("");
               }}
-              className="text-[11px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
+              className="text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
             >
               {tr("settings.cancel")}
             </button>
@@ -139,7 +139,7 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
                 setNewPrompt("");
                 setTemplateError("");
               }}
-              className="rounded border border-[#d19a66]/30 bg-[#d19a66]/10 px-3 py-1 text-[11px] text-[#d19a66] hover:bg-[#d19a66]/20"
+              className="rounded border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
             >
               {tr("settings.save")}
             </button>

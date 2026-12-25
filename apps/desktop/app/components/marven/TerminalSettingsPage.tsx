@@ -88,7 +88,7 @@ function MiniSample({ colors }: { colors: TerminalColors }) {
     <div
       dir="ltr"
       aria-hidden
-      className="h-[58px] px-2.5 py-2 font-mono text-[11px] leading-[1.5]"
+      className="h-[58px] px-2.5 py-2 font-mono text-[12px] leading-[1.5]"
       style={{ background: colors.background, color: colors.foreground, whiteSpace: "pre" }}
     >
       <div><span style={{ color: colors.green }}>~</span> $ ls</div>
@@ -216,7 +216,7 @@ export function TerminalSettingsPage() {
                   placeholder={t("settings.terminal.fontCustomPlaceholder")}
                   className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2.5 py-1.5 font-mono text-[13px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/50"
                 />
-                <p className="mt-1 text-[11px] text-[var(--m-text-faint)]">{t("settings.terminal.fontCustomHint")}</p>
+                <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{t("settings.terminal.fontCustomHint")}</p>
               </div>
             )}
           </div>

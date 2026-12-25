@@ -13,7 +13,7 @@ interface BrowserApprovalCardProps {
   onApprove?: (callId: string, accept: boolean, scope?: ApprovalScope) => void;
 }
 
-const BUTTON = "rounded-md border px-2 py-0.5 text-[10px]";
+const BUTTON = "rounded-md border px-2 py-0.5 text-[12px]";
 
 /**
  * Asks before the agent acts on a site, or submits a form there. The host,
@@ -35,11 +35,11 @@ export function BrowserApprovalCard({ callId, approval, secondsLeft, onApprove }
   return (
     <div className="space-y-2 border-t border-[var(--m-border-subtle)] px-3 py-2">
       <p className="text-[12px] text-[var(--m-text)]">{isolate(t(title, m), values)}</p>
-      <p className="text-[11px] text-[var(--m-text-muted)]" dir="auto">{isolate(t("browser.agent.approval.next", { action }), values)}</p>
+      <p className="text-[12px] text-[var(--m-text-muted)]" dir="auto">{isolate(t("browser.agent.approval.next", { action }), values)}</p>
       {approval.kind === "submit" && approval.fields && approval.fields.length > 0 && (
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-[var(--m-text-faint)]">{t("browser.agent.approval.fields")}</p>
-          <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[11px]">
+          <p className="text-[12px] uppercase tracking-wide text-[var(--m-text-faint)]">{t("browser.agent.approval.fields")}</p>
+          <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[12px]">
             {approval.fields.map((field, i) => (
               <Fragment key={i}>
                 <dt className="max-w-[10rem] [overflow-wrap:anywhere] text-[var(--m-text-muted)]" dir="auto" title={field.name}>{field.name}</dt>
@@ -52,11 +52,11 @@ export function BrowserApprovalCard({ callId, approval, secondsLeft, onApprove }
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[10px] text-[var(--m-accent)]">
+        <span className="text-[12px] text-[var(--m-accent)]">
           {secondsLeft > 0 ? t("browser.agent.approval.timeLeft", { n: secondsLeft }) : t("browser.agent.approval.timedOut")}
         </span>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={answer(false)} className={`${BUTTON} border-[var(--m-border)] text-[var(--m-text-muted)] hover:border-red-400/40 hover:text-red-400`}>
+          <button type="button" onClick={answer(false)} className={`${BUTTON} border-[var(--m-border)] text-[var(--m-text-muted)] hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]`}>
             {t("browser.agent.approval.deny")}
           </button>
           {approval.kind === "site" ? (

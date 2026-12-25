@@ -192,13 +192,13 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
         </Row>
         {state.miniMeEnabled && needsRestart && (
           <div role="status" className="flex items-center justify-between gap-3">
-            <p className="text-[11px] leading-snug text-amber-400">{tr("settings.miniMe.linuxRestart")}</p>
+            <p className="text-[12px] leading-snug text-[var(--m-warn)]">{tr("settings.miniMe.linuxRestart")}</p>
             {electron.relaunchForMiniMe && (
               <button
                 type="button"
                 disabled={restarting}
                 onClick={() => void restartNow()}
-                className="shrink-0 rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[11px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)] disabled:opacity-50"
+                className="shrink-0 rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)] disabled:opacity-50"
               >
                 {tr("settings.miniMe.linuxRestartNow")}
               </button>
@@ -206,7 +206,7 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
           </div>
         )}
         {state.miniMeEnabled && xwaylandFailed && (
-          <p role="status" className="text-[11px] leading-snug text-amber-400">
+          <p role="status" className="text-[12px] leading-snug text-[var(--m-warn)]">
             {tr("settings.miniMe.linuxXWaylandFailed")}
           </p>
         )}
@@ -236,7 +236,7 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
             }}
             className="mt-1 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] focus-visible:border-[var(--m-accent)]/60 focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)]"
           />
-          <p className={`mt-1 text-[11px] ${hotkeyProblem ? "text-red-400" : "text-[var(--m-text-faint)]"}`}>
+          <p className={`mt-1 text-[12px] ${hotkeyProblem ? "text-[var(--m-danger)]" : "text-[var(--m-text-faint)]"}`}>
             {hotkeyProblem === "reserved"
               ? tr("settings.miniMe.hotkeyReserved")
               : hotkeyProblem
@@ -331,7 +331,7 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
                 <span className={`block text-[12px] font-medium ${selected ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
                   {tr(`settings.miniMe.${key}`)}
                 </span>
-                <span className="mt-0.5 block text-[11px] leading-snug text-[var(--m-text-faint)]">
+                <span className="mt-0.5 block text-[12px] leading-snug text-[var(--m-text-faint)]">
                   {tr(`settings.miniMe.${key}Hint`)}
                 </span>
               </button>
@@ -367,7 +367,7 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
             }}
             className="mt-1 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] focus-visible:border-[var(--m-accent)]/60 focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)]"
           />
-          <p className="mt-1 text-[11px] text-[var(--m-text-faint)]">{tr("settings.miniMe.projectsDirHint")}</p>
+          <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.miniMe.projectsDirHint")}</p>
         </div>
       </Card>
 

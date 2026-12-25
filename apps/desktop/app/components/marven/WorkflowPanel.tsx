@@ -117,10 +117,10 @@ function summarizeArgs(args: Record<string, unknown>): string {
 }
 
 function badgeClass(tone: TimelineItem["tone"]): string {
-  if (tone === "running") return "border-[#5b9cf6]/40 bg-[#5b9cf6]/10 text-[#8cbcff]";
-  if (tone === "done") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
-  if (tone === "warn") return "border-[#d19a66]/40 bg-[#d19a66]/10 text-[#d19a66]";
-  if (tone === "error") return "border-red-500/30 bg-red-500/10 text-red-300";
+  if (tone === "running") return "border-[var(--m-cloud)]/40 bg-[var(--m-cloud)]/10 text-[var(--m-cloud)]";
+  if (tone === "done") return "border-[var(--m-success)]/40 bg-[var(--m-success)]/10 text-[var(--m-success)]";
+  if (tone === "warn") return "border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 text-[var(--m-accent)]";
+  if (tone === "error") return "border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 text-[var(--m-danger)]";
   return "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)]";
 }
 
@@ -255,7 +255,7 @@ export function WorkflowPanel({
     <div className="flex h-full min-h-0 flex-col bg-[var(--m-bg)]">
       <div className="flex items-center justify-between border-b border-[var(--m-border)] px-3 py-2">
         <div className="min-w-0">
-          <div className="text-[10px] uppercase tracking-widest text-[var(--m-text-faint)]">Workflow</div>
+          <div className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)]">Workflow</div>
           <div className="truncate text-[12px] text-[var(--m-text)]">{compactRoot(workspaceRoot)}</div>
         </div>
         <button type="button" onClick={onClose} className="rounded p-1 text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]" title="Close workflow panel">
@@ -271,8 +271,8 @@ export function WorkflowPanel({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`truncate px-1.5 py-2 text-[10px] capitalize transition-colors ${
-              tab === key ? "bg-[var(--m-surface)] text-[#d19a66]" : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+            className={`truncate px-1.5 py-2 text-[12px] capitalize transition-colors ${
+              tab === key ? "bg-[var(--m-surface)] text-[var(--m-accent)]" : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
             }`}
           >
             {key}
@@ -286,7 +286,7 @@ export function WorkflowPanel({
         ) : (
           <>
             {error && (
-              <div className="mb-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+              <div className="mb-3 rounded-md border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-2 text-[12px] text-[var(--m-danger)]">
                 {error}
               </div>
             )}
@@ -297,7 +297,7 @@ export function WorkflowPanel({
                   {loading === "scan" ? "Scanning..." : "Scan Project"}
                 </button>
                 {scan && (
-                  <div className="space-y-3 text-[11px]">
+                  <div className="space-y-3 text-[12px]">
                     <Info label="Stack" value={scan.stack.join(", ") || "Not detected"} />
                     <Info label="Package manager" value={scan.packageManager ?? "Unknown"} />
                     <Info label="Version" value={scan.version ?? "Unknown"} />
@@ -308,13 +308,13 @@ export function WorkflowPanel({
                   </div>
                 )}
                 <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-                  <div className="mb-2 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">Docs explorer</div>
+                  <div className="mb-2 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Docs explorer</div>
                   {docs.length === 0 ? (
-                    <p className="text-[11px] text-[var(--m-text-faint)]">No docs found in the current file list.</p>
+                    <p className="text-[12px] text-[var(--m-text-faint)]">No docs found in the current file list.</p>
                   ) : (
                     <div className="space-y-1">
                       {docs.map((file) => (
-                        <button key={file.path} type="button" onClick={() => onSelectFile?.(file.path)} className="block w-full truncate rounded px-2 py-1 text-left text-[11px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]">
+                        <button key={file.path} type="button" onClick={() => onSelectFile?.(file.path)} className="block w-full truncate rounded px-2 py-1 text-left text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]">
                           {file.path}
                         </button>
                       ))}
@@ -327,15 +327,15 @@ export function WorkflowPanel({
             {tab === "timeline" && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={runVerify} disabled={loading !== null} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-2 text-[11px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-50">
+                  <button type="button" onClick={runVerify} disabled={loading !== null} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-2 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-50">
                     {loading === "verify" ? "Running..." : "Verify Changes"}
                   </button>
-                  <button type="button" onClick={() => onRunAgentPrompt?.("Review the current workspace changes, identify bugs or risks first, then fix the highest-confidence issues and run verification.")} disabled={isRunning} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-2 text-[11px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-50">
+                  <button type="button" onClick={() => onRunAgentPrompt?.("Review the current workspace changes, identify bugs or risks first, then fix the highest-confidence issues and run verification.")} disabled={isRunning} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-2 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-50">
                     Review + Fix
                   </button>
                 </div>
                 {verifyOutput && (
-                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--m-border)] bg-black/20 p-2 text-[10px] text-[var(--m-text-muted)]">
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--m-border)] bg-black/20 p-2 text-[12px] text-[var(--m-text-muted)]">
                     {verifyOutput.trim()}
                   </pre>
                 )}
@@ -345,10 +345,10 @@ export function WorkflowPanel({
                   ) : timeline.map((item) => (
                     <div key={item.id} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
                       <div className="mb-1 flex items-center gap-2">
-                        <span className={`rounded border px-1.5 py-0.5 text-[9px] ${badgeClass(item.tone)}`}>{item.tone}</span>
-                        <span className="truncate text-[11px] text-[var(--m-text)]">{item.label}</span>
+                        <span className={`rounded border px-1.5 py-0.5 text-[12px] ${badgeClass(item.tone)}`}>{item.tone}</span>
+                        <span className="truncate text-[12px] text-[var(--m-text)]">{item.label}</span>
                       </div>
-                      <div className="break-words text-[10px] text-[var(--m-text-muted)]">{item.detail}</div>
+                      <div className="break-words text-[12px] text-[var(--m-text-muted)]">{item.detail}</div>
                     </div>
                   ))}
                 </div>
@@ -366,12 +366,12 @@ export function WorkflowPanel({
                     <Section title="Changed files" items={review.changedFiles} onItemClick={onSelectFile} />
                     {review.findings.map((finding, i) => (
                       <div key={`${finding.title}-${i}`} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-                        <div className={`mb-1 inline-flex rounded border px-1.5 py-0.5 text-[9px] ${finding.severity === "high" ? "border-red-500/30 bg-red-500/10 text-red-300" : finding.severity === "medium" ? "border-[#d19a66]/40 bg-[#d19a66]/10 text-[#d19a66]" : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)]"}`}>
+                        <div className={`mb-1 inline-flex rounded border px-1.5 py-0.5 text-[12px] ${finding.severity === "high" ? "border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 text-[var(--m-danger)]" : finding.severity === "medium" ? "border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 text-[var(--m-accent)]" : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)]"}`}>
                           {finding.severity}
                         </div>
                         <div className="text-[12px] text-[var(--m-text)]">{finding.title}</div>
-                        {finding.file && <div className="text-[10px] text-[var(--m-text-faint)]">{finding.file}</div>}
-                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--m-text-muted)]">{finding.detail}</p>
+                        {finding.file && <div className="text-[12px] text-[var(--m-text-faint)]">{finding.file}</div>}
+                        <p className="mt-1 text-[12px] leading-relaxed text-[var(--m-text-muted)]">{finding.detail}</p>
                       </div>
                     ))}
                   </div>
@@ -390,10 +390,10 @@ export function WorkflowPanel({
                     {release.checklist.map((item) => (
                       <div key={item.label} className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
                         <div className="flex items-center gap-2">
-                          <span className={item.done ? "text-emerald-300" : "text-[#d19a66]"}>{item.done ? "OK" : "!"}</span>
+                          <span className={item.done ? "text-[var(--m-success)]" : "text-[var(--m-accent)]"}>{item.done ? "OK" : "!"}</span>
                           <span className="text-[12px] text-[var(--m-text)]">{item.label}</span>
                         </div>
-                        <div className="mt-1 break-words text-[10px] text-[var(--m-text-muted)]">{item.detail}</div>
+                        <div className="mt-1 break-words text-[12px] text-[var(--m-text-muted)]">{item.detail}</div>
                       </div>
                     ))}
                     <Section title="Suggested checks" items={release.suggestedCommands} />
@@ -406,7 +406,7 @@ export function WorkflowPanel({
             {tab === "memory" && (
               <div className="space-y-4">
                 <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-                  <div className="mb-2 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">Permission profiles</div>
+                  <div className="mb-2 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Permission profiles</div>
                   <div className="grid grid-cols-2 gap-2">
                     <ProfileButton label="Read-only" active={Boolean(planMode) && writeApproval} onClick={() => applyPermissionProfile("read")} />
                     <ProfileButton label="Ask edits" active={!planMode && writeApproval} onClick={() => applyPermissionProfile("ask")} />
@@ -415,19 +415,19 @@ export function WorkflowPanel({
                   </div>
                 </div>
                 <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-                  <div className="mb-2 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">Project memory</div>
+                  <div className="mb-2 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Project memory</div>
                   <textarea
                     value={memoryDraft}
                     onChange={(e) => setMemoryDraft(e.target.value)}
                     rows={4}
                     placeholder="Example: Use npm test before release. Keep Aurora plum/slate."
-                    className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-2 text-[11px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[#d19a66]/50"
+                    className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-2 text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/50"
                   />
-                  <button type="button" onClick={saveProjectMemory} disabled={!memoryDraft.trim() || loading !== null} className="mt-2 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 text-[11px] text-[var(--m-text)] hover:border-[#d19a66]/40 disabled:opacity-50">
+                  <button type="button" onClick={saveProjectMemory} disabled={!memoryDraft.trim() || loading !== null} className="mt-2 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 text-[12px] text-[var(--m-text)] hover:border-[var(--m-accent)]/40 disabled:opacity-50">
                     {memorySaved ? "Saved" : "Remember for this project"}
                   </button>
                 </div>
-                <button type="button" onClick={() => onRunAgentPrompt?.("Create a task branch for the current issue, implement the change, verify it, summarize the diff, and prepare a commit message and PR description. Ask before committing or pushing.")} disabled={isRunning} className="w-full rounded-md border border-[#d19a66]/40 bg-[#d19a66]/10 px-3 py-2 text-[12px] text-[#d19a66] hover:bg-[#d19a66]/15 disabled:opacity-50">
+                <button type="button" onClick={() => onRunAgentPrompt?.("Create a task branch for the current issue, implement the change, verify it, summarize the diff, and prepare a commit message and PR description. Ask before committing or pushing.")} disabled={isRunning} className="w-full rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 px-3 py-2 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/15 disabled:opacity-50">
                   Start Issue-to-PR Flow
                 </button>
               </div>
@@ -442,7 +442,7 @@ export function WorkflowPanel({
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-      <div className="text-[9px] uppercase tracking-wider text-[var(--m-text-faint)]">{label}</div>
+      <div className="text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">{label}</div>
       <div className="mt-1 break-words text-[12px] text-[var(--m-text)]">{value}</div>
     </div>
   );
@@ -451,9 +451,9 @@ function Info({ label, value }: { label: string; value: string }) {
 function Section({ title, items, onItemClick }: { title: string; items: string[]; onItemClick?: (item: string) => void }) {
   return (
     <div className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-2">
-      <div className="mb-1.5 text-[9px] uppercase tracking-wider text-[var(--m-text-faint)]">{title}</div>
+      <div className="mb-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">{title}</div>
       {items.length === 0 ? (
-        <p className="text-[11px] text-[var(--m-text-faint)]">None</p>
+        <p className="text-[12px] text-[var(--m-text-faint)]">None</p>
       ) : (
         <div className="space-y-1">
           {items.map((item) => (
@@ -462,7 +462,7 @@ function Section({ title, items, onItemClick }: { title: string; items: string[]
               type="button"
               onClick={() => onItemClick?.(item)}
               disabled={!onItemClick}
-              className="block w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] text-[var(--m-text-muted)] enabled:hover:bg-[var(--m-surface-2)] enabled:hover:text-[var(--m-text)] disabled:cursor-default"
+              className="block w-full truncate rounded px-1.5 py-0.5 text-left text-[12px] text-[var(--m-text-muted)] enabled:hover:bg-[var(--m-surface-2)] enabled:hover:text-[var(--m-text)] disabled:cursor-default"
             >
               {item}
             </button>
@@ -478,9 +478,9 @@ function ProfileButton({ label, active, onClick }: { label: string; active: bool
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-md border px-2 py-1.5 text-[10px] transition-colors ${
+      className={`rounded-md border px-2 py-1.5 text-[12px] transition-colors ${
         active
-          ? "border-[#d19a66]/50 bg-[#d19a66]/10 text-[#d19a66]"
+          ? "border-[var(--m-accent)]/50 bg-[var(--m-accent)]/10 text-[var(--m-accent)]"
           : "border-[var(--m-border)] bg-[var(--m-bg)] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
       }`}
     >

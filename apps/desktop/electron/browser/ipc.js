@@ -18,14 +18,18 @@ function registerBrowserIpc(manager, getWindow) {
     if (fromApp(event)) fn(...args);
   });
 
+  // The page reports CSS pixels; the native view is placed in window pixels,
+  // which differ once the text size is changed (⌘+ / ⌘−).
+  const toWindow = (bounds) => cleanBounds(bounds, getWindow().webContents.getZoomFactor());
+
   handle('browser-show', (bounds) => {
-    const b = cleanBounds(bounds);
+    const b = toWindow(bounds);
     if (!b) return false;
     manager.show(b);
     return true;
   });
   on('browser-bounds', (bounds) => {
-    const b = cleanBounds(bounds);
+    const b = toWindow(bounds);
     if (b) manager.setBounds(b);
   });
   on('browser-hide', () => manager.hide());

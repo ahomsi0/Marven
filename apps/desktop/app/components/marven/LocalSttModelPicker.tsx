@@ -47,7 +47,7 @@ const rowClass = (active: boolean) =>
   }`;
 
 const smallButton =
-  "shrink-0 rounded-md border px-2 py-0.5 text-[10px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+  "shrink-0 rounded-md border px-2 py-0.5 text-[12px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
 
 export function LocalSttModelPicker({
   value,
@@ -114,15 +114,15 @@ export function LocalSttModelPicker({
 
   return (
     <div className="mt-3 space-y-3">
-      <p className="text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">
+      <p className="text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
         {tr("settings.general.localModel")}
       </p>
 
       {status && (
         <div>
-          <p className="mb-1.5 text-[10px] text-[var(--m-text-muted)]">{tr("settings.general.onDeviceModels")}</p>
+          <p className="mb-1.5 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.onDeviceModels")}</p>
           {!nativeSupported && (
-            <p className="mb-1.5 text-[10px] text-[var(--m-text-faint)]">
+            <p className="mb-1.5 text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.nativeUnavailable", { reason: status.reason ?? "" })}
             </p>
           )}
@@ -151,9 +151,9 @@ export function LocalSttModelPicker({
                       <div className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
                         {NATIVE_STT_MODELS[opt.id].label}
                       </div>
-                      <div className="text-[10px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
+                      <div className="text-[12px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
                       {note && (
-                        <div className={`text-[10px] ${error ? "text-red-300" : "text-[var(--m-text-muted)]"}`}>{note}</div>
+                        <div className={`text-[12px] ${error ? "text-[var(--m-danger)]" : "text-[var(--m-text-muted)]"}`}>{note}</div>
                       )}
                       {downloading && (
                         <div className="mt-1 h-1 w-full overflow-hidden rounded bg-[var(--m-surface-2)]">
@@ -198,7 +198,7 @@ export function LocalSttModelPicker({
       )}
 
       <div>
-        {status && <p className="mb-1.5 text-[10px] text-[var(--m-text-muted)]">{tr("settings.general.browserModels")}</p>}
+        {status && <p className="mb-1.5 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.browserModels")}</p>}
         <div className="space-y-1.5">
           {BROWSER_OPTIONS.map((opt) => {
             const active = value === opt.id;
@@ -207,7 +207,7 @@ export function LocalSttModelPicker({
                 <Radio active={active} />
                 <div className="min-w-0 flex-1">
                   <div className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>{opt.label}</div>
-                  <div className="text-[10px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
+                  <div className="text-[12px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
                 </div>
               </button>
             );

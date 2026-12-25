@@ -37,7 +37,7 @@ function VersionSwitcher({ version, disabled }: { version: MessageVersionSwitch;
   const arrow =
     "flex h-5 w-5 items-center justify-center rounded text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
   return (
-    <div role="group" aria-label={t("versions.position", { current: index + 1, total })} className="flex items-center gap-0.5 text-[11px] text-[var(--m-text-muted)]">
+    <div role="group" aria-label={t("versions.position", { current: index + 1, total })} className="flex items-center gap-0.5 text-[12px] text-[var(--m-text-muted)]">
       <button
         type="button"
         onClick={() => onSelect(index - 1)}
@@ -199,7 +199,7 @@ export function Message({
     </svg>
   );
 
-  const actionBarVisibility = menu ? "opacity-100" : "opacity-0 group-hover:opacity-100";
+  const actionBarVisibility = menu ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100";
 
   // "⋯" menu: Retry with another model, Branch from here
   function moreMenu() {
@@ -298,14 +298,14 @@ export function Message({
                 <button
                   type="button"
                   onClick={handleEditCancel}
-                  className="rounded-md border border-[var(--m-border)] px-3 py-1 text-[11px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+                  className="rounded-md border border-[var(--m-border)] px-3 py-1 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
                 >
                   {t("common.cancel")}
                 </button>
                 <button
                   type="button"
                   onClick={handleEditSave}
-                  className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[11px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
+                  className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
                 >
                   {t("versions.saveResend")}
                 </button>
@@ -318,8 +318,8 @@ export function Message({
                 {message.docs && message.docs.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {message.docs.map((doc, i) => (
-                      <div key={i} className="flex items-center gap-1.5 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1 text-[11px] text-[var(--m-text-muted)]">
-                        <svg className="h-3 w-3 shrink-0 text-[#d19a66]/80" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <div key={i} className="flex items-center gap-1.5 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1 text-[12px] text-[var(--m-text-muted)]">
+                        <svg className="h-3 w-3 shrink-0 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
                         </svg>
                         {doc.name}
@@ -336,7 +336,7 @@ export function Message({
                           src={att.base64}
                           alt={att.name}
                           title={att.name}
-                          className="w-12 h-12 rounded object-cover border border-[#444]"
+                          className="w-12 h-12 rounded object-cover border border-[var(--m-border)]"
                         />
                       ))}
                     </div>
@@ -364,7 +364,7 @@ export function Message({
                 </div>
               )}
               {/* Timestamp shown on hover */}
-              <span className="pointer-events-none absolute end-1 top-full mt-0.5 whitespace-nowrap text-[10px] text-[var(--m-text-faint)] opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+              <span className="pointer-events-none absolute end-1 top-full mt-0.5 whitespace-nowrap text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                 {timeLabel}
               </span>
             </>
@@ -400,7 +400,7 @@ export function Message({
                               window.open(target, "_blank", "noopener,noreferrer");
                             }
                           }}
-                          className="underline decoration-[#d19a66]/40 underline-offset-2 hover:decoration-[#d19a66] cursor-pointer"
+                          className="underline decoration-[var(--m-accent)]/40 underline-offset-2 hover:decoration-[var(--m-accent)] cursor-pointer"
                         >
                           {children}
                         </a>
@@ -427,7 +427,7 @@ export function Message({
                     provider: message.provider ? PROVIDER_LABELS[message.provider] : "",
                     model: message.model,
                   })}
-                  className="truncate text-[10px] text-[var(--m-text-faint)]"
+                  className="truncate text-[12px] text-[var(--m-text-faint)]"
                 >
                   {shortModelName(message.model)}
                 </span>
@@ -440,7 +440,7 @@ export function Message({
                 {onRetry && actionBtn(t("versions.retry"), onRetry, <RetryIcon />)}
                 {actionBtn(copied ? t("common.copied") : t("common.copy"), handleCopy, <CopyIcon />)}
                 {moreMenu()}
-                <span className="ms-1 whitespace-nowrap text-[10px] text-[var(--m-text-faint)]">{timeLabel}</span>
+                <span className="ms-1 whitespace-nowrap text-[12px] text-[var(--m-text-faint)]">{timeLabel}</span>
               </div>
             </div>
           )}

@@ -61,7 +61,7 @@ function HighlightedLine({
   regex: boolean;
 }) {
   if (!query || regex) {
-    return <span className="truncate font-mono text-[11px] text-[var(--m-text)]">{text}</span>;
+    return <span className="truncate font-mono text-[12px] text-[var(--m-text)]">{text}</span>;
   }
   const hay = caseSensitive ? text : text.toLowerCase();
   const needle = caseSensitive ? query : query.toLowerCase();
@@ -82,7 +82,7 @@ function HighlightedLine({
     if (needle.length === 0) break;
   }
   return (
-    <span className="truncate font-mono text-[11px] text-[var(--m-text)]">
+    <span className="truncate font-mono text-[12px] text-[var(--m-text)]">
       {parts.map((part, idx) =>
         part.match ? (
           <mark key={idx} className="rounded-sm bg-[var(--m-accent)]/30 text-[var(--m-text)]">
@@ -338,7 +338,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
             type="button"
             onClick={() => setCaseSensitive((v) => !v)}
             title="Case sensitive"
-            className={`flex h-6 w-6 items-center justify-center rounded border text-[10px] font-mono transition-colors ${
+            className={`flex h-6 w-6 items-center justify-center rounded border text-[12px] font-mono transition-colors ${
               caseSensitive
                 ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
                 : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
@@ -350,7 +350,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
             type="button"
             onClick={() => setRegex((v) => !v)}
             title="Use regular expression"
-            className={`flex h-6 w-6 items-center justify-center rounded border text-[10px] font-mono transition-colors ${
+            className={`flex h-6 w-6 items-center justify-center rounded border text-[12px] font-mono transition-colors ${
               regex
                 ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
                 : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
@@ -365,7 +365,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
               if (!replaceExpanded) setTimeout(() => replaceInputRef.current?.focus(), 50);
             }}
             title={replaceExpanded ? "Hide replace" : "Show replace"}
-            className={`flex h-5 w-5 items-center justify-center rounded text-[11px] transition-colors ${
+            className={`flex h-5 w-5 items-center justify-center rounded text-[12px] transition-colors ${
               replaceExpanded
                 ? "bg-[var(--m-accent)]/20 text-[var(--m-accent)]"
                 : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
@@ -384,13 +384,13 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
               placeholder="Replace with…"
               value={replaceQuery}
               onChange={(e) => { setReplaceQuery(e.target.value); setReplaceResult(null); }}
-              className="flex-1 bg-transparent py-0.5 text-[11px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none"
+              className="flex-1 bg-transparent py-0.5 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none"
             />
             <button
               type="button"
               disabled={replacing || !query.trim() || results.length === 0}
               onClick={() => void askReplaceAll()}
-              className="rounded border border-[var(--m-border)] px-2 py-0.5 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-40"
+              className="rounded border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-40"
             >
               {replacing ? "…" : "Replace all"}
             </button>
@@ -399,13 +399,13 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
       </div>
 
       {/* Status line */}
-      <div className="border-b border-[var(--m-border-subtle)] px-3 py-2 text-[10px] text-[var(--m-text-muted)]">
-        {error ? <span className="text-red-400">{error}</span> : statusText}
+      <div className="border-b border-[var(--m-border-subtle)] px-3 py-2 text-[12px] text-[var(--m-text-muted)]">
+        {error ? <span className="text-[var(--m-danger)]">{error}</span> : statusText}
       </div>
       {replaceResult && (
         <p
           role={replaceResult.failed ? "alert" : "status"}
-          className={`border-b border-[var(--m-border-subtle)] px-3 py-1 text-[10px] ${replaceResult.failed ? "text-red-400" : "text-green-400"}`}
+          className={`border-b border-[var(--m-border-subtle)] px-3 py-1 text-[12px] ${replaceResult.failed ? "text-[var(--m-danger)]" : "text-[var(--m-success)]"}`}
         >
           {replaceResult.text}
           {replaceResult.undoId && (
@@ -432,7 +432,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
           }}
           onCancel={() => setPendingReplace(null)}
         >
-          <p dir="ltr" className="break-all text-start font-mono text-[11px] text-[var(--m-text)]">
+          <p dir="ltr" className="break-all text-start font-mono text-[12px] text-[var(--m-text)]">
             {pendingReplace.request.query} → {pendingReplace.request.replacement || t("replace.empty")}
           </p>
           <p className="mt-2">{t("replace.body", { n: pendingReplace.replacedCount, files: pendingReplace.filesModified.length })}</p>
@@ -470,11 +470,11 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
-                  <span className="flex-1 truncate font-mono text-[11px] text-[var(--m-text)]">
+                  <span className="flex-1 truncate font-mono text-[12px] text-[var(--m-text)]">
                     {file.path}
                   </span>
                 </button>
-                <span className="shrink-0 rounded-sm bg-[var(--m-surface-3)] px-1.5 py-0.5 text-[9px] text-[var(--m-text-muted)]">
+                <span className="shrink-0 rounded-sm bg-[var(--m-surface-3)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)]">
                   {file.matches.length} {matchCountLabel}
                 </span>
                 {replaceExpanded && (
@@ -482,7 +482,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                     type="button"
                     disabled={replacing}
                     onClick={() => void replaceIn(replaceRequest(), [file.path])}
-                    className="ml-1 rounded px-1.5 py-0.5 text-[9px] text-[var(--m-text-faint)] opacity-0 transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)] group-hover:opacity-100"
+                    className="ml-1 rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)] group-hover:opacity-100 group-focus-within:opacity-100"
                     title="Replace in this file"
                   >
                     Replace
@@ -498,7 +498,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                       onClick={() => onSelectMatch(file.path, match.line, match.col)}
                       className="flex w-full items-start gap-2 py-[2px] pl-6 pr-2 text-left transition-colors hover:bg-[var(--m-surface-3)]"
                     >
-                      <span className="w-8 shrink-0 text-right font-mono text-[10px] text-[var(--m-text-faint)] tabular-nums">
+                      <span className="w-8 shrink-0 text-right font-mono text-[12px] text-[var(--m-text-faint)] tabular-nums">
                         {match.line}
                       </span>
                       <HighlightedLine
@@ -513,7 +513,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                     <button
                       type="button"
                       onClick={() => showAllMatches(file.path)}
-                      className="ml-6 mt-0.5 rounded px-1.5 py-0.5 text-[10px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
+                      className="ml-6 mt-0.5 rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
                     >
                       +{hiddenCount} more
                     </button>

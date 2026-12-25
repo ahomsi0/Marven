@@ -61,7 +61,7 @@ export function CommandsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="mb-2.5 font-mono text-[9px] tracking-[0.2em] text-[var(--m-text-faint)] uppercase">
+        <h3 className="mb-2.5 font-mono text-[12px] tracking-[0.2em] text-[var(--m-text-faint)] uppercase">
           {tr("settings.commands.slash")}
         </h3>
         <div className="rounded-lg border border-[var(--m-border-subtle)] overflow-hidden">
@@ -72,7 +72,7 @@ export function CommandsPage() {
                 i < SLASH_REF.length - 1 ? "border-b border-[var(--m-border-subtle)]" : ""
               }`}
             >
-              <code dir="ltr" className="min-w-[100px] text-start font-mono text-[11px] text-[#d19a66]">
+              <code dir="ltr" className="min-w-[100px] text-start font-mono text-[12px] text-[var(--m-accent)]">
                 {item.command}
               </code>
               <span className="text-[12px] text-[var(--m-text-muted)]">
@@ -84,13 +84,13 @@ export function CommandsPage() {
       </div>
 
       <div>
-        <h3 className="mb-2.5 font-mono text-[9px] tracking-[0.2em] text-[var(--m-text-faint)] uppercase">
+        <h3 className="mb-2.5 font-mono text-[12px] tracking-[0.2em] text-[var(--m-text-faint)] uppercase">
           {tr("settings.commands.natural")}
         </h3>
         <div className="space-y-3">
           {NATURAL_LANGUAGE_SECTIONS.map((section) => (
             <div key={section.heading}>
-              <p className="mb-1.5 font-mono text-[9px] tracking-[0.15em] text-[var(--m-text-faint)] uppercase">
+              <p className="mb-1.5 font-mono text-[12px] tracking-[0.15em] text-[var(--m-text-faint)] uppercase">
                 {tr(`settings.nl.${section.heading}`)}
               </p>
               <div className="rounded-lg border border-[var(--m-border-subtle)] overflow-hidden">
@@ -103,7 +103,7 @@ export function CommandsPage() {
                         : ""
                     }`}
                   >
-                    <code dir="ltr" lang="en" className="font-mono text-[11px] text-[var(--m-text-muted)]">
+                    <code dir="ltr" lang="en" className="font-mono text-[12px] text-[var(--m-text-muted)]">
                       {item}
                     </code>
                   </div>

@@ -108,7 +108,7 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
       />
       <span>
         {label}
-        <span className="block text-[10px] text-[var(--m-text-faint)]">{hint}</span>
+        <span className="block text-[12px] text-[var(--m-text-faint)]">{hint}</span>
       </span>
     </label>
   );
@@ -143,14 +143,14 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
             type="button"
             onClick={() => setShowPreview((v) => !v)}
             aria-expanded={showPreview}
-            className="text-[11px] text-[var(--m-accent)] hover:underline"
+            className="text-[12px] text-[var(--m-accent)] hover:underline"
           >
             {showPreview ? tr("settings.report.hidePreview") : tr("settings.report.showPreview")}
           </button>
           {showPreview && (
             <div className="mt-2 space-y-2">
               {includeAppInfo && (
-                <pre dir="ltr" className="whitespace-pre-wrap rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2 text-start font-mono text-[10px] text-[var(--m-text-muted)]">
+                <pre dir="ltr" className="whitespace-pre-wrap rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2 text-start font-mono text-[12px] text-[var(--m-text-muted)]">
                   {[
                     `Marven: v${appInfo.version}`,
                     `OS: ${appInfo.platform}`,
@@ -164,13 +164,13 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
               {includeLogs && (
                 <>
                   {logs.status === "loading" && (
-                    <p className="text-[10px] text-[var(--m-text-faint)]">{tr("settings.report.logsLoading")}</p>
+                    <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.logsLoading")}</p>
                   )}
                   {logs.status === "unavailable" && (
-                    <p className="text-[10px] text-[var(--m-text-faint)]">{tr("settings.report.logsUnavailable")}</p>
+                    <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.logsUnavailable")}</p>
                   )}
                   {logs.status === "ready" && logs.lines.length === 0 && (
-                    <p className="text-[10px] text-[var(--m-text-faint)]">{tr("settings.report.logsEmpty")}</p>
+                    <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.logsEmpty")}</p>
                   )}
                   {logs.status === "ready" && logs.lines.length > 0 && (
                     <textarea
@@ -179,7 +179,7 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
                       value={logs.lines.join("\n")}
                       rows={8}
                       aria-label={tr("settings.report.includeLogs")}
-                      className="w-full resize-y rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2 text-start font-mono text-[10px] leading-relaxed text-[var(--m-text-muted)] focus:outline-none"
+                      className="w-full resize-y rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2 text-start font-mono text-[12px] leading-relaxed text-[var(--m-text-muted)] focus:outline-none"
                     />
                   )}
                 </>
@@ -190,22 +190,22 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
       )}
 
       {report.omittedLogLines > 0 && !report.descriptionTruncated && (
-        <p className="text-[10px] text-[var(--m-text-faint)]">
+        <p className="text-[12px] text-[var(--m-text-faint)]">
           {tr("settings.report.logsTrimmed", { count: report.omittedLogLines })}
         </p>
       )}
       {report.descriptionTruncated && (
-        <p className="text-[10px] text-[var(--m-text-faint)]">{tr("settings.report.descriptionTrimmed")}</p>
+        <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.descriptionTrimmed")}</p>
       )}
 
-      <p className="text-[10px] leading-snug text-[var(--m-text-faint)]">{tr("settings.report.disclaimer")}</p>
+      <p className="text-[12px] leading-snug text-[var(--m-text-faint)]">{tr("settings.report.disclaimer")}</p>
 
       <div className="flex flex-wrap justify-end gap-2">
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-3 py-1.5 text-[11px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+            className="rounded-md px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
           >
             {tr("settings.cancel")}
           </button>
@@ -213,7 +213,7 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
         <button
           type="button"
           onClick={() => void copyReport()}
-          className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[11px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+          className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
         >
           {copyState === "copied"
             ? tr("settings.report.copied")
@@ -224,7 +224,7 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
         <button
           type="button"
           onClick={() => openExternal(report.url)}
-          className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-3 py-1.5 text-[11px] font-medium text-[var(--m-accent)] hover:border-[var(--m-accent)]"
+          className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-3 py-1.5 text-[12px] font-medium text-[var(--m-accent)] hover:border-[var(--m-accent)]"
         >
           {tr("settings.report.openIssue")}
         </button>

@@ -138,7 +138,7 @@ export function ModelSelector({
         aria-haspopup="dialog"
         aria-expanded={open}
         title={t("input.modelPicker")}
-        className="flex min-w-0 max-w-[240px] items-center gap-1 overflow-hidden rounded-md px-1.5 py-1 text-[11px] transition-all hover:bg-[var(--m-surface-3)]"
+        className="flex min-w-0 max-w-[240px] items-center gap-1 overflow-hidden rounded-md px-1.5 py-1 text-[12px] transition-all hover:bg-[var(--m-surface-3)]"
       >
         {/* When space is tight both labels truncate, the provider ~4x faster
             than the model so the model name is the last to go. The button
@@ -170,7 +170,7 @@ export function ModelSelector({
               <div className="w-[140px] shrink-0 overflow-y-auto border-e border-[var(--m-border-subtle)] p-1.5">
                 {groups.map(({ id, label, Icon, providers }) => (
                   <div key={id} className="mb-1.5 last:mb-0">
-                    <p className={`mx-1 mb-1 mt-1 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${KIND_TAG[id]}`}>
+                    <p className={`mx-1 mb-1 mt-1 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wider ${KIND_TAG[id]}`}>
                       <Icon className="h-3 w-3" />
                       {label}
                     </p>
@@ -198,21 +198,21 @@ export function ModelSelector({
 
               {/* Models of the selected provider */}
               <div className="flex min-w-0 flex-1 flex-col">
-                <p className={`shrink-0 px-3 pb-1 pt-2.5 text-[11px] font-semibold ${KIND_TEXT[providerKind(viewedProvider)]}`}>
+                <p className={`shrink-0 px-3 pb-1 pt-2.5 text-[12px] font-semibold ${KIND_TEXT[providerKind(viewedProvider)]}`}>
                   {PROVIDER_LABELS[viewedProvider]}
                 </p>
                 <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
                   {loading.has(viewedProvider) ? (
-                    <div className="flex h-full items-center justify-center text-[11px] text-[var(--m-text-faint)]">{t("input.loadingModels")}</div>
+                    <div className="flex h-full items-center justify-center text-[12px] text-[var(--m-text-faint)]">{t("input.loadingModels")}</div>
                   ) : errors[viewedProvider] ? (
                     <div className="flex h-full flex-col justify-center px-2">
                       <div className="text-[12px] text-[var(--m-text-muted)]">
                         {t("input.providerUnavailable", { provider: PROVIDER_LABELS[viewedProvider] })}
                       </div>
-                      <div className="mt-1 break-words text-[11px] text-[var(--m-text-faint)]">{errors[viewedProvider]}</div>
+                      <div className="mt-1 break-words text-[12px] text-[var(--m-text-faint)]">{errors[viewedProvider]}</div>
                     </div>
                   ) : models[viewedProvider].length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-[11px] text-[var(--m-text-faint)]">{t("input.noModels")}</div>
+                    <div className="flex h-full items-center justify-center text-[12px] text-[var(--m-text-faint)]">{t("input.noModels")}</div>
                   ) : (
                     models[viewedProvider].map((m) => {
                       const isActive = m === selectedModel && viewedProvider === provider;

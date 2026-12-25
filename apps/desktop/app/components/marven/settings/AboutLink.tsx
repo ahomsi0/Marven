@@ -40,7 +40,7 @@ export function AboutLink({
         <div className="text-[12px] font-medium text-[var(--m-text)] group-hover:text-[var(--m-accent)]">
           {label}
         </div>
-        <div className="mt-0.5 truncate text-[10px] text-[var(--m-text-muted)]">{hint}</div>
+        <div className="mt-0.5 truncate text-[12px] text-[var(--m-text-muted)]">{hint}</div>
       </div>
       <svg
         className="mt-0.5 h-3 w-3 shrink-0 text-[var(--m-text-faint)] transition-colors group-hover:text-[var(--m-accent)]"

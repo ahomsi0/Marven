@@ -24,13 +24,14 @@ export function EditorSection({ settings }: { settings: EditorSettings }) {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.formatOnSave")}</h3>
-          <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.general.formatOnSaveHint")}
           </p>
         </div>
         <button
           type="button"
           role="switch"
+          aria-label={tr("settings.general.formatOnSave")}
           aria-checked={formatOnSave}
           onClick={() => {
             const next = !formatOnSave;
@@ -38,7 +39,7 @@ export function EditorSection({ settings }: { settings: EditorSettings }) {
             setFormatOnSave(next);
           }}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-            formatOnSave ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+            formatOnSave ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
           }`}
         >
           <span

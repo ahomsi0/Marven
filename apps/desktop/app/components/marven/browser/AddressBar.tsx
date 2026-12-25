@@ -174,7 +174,7 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
               title={tab.blockingEnabled ? `${blockedLabel}. ${t("browser.blockedHint")}` : blockedLabel}
               aria-label={blockedLabel}
               aria-pressed={tab.blockingEnabled}
-              className={`flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] tabular-nums transition-colors ${
+              className={`flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] tabular-nums transition-colors ${
                 tab.blockingEnabled
                   ? "text-[var(--m-local)] hover:bg-[var(--m-surface-2)]"
                   : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)]"

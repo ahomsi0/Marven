@@ -22,6 +22,7 @@ import type {
 import type { VoiceState } from "@/hooks/useVoice";
 import { Message } from "@/app/components/marven/Message";
 import { InputBar } from "@/app/components/marven/InputBar";
+import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { Sidebar } from "@/app/components/marven/Sidebar";
 import { PROVIDER_LABELS, shortModelName } from "@/app/components/marven/ModelSelector";
 import { GlobeIcon, SidebarIcon } from "@/app/components/marven/Icons";
@@ -165,7 +166,7 @@ function TypingRow() {
     <div className="message-in flex justify-start">
       <div className="border-s border-[var(--m-border)] ps-3 py-2">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-[var(--m-text-muted)]">
+          <span className="text-[12px] text-[var(--m-text-muted)]">
             Thinking
           </span>
           <span className="dot-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-text-faint)]" />
@@ -678,7 +679,7 @@ export function ChatLayout({
                       <SpeakingWave active={isSpeakingNow} />
                     </div>
                     {mode === "agent" && (
-                      <span className="block text-[11px] leading-tight text-[var(--m-text-faint)]">{t("header.fileAwareWorkspace")}</span>
+                      <span className="block text-[12px] leading-tight text-[var(--m-text-faint)]">{t("header.fileAwareWorkspace")}</span>
                     )}
                   </div>
                 </div>
@@ -823,15 +824,18 @@ export function ChatLayout({
             ) : (
               <>
                 {/* Messages */}
+                <ReplyAnnouncer messages={messages} busy={isLoading} />
                 <main
                   ref={messagesViewportRef}
-                  className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"
+                  aria-label={t("access.conversation")}
+                  tabIndex={0}
+                  className="min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none sm:px-6"
                 >
                   <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
                     {messages.length === 0 && !isLoading && (
                       <div className="message-in py-12 text-center">
                         <div className="text-[13px] text-[var(--m-text-muted)]">{t("chat.emptyTitle")}</div>
-                        <div className="mt-1 text-[11px] text-[var(--m-text-faint)]">{t("chat.emptyHint")}</div>
+                        <div className="mt-1 text-[12px] text-[var(--m-text-faint)]">{t("chat.emptyHint")}</div>
                       </div>
                     )}
                     {messages.map((message) => {

@@ -126,6 +126,8 @@ const settingsAr = {
     browsingDataCleared: "تم المسح",
     appearance: "المظهر",
     appearanceHint: "اختر شكل Marven.",
+    themeSystem: "اتّباع النظام: فاتح أو داكن",
+    textSizeHint: "لتكبير كل شيء أو تصغيره، اضغط {{mod}} مع + أو −. يعيد {{mod}} مع 0 الحجم الأصلي.",
     theme_dark: "داكن",
     theme_light: "فاتح",
     theme_midnight: "منتصف الليل",

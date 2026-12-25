@@ -125,6 +125,8 @@ const settingsEn = {
     browsingDataCleared: "Cleared",
     appearance: "Appearance",
     appearanceHint: "Choose how Marven looks.",
+    themeSystem: "Follow the system: light or dark",
+    textSizeHint: "To make everything larger or smaller, press {{mod}} and + or −. {{mod}} and 0 goes back.",
     theme_dark: "Dark",
     theme_light: "Light",
     theme_midnight: "Midnight",

@@ -256,7 +256,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
     <>
       <div>
         <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.speechOutput")}</h3>
-        <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">
+        <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">
           {tr("settings.general.speechOutputHint")}
         </p>
         <div className="grid grid-cols-2 gap-3">
@@ -277,7 +277,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 <span className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
                   {opt.labelKey ? tr(`settings.tts.${opt.labelKey}`) : "ElevenLabs"}
                 </span>
-                <span className="text-[10px] text-[var(--m-text-faint)]">{tr(`settings.tts.${opt.hintKey}`)}</span>
+                <span className="text-[12px] text-[var(--m-text-faint)]">{tr(`settings.tts.${opt.hintKey}`)}</span>
               </button>
             );
           })}
@@ -285,7 +285,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
         {ttsProvider === "elevenlabs" && (
           <div className="mt-3 space-y-2 rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-3">
             <div>
-              <label className="mb-1 block text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">
+              <label className="mb-1 block text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
                 {tr("settings.general.voiceId")}
               </label>
               <input
@@ -294,12 +294,12 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 onChange={(e) => setElevenLabsVoiceId(e.target.value)}
                 placeholder="JBFqnCBsd6RMkjVDRZzb"
                 disabled={!hasElectron}
-                className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
+                className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
               />
             </div>
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
-                <label className="mb-1 block text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">
+                <label className="mb-1 block text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
                   {tr("settings.general.model")}
                 </label>
                 <input
@@ -308,7 +308,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                   onChange={(e) => setElevenLabsModel(e.target.value)}
                   placeholder="eleven_flash_v2_5"
                   disabled={!hasElectron}
-                  className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
+                  className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
                 />
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -316,7 +316,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                   type="button"
                   onClick={handleSaveElevenLabsVoice}
                   disabled={!hasElectron}
-                  className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[10px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {tr("settings.general.saveVoice")}
                 </button>
@@ -324,17 +324,17 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                   type="button"
                   onClick={handleTestVoice}
                   disabled={!hasElectron}
-                  className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2.5 py-1 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2.5 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {tr("settings.general.test")}
                 </button>
               </div>
             </div>
-            <p className="text-[10px] text-[var(--m-text-muted)]">
+            <p className="text-[12px] text-[var(--m-text-muted)]">
               {tr("settings.general.elevenLabsHint")}
             </p>
             {voiceTestStatus && (
-              <p className="text-[10px] text-[var(--m-accent)]">{voiceTestStatus}</p>
+              <p className="text-[12px] text-[var(--m-accent)]">{voiceTestStatus}</p>
             )}
           </div>
         )}
@@ -345,7 +345,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
           transformers.js (no key required, model downloads once). */}
       <div>
         <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.voiceRecognition")}</h3>
-        <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">
+        <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">
           {tr("settings.general.voiceRecognitionHint")}
         </p>
         <div className="grid grid-cols-2 gap-3">
@@ -389,7 +389,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                   {opt.icon}
                   {opt.label}
                 </span>
-                <span className="text-[10px] text-[var(--m-text-faint)]">{opt.hint}</span>
+                <span className="text-[12px] text-[var(--m-text-faint)]">{opt.hint}</span>
               </button>
             );
           })}
@@ -399,14 +399,14 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
             <LocalSttModelPicker value={localModel} onChange={handleLocalModelChange} />
             {!isNativeSttModel(localModel) && (
               <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="text-[10px] text-[var(--m-text-muted)]">
+                <p className="text-[12px] text-[var(--m-text-muted)]">
                   {modelStatus ?? tr("settings.general.modelDownloads")}
                 </p>
                 <button
                   type="button"
                   onClick={handlePreloadModel}
                   disabled={modelLoading}
-                  className="shrink-0 rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[10px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="shrink-0 rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {modelLoading ? tr("settings.general.loading") : tr("settings.general.preloadModel")}
                 </button>
@@ -415,14 +415,14 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
           </>
         )}
         {sttProvider === "groq" && (
-          <p className="mt-2 text-[10px] text-[var(--m-text-muted)]">
+          <p className="mt-2 text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.general.groqSttHint")}
           </p>
         )}
         <div className="mt-4 flex items-center justify-between py-2">
           <div>
             <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.customWakeWord")}</p>
-            <p className="text-[11px] text-[var(--m-text-faint)]">
+            <p className="text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.customWakeWordHint")}
             </p>
           </div>
@@ -433,14 +433,14 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
               onChange={(e) => { setCustomWakeWord(e.target.value); setCustomWakeWordSaved(false); }}
               onKeyDown={(e) => { if (e.key === "Enter") handleSaveCustomWakeWord(); }}
               placeholder={tr("settings.general.customWakeWordPlaceholder")}
-              className="w-36 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
+              className="w-36 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
             />
             <button
               type="button"
               onClick={handleSaveCustomWakeWord}
-              className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-medium transition-all ${
+              className={`shrink-0 rounded-md px-2 py-1 text-[12px] font-medium transition-all ${
                 customWakeWordSaved
-                  ? "bg-green-600/20 text-green-400"
+                  ? "bg-[var(--m-success)]/20 text-[var(--m-success)]"
                   : "bg-[var(--m-accent-soft)] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
               }`}
             >
@@ -451,12 +451,12 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
         <div className="mt-2 flex items-center justify-between py-2">
           <div>
             <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.pushToTalk")}</p>
-            <p className="text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.pushToTalkHint")}</p>
+            <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.pushToTalkHint")}</p>
           </div>
           <select
             value={pushToTalkKey}
             onChange={(e) => void handlePushToTalkKeyChange(parsePushToTalkKey(e.target.value))}
-            className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           >
             {PUSH_TO_TALK_KEYS.map((k) => (
               <option key={k} value={k}>
@@ -471,12 +471,12 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
         <div className="mt-2 flex items-center justify-between py-2">
           <div>
             <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.voiceLanguage")}</p>
-            <p className="text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.voiceLanguageHint")}</p>
+            <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.voiceLanguageHint")}</p>
           </div>
           <select
             value={voiceLanguage}
             onChange={(e) => void handleVoiceLanguageChange(parseVoiceLanguage(e.target.value))}
-            className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           >
             <option value="en">{tr("settings.general.voiceLanguageEn")}</option>
             <option value="ar">{tr("settings.general.voiceLanguageAr")}</option>

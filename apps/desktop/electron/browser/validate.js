@@ -17,9 +17,10 @@ function isWebUrl(value) {
   }
 }
 
-function cleanBounds(b) {
+/** Whole, non-negative window pixels. `zoom` is the page's: its CSS pixels are that much larger. */
+function cleanBounds(b, zoom = 1) {
   if (!b || typeof b !== 'object') return null;
-  const n = (v) => (Number.isFinite(v) ? Math.min(MAX_BOUND, Math.max(0, Math.round(v))) : NaN);
+  const n = (v) => (Number.isFinite(v) ? Math.min(MAX_BOUND, Math.max(0, Math.round(v * zoom))) : NaN);
   const bounds = { x: n(b.x), y: n(b.y), width: n(b.width), height: n(b.height) };
   return Object.values(bounds).some(Number.isNaN) ? null : bounds;
 }

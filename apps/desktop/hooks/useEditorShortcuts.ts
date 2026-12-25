@@ -36,8 +36,6 @@ export function useEditorShortcuts(shortcuts: EditorShortcuts): void {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.defaultPrevented || ["Control", "Meta", "Alt", "Shift"].includes(e.key)) return;
-      // A dialog in front owns the keyboard: ⌘W there must not close the file behind it.
-      if (document.querySelector('[aria-modal="true"]')) return;
       const isMac = isMacPlatform();
       const overrides = loadKeybindings();
       const pressed = (id: string) => {
@@ -47,7 +45,9 @@ export function useEditorShortcuts(shortcuts: EditorShortcuts): void {
       const ids = Object.keys(latest.current) as (keyof EditorShortcuts)[];
       const id = ids.find(pressed);
       if (!id) return;
-      e.preventDefault();
+      e.preventDefault(); // or the menu's ⌘W closes the window
+      // A dialog in front owns the keyboard: ⌘W there must not close the file behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
       latest.current[id]();
     }
     window.addEventListener("keydown", handleKeyDown);

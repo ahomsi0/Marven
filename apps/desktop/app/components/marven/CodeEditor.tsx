@@ -699,7 +699,8 @@ export function CodeEditor({
   }, [readOnly]);
 
   return (
-    <div className="relative h-full w-full min-h-0 min-w-0 overflow-hidden">
+    // Code reads left to right in every language.
+    <div dir="ltr" className="relative h-full w-full min-h-0 min-w-0 overflow-hidden">
       <div
         ref={hostRef}
         className="marven-scroll h-full w-full min-h-0 min-w-0 overflow-hidden bg-[var(--m-surface)]"
@@ -710,7 +711,7 @@ export function CodeEditor({
           aria-hidden="true"
         >
           <div
-            className="absolute w-full bg-[#d19a66]/50"
+            className="absolute w-full bg-[var(--m-accent)]/50"
             style={{
               top: `${scrollProgress * 100}%`,
               height: "20%",

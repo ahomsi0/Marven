@@ -38,6 +38,10 @@ export function useModelSelection(activeMode: ConversationMode) {
   const [chatModelByProvider, setChatModelByProvider] = useState<Record<AIProvider, string>>(emptyModelMap);
   const [agentModelByProvider, setAgentModelByProvider] = useState<Record<AIProvider, string>>(emptyModelMap);
 
+  // Nothing is saved until the stored picks have been read: a window closed or
+  // reloaded in between would otherwise replace them with the defaults above.
+  const [restored, setRestored] = useState(false);
+
   // Hydrate the persisted per-mode provider/model picks AFTER the initial
   // render so they outlive an app restart. Without this, both modes get
   // re-seeded with the same provider default on every launch — which made
@@ -51,15 +55,16 @@ export function useModelSelection(activeMode: ConversationMode) {
     if (ap) setAgentProvider(ap);
     if (cmm) setChatModelByProvider(cmm);
     if (amm) setAgentModelByProvider(amm);
+    setRestored(true);
     // Run-once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Persist on every change. Cheap — localStorage writes are sync but small.
-  useEffect(() => { saveChatProvider(chatProvider); }, [chatProvider]);
-  useEffect(() => { saveAgentProvider(agentProvider); }, [agentProvider]);
-  useEffect(() => { saveChatModelMap(chatModelByProvider); }, [chatModelByProvider]);
-  useEffect(() => { saveAgentModelMap(agentModelByProvider); }, [agentModelByProvider]);
+  useEffect(() => { if (restored) saveChatProvider(chatProvider); }, [restored, chatProvider]);
+  useEffect(() => { if (restored) saveAgentProvider(agentProvider); }, [restored, agentProvider]);
+  useEffect(() => { if (restored) saveChatModelMap(chatModelByProvider); }, [restored, chatModelByProvider]);
+  useEffect(() => { if (restored) saveAgentModelMap(agentModelByProvider); }, [restored, agentModelByProvider]);
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsError, setModelsError] = useState<string | null>(null);
   // Which provider `models` belongs to, and the route's ranked default for it.

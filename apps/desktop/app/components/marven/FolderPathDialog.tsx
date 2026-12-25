@@ -23,20 +23,20 @@ export function FolderPathDialog({ value, onChange, onSubmit, onCancel }: Folder
             if (e.key === "Escape") onCancel();
           }}
           placeholder="/Users/you/my-project"
-          className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none focus:border-[#d19a66]/50"
+          className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/50"
         />
         <div className="mt-3 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[11px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+            className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onSubmit}
-            className="rounded-md bg-[#d19a66]/10 border border-[#d19a66]/30 px-3 py-1.5 text-[11px] text-[#d19a66] hover:bg-[#d19a66]/20"
+            className="rounded-md bg-[var(--m-accent)]/10 border border-[var(--m-accent)]/30 px-3 py-1.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
           >
             Open
           </button>

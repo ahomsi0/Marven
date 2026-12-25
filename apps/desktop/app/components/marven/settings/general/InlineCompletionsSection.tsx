@@ -74,13 +74,14 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
           <h3 className="text-[13px] font-medium text-[var(--m-text)]">
             {tr("settings.general.inlineCompletions")}
           </h3>
-          <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.general.inlineCompletionsHint")}
           </p>
         </div>
         <button
           type="button"
           role="switch"
+          aria-label={tr("settings.general.inlineCompletions")}
           aria-checked={inlineCompletionsEnabled}
           onClick={async () => {
             const next = !inlineCompletionsEnabled;
@@ -89,7 +90,7 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
             window.dispatchEvent(new CustomEvent("marven:settings-changed"));
           }}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-            inlineCompletionsEnabled ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+            inlineCompletionsEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
           }`}
         >
           <span
@@ -106,7 +107,7 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
             <label
               id="inline-completion-provider-label"
               htmlFor="inline-completion-provider"
-              className="block text-[11px] text-[var(--m-text-faint)]"
+              className="block text-[12px] text-[var(--m-text-faint)]"
             >
               {tr("settings.general.provider")}
             </label>
@@ -134,7 +135,7 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
           </div>
 
           <div>
-            <label className="block text-[11px] text-[var(--m-text-faint)]">
+            <label className="block text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.model")}
             </label>
             <input
@@ -148,13 +149,13 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
                 window.dispatchEvent(new CustomEvent("marven:settings-changed"));
               }}
             />
-            <p className="mt-1 text-[10px] text-[var(--m-text-faint)]">
+            <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.modelTip")}
             </p>
           </div>
 
           <div>
-            <label className="block text-[11px] text-[var(--m-text-faint)]">
+            <label className="block text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.triggerDelay", { ms: inlineCompletionDebounceMs })}
             </label>
             <input
@@ -182,12 +183,12 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
               const s = readInlineStats();
               return (
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] text-[var(--m-text-faint)]">
+                  <div className="text-[12px] text-[var(--m-text-faint)]">
                     {tr("settings.general.inlineStats", { accepts: s.accepts, dismisses: s.dismisses, rate: Math.round(s.rate * 100) })}
                   </div>
                   <button
                     type="button"
-                    className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[10px] text-[var(--m-text)] hover:bg-[var(--m-surface)]"
+                    className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface)]"
                     onClick={() => {
                       resetInlineStats();
                       setInlineStatsTick((t) => t + 1);

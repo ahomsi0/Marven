@@ -120,7 +120,7 @@ function FallbackDialog({ request, onClose }: { request: SettingsRequest; onClos
         </div>
         <div className="min-h-0 overflow-y-auto px-5 py-4">
           {request.page === "about" && (
-            <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">{tr("settings.report.hint")}</p>
+            <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.hint")}</p>
           )}
           {body}
         </div>

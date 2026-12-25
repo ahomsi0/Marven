@@ -76,7 +76,7 @@ export function LanguageModal({ onClose }: LanguageModalProps) {
                   <span lang={l.code} className="text-[12px] font-medium text-[var(--m-text)]">
                     {l.label}
                   </span>
-                  <span className="text-[10px] text-[var(--m-text-muted)]">
+                  <span className="text-[12px] text-[var(--m-text-muted)]">
                     {l.dir === "rtl" ? t("account.dirRtl") : t("account.dirLtr")}
                   </span>
                   {selected && (

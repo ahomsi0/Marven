@@ -24,7 +24,7 @@ export function BrowsingDataSection({ browserBridge, settings }: BrowsingDataSec
   return (
     <div>
       <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.browsingData")}</h3>
-      <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.browsingDataHint")}</p>
+      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.browsingDataHint")}</p>
       <button
         type="button"
         disabled={browsingDataState === "clearing"}
@@ -37,7 +37,7 @@ export function BrowsingDataSection({ browserBridge, settings }: BrowsingDataSec
             setBrowsingDataState("idle");
           }
         }}
-        className="rounded-md border border-[var(--m-border)] px-3 py-1 text-[11px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)] disabled:opacity-50"
+        className="rounded-md border border-[var(--m-border)] px-3 py-1 text-[12px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)] disabled:opacity-50"
       >
         {browsingDataState === "cleared" ? tr("settings.general.browsingDataCleared") : tr("settings.general.clearBrowsingData")}
       </button>

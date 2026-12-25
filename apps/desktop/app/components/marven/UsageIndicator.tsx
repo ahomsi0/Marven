@@ -131,11 +131,11 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
           ref={popoverRef}
           className={`absolute bottom-full ${align === "left" ? "left-0" : "right-0"} z-40 mb-2 w-[240px] rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]`}
         >
-          <div className="mb-2 text-[10px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+          <div className="mb-2 text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
             Token usage
           </div>
 
-          <div className="space-y-1.5 text-[11px]">
+          <div className="space-y-1.5 text-[12px]">
             <Row label="Source"     value={sourceLabel} />
             <Row label="Prompt"     value={formatTokens(usage.promptTokens)} />
             <Row label="Completion" value={formatTokens(usage.completionTokens)} />
@@ -144,7 +144,7 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
 
           <div className="my-2.5 h-px bg-[var(--m-border-subtle)]" />
 
-          <div className="space-y-1.5 text-[11px]">
+          <div className="space-y-1.5 text-[12px]">
             <Row label="Provider" value={provider} />
             <Row label="Model"    value={model || "—"} mono />
             <Row label="Context"  value={`${formatTokens(usage.totalTokens)} / ${formatTokens(ctxWindow)}`} />
@@ -156,7 +156,7 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
               style={{ width: `${(pct * 100).toFixed(1)}%` }}
             />
           </div>
-          <div className="mt-1 text-right text-[9px] text-[var(--m-text-faint)]">
+          <div className="mt-1 text-right text-[12px] text-[var(--m-text-faint)]">
             {(pct * 100).toFixed(1)}% of context
           </div>
         </div>
@@ -172,7 +172,7 @@ function Row({ label, value, accent, mono }: { label: string; value: string; acc
       <span
         className={[
           accent ? "text-[var(--m-accent)] font-semibold" : "text-[var(--m-text)]",
-          mono ? "font-mono text-[10px]" : "",
+          mono ? "font-mono text-[12px]" : "",
         ].filter(Boolean).join(" ")}
       >
         {value}

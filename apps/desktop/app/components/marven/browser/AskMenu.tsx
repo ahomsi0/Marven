@@ -32,7 +32,7 @@ export function AskMenu({ busy, failed, onPick }: AskMenuProps) {
         {t("browser.summarisePage")}
       </button>
       {(busy || failed) && (
-        <p role="status" className={`px-2 pb-0.5 pt-1.5 text-[11px] ${failed ? "text-red-400/90" : "text-[var(--m-text-faint)]"}`}>
+        <p role="status" className={`px-2 pb-0.5 pt-1.5 text-[12px] ${failed ? "text-[var(--m-danger)]" : "text-[var(--m-text-faint)]"}`}>
           {failed ? t("browser.askFailed") : t("browser.readingPage")}
         </p>
       )}

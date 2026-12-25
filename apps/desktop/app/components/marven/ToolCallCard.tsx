@@ -12,6 +12,7 @@ const APPROVAL_TIMEOUT_SECONDS = 60;
 
 /** A file diff, or with `text` what a call without one would do: wrapped and never cut, so all of it can be read. */
 function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
+  const { t } = useT();
   const lines = diff.split("\n");
   const [showAll, setShowAll] = useState(false);
   const COLLAPSE = 60;
@@ -21,8 +22,8 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
   function lineColor(line: string): string {
     if (text) return "text-[var(--m-text)]";
     if (line.startsWith("+++") || line.startsWith("---")) return "text-[var(--m-text-faint)]";
-    if (line.startsWith("+")) return "text-green-400/80";
-    if (line.startsWith("-")) return "text-red-400/80";
+    if (line.startsWith("+")) return "text-[var(--m-success)]";
+    if (line.startsWith("-")) return "text-[var(--m-danger)]";
     if (line.startsWith("@@")) return "text-[var(--m-text-faint)]";
     return "text-[var(--m-text-muted)]";
   }
@@ -30,7 +31,7 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
   return (
     <div className="border-t border-[var(--m-border-subtle)]">
       <div className={`overflow-y-auto bg-[var(--m-bg)] ${text ? "max-h-[60vh]" : "max-h-[300px]"}`}>
-        <pre dir="ltr" className={`px-3 py-2 text-[10px] font-mono leading-relaxed select-text ${text ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : ""}`}>
+        <pre dir="ltr" className={`px-3 py-2 text-[12px] font-mono leading-relaxed select-text ${text ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : ""}`}>
           {visible.map((line, i) => (
             <span key={i} className={lineColor(line)}>
               {line}
@@ -43,9 +44,9 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="w-full py-1 text-center text-[10px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] border-t border-[var(--m-border-subtle)]"
+          className="w-full py-1 text-center text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] border-t border-[var(--m-border-subtle)]"
         >
-          Show {lines.length - COLLAPSE} more lines
+          {t("approval.showMore", { n: lines.length - COLLAPSE })}
         </button>
       )}
     </div>
@@ -54,7 +55,7 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
 
 // Subtle gold-tinted SVG glyphs that match the rest of the workspace look
 function ToolGlyph({ tool }: { tool: string }) {
-  const cls = "h-3 w-3 shrink-0 text-[#d19a66]/70";
+  const cls = "h-3 w-3 shrink-0 text-[var(--m-accent)]";
   const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (tool) {
     case "list_files":
@@ -97,25 +98,25 @@ function ArgSummary({ tool, args }: { tool: string; args: Record<string, unknown
   if (tool === "read_file" || tool === "write_file" || tool === "list_files") {
     const raw = String(args.path ?? "");
     if (!raw) return null;
-    return <span className="truncate font-mono text-[10px] text-[var(--m-text-muted)]" title={raw}>{basename(raw) || raw}</span>;
+    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]" title={raw}>{basename(raw) || raw}</span>;
   }
   if (tool === "run_command") {
     const cmd = String(args.command ?? "");
-    return <span className="truncate font-mono text-[10px] text-[var(--m-text-muted)]" title={cmd}>{cmd}</span>;
+    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]" title={cmd}>{cmd}</span>;
   }
   if (tool === "search_files") {
-    return <span className="truncate font-mono text-[10px] text-[var(--m-text-muted)]">&quot;{String(args.query ?? "")}&quot;</span>;
+    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]">&quot;{String(args.query ?? "")}&quot;</span>;
   }
   if (tool === "web_search") {
-    return <span className="truncate font-mono text-[10px] text-[var(--m-text-muted)]">&quot;{String(args.query ?? "")}&quot;</span>;
+    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]">&quot;{String(args.query ?? "")}&quot;</span>;
   }
   if (tool === "fetch_url") {
     const url = String(args.url ?? "");
-    return <span className="truncate font-mono text-[10px] text-[var(--m-text-muted)]" title={url}>{url.replace(/^https?:\/\//, "").split("/")[0]}</span>;
+    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]" title={url}>{url.replace(/^https?:\/\//, "").split("/")[0]}</span>;
   }
   if (tool.startsWith("git_")) {
     const message = String(args.message ?? args.target ?? args.name ?? args.path ?? "");
-    if (message) return <span className="truncate font-mono text-[10px] text-[var(--m-text-muted)]">{message}</span>;
+    if (message) return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]">{message}</span>;
   }
   return null;
 }
@@ -151,6 +152,7 @@ function BrowserCallLabel({ kind, args }: { kind: BrowserActionKind; args: Recor
 }
 
 export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
+  const { t } = useT();
   const { tool, args, status, output } = toolCall;
   const browserCallKind = browserKind(tool);
 
@@ -188,10 +190,10 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
     <div
       className={`overflow-hidden rounded-md border-l-2 transition-colors ${
         isActive
-          ? "border-l-[#d19a66] bg-[rgba(209,154,102,0.05)]"
+          ? "border-l-[var(--m-accent)] bg-[var(--m-accent-soft)]"
           : isError
-          ? "border-l-red-500/60 bg-[var(--m-surface)]"
-          : "border-l-[#d19a66]/35 bg-[var(--m-surface)] hover:bg-[var(--m-surface)]"
+          ? "border-l-[var(--m-danger)]/60 bg-[var(--m-surface)]"
+          : "border-l-[var(--m-accent)]/35 bg-[var(--m-surface)] hover:bg-[var(--m-surface)]"
       }`}
     >
       <button
@@ -203,12 +205,12 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
       >
         <ToolGlyph tool={tool} />
         <span
-          className={`text-[11px] tracking-tight ${browserCallKind ? "min-w-0 truncate first-letter:uppercase" : "shrink-0"} ${
-            isActive ? "text-[#d19a66]" : isDone ? "text-[var(--m-text-muted)]" : isError ? "text-red-400" : "text-[var(--m-text-muted)]"
+          className={`text-[12px] tracking-tight ${browserCallKind ? "min-w-0 truncate first-letter:uppercase" : "shrink-0"} ${
+            isActive ? "text-[var(--m-accent)]" : isDone ? "text-[var(--m-text-muted)]" : isError ? "text-[var(--m-danger)]" : "text-[var(--m-text-muted)]"
           }`}
           title={browserCallKind ? tool : undefined}
         >
-          {browserCallKind ? <BrowserCallLabel kind={browserCallKind} args={args} /> : tool === "__plan__" ? "Plan" : tool}
+          {browserCallKind ? <BrowserCallLabel kind={browserCallKind} args={args} /> : tool === "__plan__" ? t("approval.plan") : tool}
         </span>
         <span className="min-w-0 flex-1 truncate">
           {!browserCallKind && <ArgSummary tool={tool} args={args} />}
@@ -219,23 +221,23 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
               {[0, 1, 2].map((i) => (
                 <span
                   key={`dot-${i}`}
-                  className="inline-block h-1 w-1 rounded-full bg-[#d19a66]"
+                  className="inline-block h-1 w-1 rounded-full bg-[var(--m-accent)]"
                   style={{ opacity: 1 - i * 0.3 }}
                 />
               ))}
             </span>
           )}
           {isDone && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#d19a66]/70" aria-label="done" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-accent)]/70" role="img" aria-label={t("approval.done")} />
           )}
           {isError && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-red-500" aria-label="error" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-danger)]" role="img" aria-label={t("approval.failed")} />
           )}
           {toolCall.status === "awaiting_approval" && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#d19a66] animate-pulse" aria-label="awaiting approval" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-accent)] animate-pulse" role="img" aria-label={t("approval.waiting")} />
           )}
           {toolCall.status === "rejected" && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-red-400/70" aria-label="rejected" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-danger)]/70" role="img" aria-label={t("approval.rejected")} />
           )}
           {canExpand && (
             <svg
@@ -255,24 +257,24 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
 
       {toolCall.tool === "__plan__" && toolCall.status === "awaiting_approval" && (
         <div className="border-t border-[var(--m-border-subtle)] px-3 py-3 space-y-3">
-          <p className="text-[11px] font-medium text-[var(--m-text-muted)] uppercase tracking-wider">Agent&apos;s plan</p>
-          <pre className="whitespace-pre-wrap rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2 text-[11px] text-[var(--m-text-muted)] font-sans leading-relaxed">
+          <p className="text-[12px] font-medium text-[var(--m-text-muted)] uppercase tracking-wider">{t("approval.agentPlan")}</p>
+          <pre dir="auto" className="whitespace-pre-wrap rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2 text-[12px] text-[var(--m-text-muted)] font-sans leading-relaxed">
             {String(toolCall.args?.plan ?? "")}
           </pre>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, true); }}
-              className="rounded-md border border-green-700/40 bg-green-950/30 px-4 py-1.5 text-[11px] text-green-400 transition-colors hover:border-green-600/60 hover:bg-green-950/50"
+              className="rounded-md border border-[var(--m-success)]/40 bg-[var(--m-success)]/10 px-4 py-1.5 text-[12px] text-[var(--m-success)] transition-colors hover:border-[var(--m-success)]/40 hover:bg-[var(--m-success)]/10"
             >
-              Execute plan
+              {t("approval.execute")}
             </button>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, false); }}
-              className="rounded-md border border-[var(--m-border)] px-4 py-1.5 text-[11px] text-[var(--m-text-muted)] transition-colors hover:border-red-700/40 hover:text-red-400"
+              className="rounded-md border border-[var(--m-border)] px-4 py-1.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>
@@ -280,8 +282,8 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
 
       {toolCall.tool === "__plan__" && (toolCall.status === "done" || toolCall.status === "rejected") && (
         <div className="border-t border-[var(--m-border-subtle)] px-3 py-2">
-          <p className="text-[11px] text-[var(--m-text-faint)]">
-            {toolCall.status === "done" ? "Plan approved — executing" : "Plan cancelled"}
+          <p className="text-[12px] text-[var(--m-text-faint)]">
+            {toolCall.status === "done" ? t("approval.planApproved") : t("approval.planCancelled")}
           </p>
         </div>
       )}
@@ -297,25 +299,25 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
 
       {toolCall.tool !== "__plan__" && toolCall.status === "awaiting_approval" && !toolCall.browserApproval && (
         <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 flex items-center justify-between gap-2">
-          <span className="text-[10px] text-[#d19a66]">
+          <span className="text-[12px] text-[var(--m-accent)]">
             {approvalSecondsLeft > 0
-              ? `Awaiting approval — ${approvalSecondsLeft}s remaining`
-              : "Awaiting approval — timed out"}
+              ? t("browser.agent.approval.timeLeft", { n: approvalSecondsLeft })
+              : t("browser.agent.approval.timedOut")}
           </span>
           <div className="flex gap-1.5">
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, false); }}
-              className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[10px] text-[var(--m-text-muted)] hover:text-red-400 hover:border-red-400/40"
+              className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-danger)] hover:border-[var(--m-danger)]/40"
             >
-              Reject
+              {t("approval.reject")}
             </button>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, true); }}
-              className="rounded-md border border-[#d19a66]/30 bg-[#d19a66]/10 px-2 py-0.5 text-[10px] text-[#d19a66] hover:bg-[#d19a66]/20"
+              className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
             >
-              Approve
+              {t("approval.approve")}
             </button>
           </div>
         </div>
@@ -324,27 +326,27 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
       {expanded && canExpand && toolCall.tool !== "__plan__" && (
         <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 space-y-2">
           <div className="min-w-0">
-            <p className="text-[9px] uppercase tracking-widest text-[var(--m-border)] mb-1">Input</p>
+            <p className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)] mb-1">{t("approval.input")}</p>
             <div className="max-h-[200px] overflow-auto">
-              <pre className="font-mono text-[10px] text-[var(--m-text-muted)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
+              <pre dir="ltr" className="font-mono text-[12px] text-[var(--m-text-muted)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
                 {JSON.stringify(args, null, 2)}
               </pre>
             </div>
           </div>
           {toolCall.liveOutput && toolCall.status === "running" && (
             <div className="min-w-0">
-              <p className="text-[9px] uppercase tracking-widest text-[var(--m-border)] mb-1">Live</p>
+              <p className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)] mb-1">{t("approval.output")}</p>
               <div className="max-h-[200px] overflow-auto">
-                <pre className="font-mono text-[10px] text-[#d19a66] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
+                <pre dir="ltr" className="font-mono text-[12px] text-[var(--m-accent)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
                   {toolCall.liveOutput}
                 </pre>
               </div>
             </div>
           )}
           <div className="min-w-0">
-            <p className="text-[9px] uppercase tracking-widest text-[var(--m-border)] mb-1">Output</p>
+            <p className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)] mb-1">{t("approval.output")}</p>
             <div className="max-h-[300px] overflow-auto">
-              <pre className="font-mono text-[10px] text-[var(--m-text-muted)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
+              <pre dir="ltr" className="font-mono text-[12px] text-[var(--m-text-muted)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
                 {output}
               </pre>
             </div>

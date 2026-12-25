@@ -7,6 +7,7 @@ import { AccountBar } from "./AccountBar";
 import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { ChatBubbleIcon, CodeIcon, DotsIcon, PencilIcon, PinIcon, SidebarIcon, TrashIcon } from "./Icons";
 import { filterConversations } from "@/lib/chatHelpers";
+import { useMenuKeys } from "@/hooks/useMenuKeys";
 import { useT } from "@/lib/i18n";
 
 interface SidebarProps {
@@ -85,6 +86,7 @@ function ConvRow({
     <div
       role="button"
       tabIndex={0}
+      aria-current={isActive ? "true" : undefined}
       draggable={!isRenaming}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
@@ -106,7 +108,7 @@ function ConvRow({
       }}
     >
       {conv.pinned && (
-        <span className="me-1.5 text-[var(--m-accent)]/70" title={t("sidebar.pinned")}>
+        <span className="me-1.5 text-[var(--m-accent)]" title={t("sidebar.pinned")}>
           <PinIcon className="h-3 w-3" />
         </span>
       )}
@@ -137,12 +139,12 @@ function ConvRow({
           type="button"
           data-conv-menu-trigger
           onClick={(e) => { e.stopPropagation(); onOpenMenu(e.currentTarget.getBoundingClientRect()); }}
-          aria-label={t("sidebar.moreOptions")}
+          aria-label={`${t("sidebar.moreOptions")}: ${conv.name || t("sidebar.untitled")}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title={t("sidebar.moreOptions")}
           className={`absolute end-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-[var(--m-text-muted)] transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] focus-visible:opacity-100 ${
-            menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           }`}
         >
           <DotsIcon className="h-3.5 w-3.5" />
@@ -159,6 +161,7 @@ function FolderRow({
   renameValue,
   isDragOver,
   onToggle,
+  onOpenMenu,
   onContextMenu,
   onRenameChange,
   onRenameCommit,
@@ -174,6 +177,7 @@ function FolderRow({
   renameValue: string;
   isDragOver: boolean;
   onToggle: () => void;
+  onOpenMenu: (anchor: DOMRect) => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onRenameChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRenameCommit: () => void;
@@ -183,15 +187,15 @@ function FolderRow({
   onDrop: (e: React.DragEvent) => void;
   children: React.ReactNode;
 }) {
+  const { t } = useT();
   return (
     <div className="mb-2">
       <div
-        className={`group flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-3 py-[7px] text-[var(--m-text)] transition-colors ${
+        className={`group flex w-full items-center gap-1.5 rounded-lg py-[7px] pe-1.5 ps-3 text-[var(--m-text)] transition-colors ${
           isDragOver
             ? "outline outline-1 outline-[var(--m-accent)]/50 bg-[var(--m-accent-soft)]"
             : "hover:bg-[var(--m-surface-2)]"
         }`}
-        onClick={onToggle}
         onContextMenu={onContextMenu}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -212,7 +216,7 @@ function FolderRow({
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span className="flex min-w-0 items-center gap-1.5">
+          <button type="button" onClick={onToggle} aria-expanded={!isCollapsed} className="flex min-w-0 flex-1 items-center gap-1.5 text-start">
             <span className="truncate text-[14px] font-medium">{folder.name}</span>
             <svg
               className={`h-2.5 w-2.5 shrink-0 text-[var(--m-text-muted)] transition-transform ${isCollapsed ? "rtl:-scale-x-100" : "rotate-90"}`}
@@ -222,7 +226,19 @@ function FolderRow({
             >
               <path d="M8 5v14l11-7z" />
             </svg>
-          </span>
+          </button>
+        )}
+        {!isRenaming && (
+          <button
+            type="button"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onOpenMenu(r); }}
+            aria-label={t("access.folderOptions", { name: folder.name })}
+            aria-haspopup="menu"
+            title={t("sidebar.moreOptions")}
+            className="flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-[var(--m-text-muted)] opacity-0 hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] focus-visible:opacity-100 group-hover:opacity-100"
+          >
+            <DotsIcon className="h-3.5 w-3.5" />
+          </button>
         )}
       </div>
       {!isCollapsed && <div>{children}</div>}
@@ -346,7 +362,7 @@ export function Sidebar({
   const [convRenameValue, setConvRenameValue] = useState("");
 
   function openActionsMenu(convId: string, anchor: DOMRect) {
-    const width = 184, approxHeight = 132;
+    const width = 184, approxHeight = 170 + Math.min(folders.length, 6) * 34;
     const rtl = document.documentElement.dir === "rtl";
     // Align to the button's end edge and open upward; drop below only when
     // there isn't room above (a row right under the top of the window).
@@ -364,6 +380,8 @@ export function Sidebar({
     setRenamingConvId(null);
   }
 
+  useMenuKeys(actionsMenuRef, actionsMenu !== null, () => setActionsMenu(null));
+  useMenuKeys(contextMenuRef, contextMenu !== null, () => setContextMenu(null));
   useEffect(() => {
     if (!actionsMenu) return;
     function handleOutside(e: MouseEvent) {
@@ -372,15 +390,8 @@ export function Sidebar({
       if (target.closest?.("[data-conv-menu-trigger]")) return;
       if (actionsMenuRef.current && !actionsMenuRef.current.contains(target)) setActionsMenu(null);
     }
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setActionsMenu(null);
-    }
     document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
+    return () => document.removeEventListener("mousedown", handleOutside);
   }, [actionsMenu]);
 
   // Drag state: id of the conv being dragged, and which target is hovered.
@@ -688,6 +699,7 @@ export function Sidebar({
                           return next;
                         })
                       }
+                      onOpenMenu={(r) => setContextMenu({ kind: "folder", folderId: folder.id, x: Math.max(8, document.documentElement.dir === "rtl" ? r.left : r.right - 160), y: r.bottom + 4 })}
                       onContextMenu={(e) => { e.preventDefault(); setContextMenu({ kind: "folder", folderId: folder.id, x: e.clientX, y: e.clientY }); }}
                       onRenameChange={(e) => setRenameValue(e.target.value)}
                       onRenameCommit={() => { onRenameFolder(folder.id, renameValue); setRenamingFolderId(null); }}
@@ -740,9 +752,9 @@ export function Sidebar({
                     onDragOver={handleUnfiledDragOver}
                     onDragLeave={handleUnfiledDragLeave}
                     onDrop={handleUnfiledDrop}
-                    className={`mb-2 rounded-md border border-dashed px-3 py-2 text-center text-[11px] transition-colors ${
+                    className={`mb-2 rounded-md border border-dashed px-3 py-2 text-center text-[12px] transition-colors ${
                       dragOverTarget === "__unfiled__"
-                        ? "border-[#d19a66]/60 bg-[#d19a66]/08 text-[#d19a66]"
+                        ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/8 text-[var(--m-accent)]"
                         : "border-[var(--m-border)] text-[var(--m-text-faint)]"
                     }`}
                   >
@@ -826,11 +838,26 @@ export function Sidebar({
                   <PinIcon className="h-4 w-4 text-[var(--m-text-muted)]" />
                   {conv.pinned ? t("sidebar.unpin") : t("sidebar.pin")}
                 </button>
+                {(folders.some((f) => f.id !== conv.folderId) || conv.folderId) && (
+                  <div role="group" aria-label={t("sidebar.moveTo")} className="mt-1 max-h-[204px] overflow-y-auto border-t border-[var(--m-border)] pt-1">
+                    <p aria-hidden className="px-2.5 py-1 text-[12px] text-[var(--m-text-faint)]">{t("sidebar.moveTo")}</p>
+                    {folders.filter((f) => f.id !== conv.folderId).map((folder) => (
+                      <button key={folder.id} type="button" role="menuitem" className={item} onClick={() => { onMoveConversation(conv.id, folder.id); setActionsMenu(null); }}>
+                        <span className="truncate">{folder.name}</span>
+                      </button>
+                    ))}
+                    {conv.folderId && (
+                      <button type="button" role="menuitem" className={item} onClick={() => { onMoveConversation(conv.id, null); setActionsMenu(null); }}>
+                        {t("sidebar.removeFromFolder")}
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="mx-2.5 my-1 h-px bg-[var(--m-border)]" />
                 <button
                   type="button"
                   role="menuitem"
-                  className={`${item} text-red-400 hover:bg-red-500/10`}
+                  className={`${item} text-[var(--m-danger)] hover:bg-[var(--m-danger)]/10`}
                   onClick={() => { setActionsMenu(null); setPendingDelete({ kind: "chat", id: conv.id, name: conv.name }); }}
                 >
                   <TrashIcon className="h-4 w-4" />
@@ -849,7 +876,7 @@ export function Sidebar({
             >
               {contextMenu.kind === "conversation" && (
                 <>
-                  <p className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">{t("sidebar.moveTo")}</p>
+                  <p className="px-3 py-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">{t("sidebar.moveTo")}</p>
                   {folders.map((folder) => (
                     <button
                       key={folder.id}
@@ -873,7 +900,7 @@ export function Sidebar({
                     ) : null;
                   })()}
                   {folders.length === 0 && (
-                    <p className="px-3 py-1.5 text-[11px] text-[var(--m-text-faint)]">{t("sidebar.noFoldersYet")}</p>
+                    <p className="px-3 py-1.5 text-[12px] text-[var(--m-text-faint)]">{t("sidebar.noFoldersYet")}</p>
                   )}
                 </>
               )}
@@ -892,7 +919,7 @@ export function Sidebar({
                   </button>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12px] text-red-400/80 hover:bg-[var(--m-surface-2)] hover:text-red-400"
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12px] text-[var(--m-danger)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-danger)]"
                     onClick={() => {
                       const folder = folders.find((f) => f.id === contextMenu.folderId);
                       setPendingDelete({ kind: "folder", id: contextMenu.folderId, name: folder?.name ?? "" });
@@ -959,7 +986,7 @@ function ConfirmDeleteDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <h2 id="confirm-delete-title" className="text-[13px] font-medium text-[var(--m-text)]">{title}</h2>
-        <p id="confirm-delete-hint" className="mt-1.5 text-[11px] leading-4 text-[var(--m-text-muted)]">{hint}</p>
+        <p id="confirm-delete-hint" className="mt-1.5 text-[12px] leading-4 text-[var(--m-text-muted)]">{hint}</p>
         <div className="mt-4 flex justify-end gap-2">
           <button
             ref={cancelRef}
@@ -971,7 +998,7 @@ function ConfirmDeleteDialog({
           </button>
           <button
             type="button"
-            className="rounded-md bg-red-500/90 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-red-500"
+            className="rounded-md bg-red-700 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-red-800"
             onClick={onConfirm}
           >
             {confirmLabel}

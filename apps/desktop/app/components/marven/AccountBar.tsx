@@ -28,7 +28,7 @@ const MENU_ITEM =
   "flex w-full items-center gap-2.5 rounded-[7px] px-[9px] py-[7px] text-start text-[13px] text-[var(--m-text)] outline-none hover:bg-[var(--m-surface-3)] focus-visible:bg-[var(--m-surface-3)]";
 const MENU_ICON = "h-[15px] w-[15px] shrink-0 text-[var(--m-text-muted)]";
 const LINK =
-  "whitespace-nowrap rounded text-[10.5px] tracking-[-0.01em] text-[var(--m-text-muted)] outline-none hover:text-[var(--m-text)] focus-visible:text-[var(--m-text)] focus-visible:underline";
+  "whitespace-nowrap rounded text-[12px] tracking-[-0.01em] text-[var(--m-text-muted)] outline-none hover:text-[var(--m-text)] focus-visible:text-[var(--m-text)] focus-visible:underline";
 
 function openExternal(url: string) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,7 +105,7 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
           >
             <GearIcon className={MENU_ICON} />
             {t("common.settings")}
-            {settingsKey && <span className="ms-auto text-[11px] text-[var(--m-text-faint)]">{settingsKey}</span>}
+            {settingsKey && <span className="ms-auto text-[12px] text-[var(--m-text-faint)]">{settingsKey}</span>}
           </button>
           <button
             type="button"
@@ -121,7 +121,7 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
             <HelpCircleIcon className={MENU_ICON} />
             {t("account.getHelp")}
             {appVersion && (
-              <span className="ms-auto text-[11px] text-[var(--m-text-faint)]" title={t("account.version", { version: appVersion })}>
+              <span className="ms-auto text-[12px] text-[var(--m-text-faint)]" title={t("account.version", { version: appVersion })}>
                 v{appVersion}
               </span>
             )}

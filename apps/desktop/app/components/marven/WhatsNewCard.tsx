@@ -12,9 +12,9 @@ const STORAGE_KEY = "marven_last_seen_version";
 
 // Colour config for each tag type
 const TAG_STYLE: Record<ChangeTag, { bg: string; text: string; label: string }> = {
-  new: { bg: "bg-[#98c379]/10", text: "text-[#98c379]", label: "NEW" },
-  fix: { bg: "bg-[#e5c07b]/10", text: "text-[#e5c07b]", label: "FIX" },
-  imp: { bg: "bg-[#61afef]/10", text: "text-[#61afef]", label: "IMP" },
+  new: { bg: "bg-[var(--m-success)]/10", text: "text-[var(--m-success)]", label: "NEW" },
+  fix: { bg: "bg-[var(--m-warn)]/10", text: "text-[var(--m-warn)]", label: "FIX" },
+  imp: { bg: "bg-[var(--m-cloud)]/10", text: "text-[var(--m-cloud)]", label: "IMP" },
 };
 
 export function WhatsNewCard() {
@@ -57,7 +57,7 @@ export function WhatsNewCard() {
     >
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--m-border-subtle)] px-3 py-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[var(--m-text)]">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-wide text-[var(--m-text)]">
           <SparkleIcon className="h-3 w-3 text-[var(--m-accent)]" />
           {t("whatsNew.title", { version })}
         </span>
@@ -78,11 +78,11 @@ export function WhatsNewCard() {
           return (
             <div key={i} className="flex items-center gap-2">
               <span
-                className={`shrink-0 rounded px-1.5 py-px text-[9px] font-semibold tracking-widest ${s.bg} ${s.text}`}
+                className={`shrink-0 rounded px-1.5 py-px text-[12px] font-semibold tracking-widest ${s.bg} ${s.text}`}
               >
                 {s.label}
               </span>
-              <span className="text-[11px] text-[var(--m-text-muted)]">{item.label}</span>
+              <span className="text-[12px] text-[var(--m-text-muted)]">{item.label}</span>
             </div>
           );
         })}

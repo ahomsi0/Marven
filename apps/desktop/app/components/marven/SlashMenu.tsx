@@ -52,7 +52,7 @@ export function SlashMenu({
   if (totalMatches === 0) return null;
 
   return (
-    <div className="absolute bottom-full left-0 right-0 mb-2 z-50 rounded-2xl border border-[var(--m-border)] bg-[#1e1e1e] shadow-2xl overflow-hidden">
+    <div className="absolute bottom-full left-0 right-0 mb-2 z-50 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] shadow-2xl overflow-hidden">
       <ul>
         {matchedBuiltins.map((item, i) => (
           <li
@@ -60,19 +60,19 @@ export function SlashMenu({
             onMouseEnter={() => onSetActive(i)}
             onClick={() => onSelect(item.command)}
             className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-              i === activeIndex ? "bg-[#252525]" : "hover:bg-[#252525]/60"
+              i === activeIndex ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]/60"
             }`}
           >
-            <code className={`text-[13px] font-mono min-w-[100px] ${i === activeIndex ? "text-[#d19a66]" : "text-[#ccc]"}`}>
+            <code className={`text-[13px] font-mono min-w-[100px] ${i === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
               {item.command}
             </code>
-            <span className="text-[12px] text-[#666]">{item.description}</span>
+            <span className="text-[12px] text-[var(--m-text-faint)]">{item.description}</span>
           </li>
         ))}
 
         {matchedBuiltins.length > 0 && matchedTemplates.length > 0 && (
           <li className="px-4 py-1 border-t border-[var(--m-border-subtle)]">
-            <span className="text-[9px] uppercase tracking-widest text-[#444]">Templates</span>
+            <span className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)]">Templates</span>
           </li>
         )}
 
@@ -84,20 +84,20 @@ export function SlashMenu({
               onMouseEnter={() => onSetActive(globalIdx)}
               onClick={() => onSelect(`/template:${tmpl.trigger}`)}
               className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-                globalIdx === activeIndex ? "bg-[#252525]" : "hover:bg-[#252525]/60"
+                globalIdx === activeIndex ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]/60"
               }`}
             >
-              <code className={`text-[13px] font-mono min-w-[100px] ${globalIdx === activeIndex ? "text-[#d19a66]" : "text-[#ccc]"}`}>
+              <code className={`text-[13px] font-mono min-w-[100px] ${globalIdx === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
                 /{tmpl.trigger}
               </code>
-              <span className="text-[12px] text-[#666]">
+              <span className="text-[12px] text-[var(--m-text-faint)]">
                 {tmpl.label ?? tmpl.prompt.slice(0, 50)}
               </span>
             </li>
           );
         })}
       </ul>
-      <div className="border-t border-[var(--m-border-subtle)] px-4 py-1.5 text-[10px] text-[#555] tracking-wide">
+      <div className="border-t border-[var(--m-border-subtle)] px-4 py-1.5 text-[12px] text-[var(--m-text-faint)] tracking-wide">
         ↑↓ navigate · Enter select · Esc cancel
       </div>
     </div>

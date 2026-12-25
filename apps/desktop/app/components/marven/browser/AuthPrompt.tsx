@@ -37,11 +37,11 @@ export function AuthPrompt({
         <path d="M8 11V7a4 4 0 0 1 8 0v4" />
       </svg>
       <p className="text-[14px] font-medium text-[var(--m-text)]">{auth.isProxy ? t("browser.authProxyTitle") : t("browser.authTitle")}</p>
-      <p dir="ltr" className="max-w-[320px] break-words font-mono text-[11px] text-[var(--m-text-faint)]">
+      <p dir="ltr" className="max-w-[320px] break-words font-mono text-[12px] text-[var(--m-text-faint)]">
         {auth.host}
       </p>
       {auth.realm && (
-        <p dir="auto" className="max-w-[320px] break-words text-[11px] text-[var(--m-text-muted)]">
+        <p dir="auto" className="max-w-[320px] break-words text-[12px] text-[var(--m-text-muted)]">
           {t("browser.authRealm", { realm: auth.realm })}
         </p>
       )}

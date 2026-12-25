@@ -4,6 +4,7 @@ import { useHoldToTalk } from "@/hooks/useHoldToTalk";
 import { useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { ToolCallCard } from "./ToolCallCard";
 import { SlashMenu, AGENT_SLASH_COMMANDS } from "./SlashMenu";
 import { ModelSelector } from "./ModelSelector";
@@ -214,7 +215,8 @@ export function AgentPanel({
 
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+      <ReplyAnnouncer messages={messages} busy={isRunning} />
+      <div role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-6 py-6 outline-none">
         {/* Centred column, like the chat view: the conversation is the page. */}
         <div className="mx-auto w-full max-w-[760px]">
         {messages.length === 0 && !isRunning && (
@@ -243,10 +245,10 @@ export function AgentPanel({
                 <div className="flex items-center gap-3 py-1">
                   <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
                   <div className="flex items-center gap-1.5 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-1">
-                    <svg className="h-3 w-3 text-[#d19a66]/70" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <svg className="h-3 w-3 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
                     </svg>
-                    <span className="text-[10px] text-[var(--m-text-faint)]">Thread summarized</span>
+                    <span className="text-[12px] text-[var(--m-text-faint)]">Thread summarized</span>
                   </div>
                   <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
                 </div>
@@ -284,7 +286,7 @@ export function AgentPanel({
                               <button
                                 type="button"
                                 onClick={() => { setEditingUserId(null); setEditDraft(""); }}
-                                className="rounded-md border border-[var(--m-border)] px-2 py-1 text-[10px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+                                className="rounded-md border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
                               >
                                 Cancel
                               </button>
@@ -299,7 +301,7 @@ export function AgentPanel({
                                     setEditingUserId(null);
                                   })();
                                 }}
-                                className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-1 text-[10px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 disabled:opacity-40"
+                                className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 disabled:opacity-40"
                               >
                                 Save & resend
                               </button>
@@ -318,7 +320,7 @@ export function AgentPanel({
                               <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                             </div>
                             {onEditUserMessage && (
-                              <div className="absolute right-full top-1 mr-1.5 z-10 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                              <div className="absolute right-full top-1 mr-1.5 z-10 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                                 <button
                                   type="button"
                                   disabled={isRunning}
@@ -370,7 +372,7 @@ export function AgentPanel({
                                       window.open(target, "_blank", "noopener,noreferrer");
                                     }
                                   }}
-                                  className="underline decoration-[#d19a66]/40 underline-offset-2 hover:decoration-[#d19a66] cursor-pointer"
+                                  className="underline decoration-[var(--m-accent)]/40 underline-offset-2 hover:decoration-[var(--m-accent)] cursor-pointer"
                                 >
                                   {children}
                                 </a>
@@ -390,7 +392,7 @@ export function AgentPanel({
           ))}
 
           {isRunning && messages[messages.length - 1]?.role !== "assistant" && (
-            <div className="flex items-center gap-2 text-[11px] text-[var(--m-text-muted)]">
+            <div className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
               <span>Agent running</span>
               {[0, 1, 2].map((i) => (
                 <span key={i} className="inline-block h-1 w-1 rounded-full bg-[var(--m-text-faint)]" />
@@ -399,7 +401,7 @@ export function AgentPanel({
           )}
 
           {error && (
-            <div className="min-w-0 overflow-auto rounded-md border border-red-700/40 bg-red-950/30 px-3 py-2 text-[11px] text-red-400">
+            <div className="min-w-0 overflow-auto rounded-md border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-2 text-[12px] text-[var(--m-danger)]">
               {error}
             </div>
           )}
@@ -429,7 +431,7 @@ export function AgentPanel({
                   <button
                     type="button"
                     onClick={() => onAttachmentsChange?.(attachments.filter((_, j) => j !== i))}
-                    className="absolute inset-0 flex items-center justify-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                    className="absolute inset-0 flex items-center justify-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
                   >
                     ×
                   </button>
@@ -501,7 +503,7 @@ export function AgentPanel({
               />
               {liteAgentMode === true && (
                 <span
-                  className="shrink-0 rounded-sm border border-amber-500/30 bg-amber-500/10 px-1.5 py-[1px] text-[9px] font-medium uppercase tracking-wide text-amber-400"
+                  className="shrink-0 rounded-sm border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-1.5 py-[1px] text-[12px] font-medium uppercase tracking-wide text-[var(--m-warn)]"
                   title="Lite agent mode is on — reduced tool set, shorter prompt, extra guards. Designed for weak local or small cloud models."
                 >
                   Lite
@@ -513,11 +515,12 @@ export function AgentPanel({
                 <button
                   type="button"
                   onClick={() => onPlanModeChange?.(!planMode)}
+                  aria-pressed={planMode}
                   title={planMode ? "Plan first: ON (click to disable)" : "Plan first: OFF (click to enable)"}
-                  aria-label={planMode ? "Plan mode on" : "Plan mode off"}
-                  className={`flex h-7 w-7 items-center justify-center rounded-md text-[10px] transition-colors ${
+                  aria-label={t("approval.plan")}
+                  className={`flex h-7 w-7 items-center justify-center rounded-md text-[12px] transition-colors ${
                     planMode
-                      ? "border border-[#d19a66]/30 bg-[#d19a66]/12 text-[#d19a66]"
+                      ? "border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/12 text-[var(--m-accent)]"
                       : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
                   }`}
                 >
@@ -532,7 +535,7 @@ export function AgentPanel({
                     title={voiceState === "command-listening" ? "Listening…" : "Voice input"}
                     className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                       voiceState === "command-listening"
-                        ? "text-red-400 animate-pulse"
+                        ? "text-[var(--m-danger)] animate-pulse"
                         : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
                     }`}
                   >
@@ -564,7 +567,7 @@ export function AgentPanel({
                 <button
                   type="button"
                   onClick={onStop}
-                  className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg border border-red-700/40 bg-red-950/25 text-red-400 transition-colors hover:border-red-600/60 hover:bg-red-950/45"
+                  className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 text-[var(--m-danger)] transition-colors hover:border-[var(--m-danger)]/40 hover:bg-[var(--m-danger)]/10"
                   title="Stop agent"
                 >
                   <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
@@ -576,6 +579,8 @@ export function AgentPanel({
                   type="button"
                   onClick={() => { onSend({ mentions }); setMentions([]); }}
                   disabled={!input.trim() && mentions.length === 0}
+                  aria-label={t("input.send")}
+                  title={t("input.send")}
                   className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--m-accent)] text-[var(--m-bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--m-surface-3)] disabled:text-[var(--m-text-faint)]"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
