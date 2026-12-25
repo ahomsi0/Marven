@@ -12,6 +12,22 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.30.0",
+    items: [
+      { tag: "fix", label: "The light theme is readable: code, links, tables, added lines and buttons, and faint text is stronger in every theme" },
+      { tag: "new", label: "Follow the system's light or dark setting: Settings → General → Appearance" },
+      { tag: "new", label: "Marven asks before it takes a picture of your screen, and before the agent opens a new website" },
+      { tag: "fix", label: "The agent's commits and code search leave out what your ignore files list, in every folder" },
+      { tag: "fix", label: "Approvals show the whole command, and changes that arrive cut off are refused" },
+      { tag: "imp", label: "Connectors start with Marven and show whether they're connected, why not, and a Connect button" },
+      { tag: "imp", label: "The agent remembers what it did earlier in a thread, sees the end of long command output, and keeps its answers" },
+      { tag: "fix", label: "Documents you attached stay available for follow-up questions" },
+      { tag: "fix", label: "Every shortcut in Settings → Keyboard works after you change it" },
+      { tag: "imp", label: "Works with the keyboard and screen readers: menus, folders, tabs, Settings, replies and approvals" },
+      { tag: "fix", label: "On Windows, connectors and agent commands with quotes in them now run" },
+    ],
+  },
+  {
     version: "2.29.0",
     items: [
       { tag: "fix", label: "Saving a file no longer loses work: failed saves stay unsaved and say why, and Marven asks before replacing a file that changed on disk" },
