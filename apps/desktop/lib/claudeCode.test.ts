@@ -13,7 +13,6 @@ import {
 } from "./claudeCode";
 import { parseChatStream } from "./chatStream";
 import { providerStreamer } from "./providerStreams";
-import { makeAgentProviderStep, CLAUDE_CODE_AGENT_MESSAGE } from "./agent/providerRouting";
 
 describe("claudeCodeArgs", () => {
   it("runs headless with no tools, settings, MCP servers or saved session", () => {
@@ -73,7 +72,7 @@ describe("parseClaudeCodeLine", () => {
     });
     expect(parseClaudeCodeLine(line)).toEqual({
       kind: "result", isError: false, message: "Hello",
-      usage: { prompt_tokens: 17, completion_tokens: 7, total_tokens: 24 },
+      usage: { prompt_tokens: 17, completion_tokens: 7, total_tokens: 24, cacheReadTokens: 5, cacheWriteTokens: 2 },
     });
   });
 
@@ -112,10 +111,6 @@ describe("parseAuthStatus", () => {
 describe("routing", () => {
   it("chat streams through Claude Code", () => {
     expect(providerStreamer("claudecode")?.defaultModel).toBe("sonnet");
-  });
-
-  it("Agent mode refuses Claude Code instead of falling through to Ollama", async () => {
-    await expect(makeAgentProviderStep("claudecode", "sonnet")([], [])).rejects.toThrow(CLAUDE_CODE_AGENT_MESSAGE);
   });
 });
 

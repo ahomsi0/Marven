@@ -347,7 +347,7 @@ const settingsAr = {
     notRunning: "غير مكتشف",
     claudeCode: "Claude Code الخاص بك",
     claudeCodeHint:
-      "يشغّل Claude Code المثبّت على هذا الحاسوب بالحساب الذي سجّلت الدخول به إليه. للمحادثة فقط. لا يطّلع Marven على بيانات دخولك.",
+      "يشغّل Claude Code المثبّت على هذا الحاسوب بالحساب الذي سجّلت الدخول به إليه. يعمل في المحادثات والوكلاء: مع الوكلاء يبقى Marven هو من ينفّذ كل خطوة ويطلب موافقتك. يُحتسب الاستخدام من حدود خطتك في Claude. لا يطّلع Marven على بيانات دخولك.",
     claudeCodeReady: "تم تسجيل الدخول",
     claudeCodeSignedOut: "لم يتم تسجيل الدخول. افتح الطرفية وشغّل claude وسجّل الدخول.",
     claudeCodeMissing: "Claude Code غير مثبّت",

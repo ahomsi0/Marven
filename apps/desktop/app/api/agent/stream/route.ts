@@ -151,7 +151,8 @@ export async function POST(req: NextRequest) {
       ? makeLiteSystemPrompt(workspaceRoot, body.memory, fileTree, rulesBlock, now)
       : makeFullSystemPrompt(workspaceRoot, body.memory, rulesBlock, now);
 
-  if (hasImageTurn) {
+  // Claude Code only gets text; its step tells the model an image is missing.
+  if (hasImageTurn && provider !== "claudecode") {
     systemPrompt +=
       "\n\nIMAGE INPUT: One or more user turns include images attached via the API (as image parts in those messages). Inspect them when relevant. Do not claim you cannot view images — they are included in the conversation payload.";
   }

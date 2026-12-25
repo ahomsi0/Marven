@@ -1,4 +1,5 @@
-// lib/claudeCode.ts — server-side only. Chat through the user's own Claude Code.
+// lib/claudeCode.ts — server-side only. Runs the user's own Claude Code, for
+// chat and for agent steps (lib/agent/claudeCodeAgent.ts).
 //
 // Marven runs the user's installed, unmodified `claude` command in
 // non-interactive mode (`claude -p`). Claude Code does the sign-in and the
@@ -8,9 +9,9 @@
 // the environment (sanitizedChildEnv), so Claude Code doesn't silently use the
 // key from Marven's Anthropic settings instead of the user's own sign-in.
 //
-// Chat only: no tools are enabled, no session is saved, and no settings, hooks
-// or MCP servers are loaded, so a Marven chat can't change files or run
-// commands through Claude Code.
+// It only ever writes text: no tools are enabled, no session is saved, and no
+// settings, hooks or MCP servers are loaded, so Claude Code itself can't change
+// files or run commands. In Agent mode Marven does that, with its own approvals.
 
 import { spawn, execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -40,7 +41,7 @@ const SYSTEM_PROMPT =
  */
 export const CLAUDE_COMMAND = "claude";
 
-/** Arguments for one chat turn. The prompt goes in on stdin, the system prompt in a file. */
+/** Arguments for one turn. The prompt goes in on stdin, the system prompt in a file. */
 export function claudeCodeArgs(model: string, systemPromptFile: string): string[] {
   return [
     "-p",
@@ -49,7 +50,7 @@ export function claudeCodeArgs(model: string, systemPromptFile: string): string[
     "--include-partial-messages",
     "--model", model || DEFAULT_MODEL,
     "--system-prompt-file", systemPromptFile,
-    // No tools: chat can't touch files or run commands.
+    // No tools: Claude Code can't touch files or run commands.
     "--tools", "",
     // Don't load the user's settings, hooks or MCP servers, and don't save the session.
     "--setting-sources", "",
@@ -77,9 +78,12 @@ export function buildClaudeCodePrompt(messages: HistoryMessage[]): string {
   );
 }
 
+/** Token counts for one run. prompt_tokens includes the cached parts. */
+export type ClaudeCodeUsage = StreamUsage & { cacheReadTokens?: number; cacheWriteTokens?: number };
+
 export type ClaudeCodeEvent =
   | { kind: "text"; text: string }
-  | { kind: "result"; isError: boolean; message: string; usage: StreamUsage | null }
+  | { kind: "result"; isError: boolean; message: string; usage: ClaudeCodeUsage | null; stopReason?: string }
   | { kind: "other" };
 
 /** Parse one line of `--output-format stream-json`. */
@@ -102,12 +106,14 @@ export function parseClaudeCodeLine(line: string): ClaudeCodeEvent {
 
   if (obj.type === "result") {
     const u = obj.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
-    const input = (u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0);
+    const cacheReadTokens = u?.cache_read_input_tokens ?? 0;
+    const cacheWriteTokens = u?.cache_creation_input_tokens ?? 0;
+    const input = (u?.input_tokens ?? 0) + cacheReadTokens + cacheWriteTokens;
     const output = u?.output_tokens ?? 0;
-    const usage = input || output ? { prompt_tokens: input, completion_tokens: output, total_tokens: input + output } : null;
+    const usage = input || output ? { prompt_tokens: input, completion_tokens: output, total_tokens: input + output, cacheReadTokens, cacheWriteTokens } : null;
     const isError = obj.is_error === true || (typeof obj.subtype === "string" && obj.subtype.startsWith("error"));
     const message = typeof obj.result === "string" ? obj.result : "";
-    return { kind: "result", isError, message, usage };
+    return { kind: "result", isError, message, usage, ...(typeof obj.stop_reason === "string" ? { stopReason: obj.stop_reason } : {}) };
   }
 
   return { kind: "other" };
@@ -142,17 +148,35 @@ export function streamClaudeCode(
     const prompt = buildClaudeCodePrompt(messages);
     if (!prompt) throw new Error("Nothing to send.");
 
-    // A private, empty folder: no project files or CLAUDE.md, and the system
-    // prompt never appears in the process list.
-    const dir = await mkdtemp(path.join(tmpdir(), "marven-claude-code-"));
-    try {
-      const systemPromptFile = path.join(dir, "system-prompt.txt");
-      await writeFile(systemPromptFile, systemPrompt ?? SYSTEM_PROMPT, { encoding: "utf8", mode: 0o600 });
-      return await runClaudeCode(claudeCodeArgs(model, systemPromptFile), prompt, dir, emit, signal);
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
+    const { usage } = await askClaudeCode({ model, systemPrompt: systemPrompt ?? SYSTEM_PROMPT, prompt, signal, onText: emit });
+    return usage && { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens, total_tokens: usage.total_tokens };
   });
+}
+
+export interface ClaudeCodeReply {
+  usage: ClaudeCodeUsage | null;
+  /** Why the reply ended, e.g. "end_turn" or "max_tokens". */
+  stopReason?: string;
+}
+
+/** One run of Claude Code: a system prompt and a prompt in, text out. Stopping it is not an error. */
+export async function askClaudeCode({ model, systemPrompt, prompt, signal, onText }: {
+  model: string;
+  systemPrompt: string;
+  prompt: string;
+  signal?: AbortSignal;
+  onText: (text: string) => void;
+}): Promise<ClaudeCodeReply> {
+  // A private, empty folder: no project files or CLAUDE.md, and the system
+  // prompt never appears in the process list.
+  const dir = await mkdtemp(path.join(tmpdir(), "marven-claude-code-"));
+  try {
+    const systemPromptFile = path.join(dir, "system-prompt.txt");
+    await writeFile(systemPromptFile, systemPrompt, { encoding: "utf8", mode: 0o600 });
+    return await runClaudeCode(claudeCodeArgs(model, systemPromptFile), prompt, dir, onText, signal ?? new AbortController().signal);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 function runClaudeCode(
@@ -161,7 +185,7 @@ function runClaudeCode(
   cwd: string,
   emit: (text: string) => void,
   signal: AbortSignal,
-): Promise<StreamUsage | null> {
+): Promise<ClaudeCodeReply> {
   return new Promise((resolve, reject) => {
     const child = spawn(CLAUDE_COMMAND, args, {
       cwd,
@@ -182,7 +206,7 @@ function runClaudeCode(
     };
     const onAbort = () => {
       child.kill();
-      finish(() => resolve(null));
+      finish(() => resolve({ usage: null }));
     };
     if (signal.aborted) return onAbort();
     signal.addEventListener("abort", onAbort, { once: true });
@@ -214,7 +238,7 @@ function runClaudeCode(
     child.on("close", (code) => {
       handleLine(buffer);
       const r = result as Extract<ClaudeCodeEvent, { kind: "result" }> | null;
-      if (r && !r.isError) return finish(() => resolve(r.usage));
+      if (r && !r.isError) return finish(() => resolve({ usage: r.usage, stopReason: r.stopReason }));
       const raw = r?.message || stderr.trim() || `Claude Code exited with code ${code}.`;
       finish(() => reject(new Error(describeClaudeCodeError(raw))));
     });
