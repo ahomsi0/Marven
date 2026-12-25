@@ -17,8 +17,8 @@ afterEach(async () => {
 });
 
 describe("TOOL_DEFINITIONS", () => {
-  it("exports 16 tools", () => {
-    expect(TOOL_DEFINITIONS).toHaveLength(16);
+  it("exports 17 tools", () => {
+    expect(TOOL_DEFINITIONS).toHaveLength(17);
     const names = TOOL_DEFINITIONS.map((t) => t.name);
     expect(names).toContain("list_files");
     expect(names).toContain("read_file");

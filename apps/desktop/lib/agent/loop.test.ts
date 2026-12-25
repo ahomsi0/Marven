@@ -95,7 +95,7 @@ describe("runAgentLoop", () => {
     expect(errorEvent.suggestions).toEqual(["llama3.1"]);
   });
 
-  it("emits max_iterations error when loop exceeds 20 tool calls without a text response", async () => {
+  it("stops a run that only repeats the same step, after telling the model", async () => {
     const mockStep = vi.fn().mockResolvedValue({
       type: "tool_call",
       callId: "c1",
@@ -118,7 +118,10 @@ describe("runAgentLoop", () => {
     const lastEvent = events[events.length - 1];
     expect(lastEvent.type).toBe("error");
     if (lastEvent.type !== "error") throw new Error("expected error event");
-    expect(lastEvent.code).toBe("max_iterations");
+    expect(lastEvent.code).toBe("going_in_circles");
+    expect(mockStep).toHaveBeenCalledTimes(10); // two that count as work, eight repeats
+    const told = (messages: InternalMessage[]) => messages.some((m) => m.role === "user" && m.content.includes("repeated earlier ones"));
+    expect(told(mockStep.mock.calls.at(-1)![0])).toBe(true);
   });
 
   describe("requireWriteApproval", () => {

@@ -12,6 +12,8 @@ import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { setBrowserApprovalWaiting } from "@/lib/browserApprovalWait";
 import { consumeSse } from "@/lib/agent/sse";
 import { callCostUsd } from "@/lib/modelPricing";
+import { PAUSE_AFTER_STEPS, REPEATS_BEFORE_STOP } from "@/lib/agent/limits";
+import i18n from "@/lib/i18n";
 import { MAX_AUTO_FIX_ATTEMPTS, buildAutoFixPrompt, verifyCommandFailed, type VerifyFailure } from "@/lib/agent/autoFix";
 
 const STOP_CANCEL_NOTE = "Stopped before this finished.";
@@ -449,7 +451,11 @@ export function useAgentStream({
 
         if (event.type === "error") {
           streamHadError = true;
-          setError(event.message);
+          setError(
+            event.code === "max_iterations" ? i18n.t("panels.agent.pausedSteps", { n: PAUSE_AFTER_STEPS })
+            : event.code === "going_in_circles" ? i18n.t("panels.agent.goingInCircles", { n: REPEATS_BEFORE_STOP })
+            : event.message,
+          );
           updateLastAssistant((msg) => ({
             ...msg,
             toolCalls: (msg.toolCalls ?? []).map((tc) =>

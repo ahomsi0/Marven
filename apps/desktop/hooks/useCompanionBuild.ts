@@ -244,6 +244,8 @@ function describeAgentError(
       return { message: i18n.t("companion.build.error.tools"), settingsPage: "keys-ai" };
     case "max_iterations":
       return { message: i18n.t("companion.build.error.steps"), settingsPage: null };
+    case "going_in_circles":
+      return { message: i18n.t("companion.build.error.stuck"), settingsPage: null };
     case "provider_error": {
       const err = { provider, model: model || undefined, message: event.message };
       const kind = classifyProviderError(err);
