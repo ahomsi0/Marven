@@ -8,6 +8,7 @@ import type {
   DocAttachment,
   ImageAttachment,
   Message,
+  MessageErrorKind,
   TokenUsage,
 } from "@/types";
 import type { UserProfile } from "@/lib/userProfile";
@@ -16,6 +17,8 @@ import { parseCommand } from "@/lib/commandParser";
 import {
   ChatStreamInterruptedError,
   chatErrorMessage,
+  failedReplyKind,
+  providerErrorKind,
   providerErrorMessage,
   readChatReply,
 } from "@/lib/chatErrors";
@@ -88,6 +91,8 @@ interface ChatSendArgs {
   autoRenameConversation: (convId: string, firstMessage: string) => void;
   addChatTokens: (convId: string, usage: TokenUsage | undefined) => void;
   speakReply: (text: string) => void;
+  /** A reply failed; its notice is already in the conversation. */
+  onReplyFailed?: (convId: string) => void;
 }
 
 /**
@@ -128,6 +133,7 @@ export function useChatSend({
   autoRenameConversation,
   addChatTokens,
   speakReply,
+  onReplyFailed,
 }: ChatSendArgs) {
   const [screenPrompt, setScreenPrompt] = useState<ScreenPrompt | null>(null);
   const askingScreenRef = useRef<ScreenPrompt | null>(null);
@@ -179,15 +185,17 @@ export function useChatSend({
   }
 
   // ─── Core send logic ───────────────────────────────────────────────────────
-  async function sendMessage(text: string, opts?: ChatSendOptions) {
-    if (!text || isLoading) return;
-    setInput("");
+  /** False when the user decided not to send it after all (the screen question). */
+  async function sendMessage(text: string, opts?: ChatSendOptions): Promise<boolean> {
+    if (!text || (opts?.convId ? chatSendsRef.current.has(opts.convId) : isLoading)) return true;
+    // A retry, an edit or a queued message leaves what's being typed alone.
+    if (!opts) setInput("");
 
-    if (activeMode === "agent") {
+    if (activeMode === "agent" && !opts?.convId) {
       if (!agentStreamIsRunning) {
         await agentStreamSend(text);
       }
-      return;
+      return true;
     }
 
     // "What's on my screen?": off with a custom system prompt, like the other
@@ -200,13 +208,13 @@ export function useChatSend({
       });
       if (picture === "cancel") {
         if (!opts) setInput((typed) => typed || text); // a retry keeps its message in the chat
-        return;
+        return false;
       }
       if (picture) opts = { ...opts, attachments: [picture] };
     }
 
-    const convId = ensureActiveConversation(text);
-    if (chatSendsRef.current.has(convId)) return;
+    const convId = opts?.convId ?? ensureActiveConversation(text);
+    if (chatSendsRef.current.has(convId)) return true;
 
     // Every chat path runs inside this try/finally so an unexpected throw can
     // never leave the input disabled.
@@ -223,6 +231,7 @@ export function useChatSend({
         return next;
       });
     }
+    return true;
   }
 
   /** Stop the reply streaming into the active conversation, keeping what arrived. */
@@ -252,6 +261,19 @@ export function useChatSend({
     // upsertConversation state update hasn't re-rendered into `messages` yet.
     const threadSource = opts?.messagesOverride ?? messages;
 
+    // The model that answers this turn. "Retry with…" overrides it for one
+    // reply only; the selected chat model (and the conversation's) stay put.
+    const replyProvider = opts?.modelOverride?.provider ?? provider;
+    const replyModel = opts?.modelOverride?.model ?? selectedModel;
+    const stamp = opts?.modelOverride?.select
+      ? { provider: replyProvider, model: replyModel }
+      : { provider, model: selectedModel };
+
+    const addFailure = (reply: string, error: MessageErrorKind) => {
+      addMessageToConversation(convId, { ...createMessage("assistant", reply), provider: replyProvider, model: replyModel, error });
+      onReplyFailed?.(convId);
+    };
+
     // 0. "Remember that …" (before everything else)
     const remember = useShortcuts ? parseRememberCommand(text) : null;
     if (remember) {
@@ -265,7 +287,7 @@ export function useChatSend({
             content: remember.memory,
             scope: memoryScope,
             workspaceRoot,
-            conversationId: activeConversationId,
+            conversationId: convId,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -285,14 +307,14 @@ export function useChatSend({
             text: typeof data.entry.text === "string" ? data.entry.text : remember.memory,
             id: data.entry.id,
             workspaceRoot,
-            conversationId: activeConversationId,
+            conversationId: convId,
           });
         }
       } catch {
         // saved stays false
       }
       if (!remember.more) {
-        addMessageToConversation(convId, createMessage("user", text), { provider, model: selectedModel });
+        addMessageToConversation(convId, createMessage("user", text), stamp);
         const reply = saved
           ? `Got it. I'll remember that ${remember.memory}.`
           : "I couldn't save that to memory, so I won't remember it. Try again, or add it in Settings → Memory.";
@@ -306,7 +328,7 @@ export function useChatSend({
 
     // 0b. Weather detection
     if (useShortcuts && WEATHER_RE.test(text)) {
-      addMessageToConversation(convId, createMessage("user", text), { provider, model: selectedModel });
+      addMessageToConversation(convId, createMessage("user", text), stamp);
       if (weather) {
         const reply = `It's currently ${weather.temp}°${weather.unit ?? "C"} and ${weather.description.toLowerCase()} in ${weather.city}.`;
         addMessageToConversation(convId, createMessage("assistant", reply));
@@ -334,7 +356,7 @@ export function useChatSend({
     const timerParsed = parseTimer(text);
     if (timerParsed) {
       const userMsg = createMessage("user", text);
-      addMessageToConversation(convId, userMsg, { provider, model: selectedModel });
+      addMessageToConversation(convId, userMsg, stamp);
 
       const confirmMsg = createMessage("assistant", `Timer set for ${timerParsed.label}.`);
       addMessageToConversation(convId, confirmMsg);
@@ -365,10 +387,6 @@ export function useChatSend({
 
     autoRenameConversation(convId, text);
 
-    // The model that answers this turn. "Retry with…" overrides it for one
-    // reply only; the selected chat model (and the conversation's) stay put.
-    const replyProvider = opts?.modelOverride?.provider ?? provider;
-    const replyModel = opts?.modelOverride?.model ?? selectedModel;
     // Edit / retry resend the original turn's files, not whatever is staged.
     const turnDocs = opts?.docs ?? chatDocs;
     const turnAttachments = opts?.attachments ?? chatAttachments;
@@ -382,7 +400,7 @@ export function useChatSend({
       userMsg.docs = [...turnDocs];
       if (!opts?.docs) setChatDocs([]);
     }
-    addMessageToConversation(convId, userMsg, { provider, model: selectedModel });
+    addMessageToConversation(convId, userMsg, stamp);
 
     if (command.type !== null) {
       // ── Client-side commands (no server needed) ──────────────────────────
@@ -460,9 +478,13 @@ export function useChatSend({
           signal,
         });
         const data = await readChatReply(res);
+        speakReply(data.reply);
+        if (data.failed) {
+          addFailure(data.reply, failedReplyKind(data.reply));
+          return;
+        }
         const assistantMsg = { ...createMessage("assistant", data.reply), provider: replyProvider, model: replyModel };
         addMessageToConversation(convId, assistantMsg);
-        speakReply(data.reply);
 
         // Auto-copy fixed grammar result
         if (clipAction === "fix-grammar") {
@@ -471,8 +493,7 @@ export function useChatSend({
       } catch (error) {
         if (signal.aborted) return; // stopped by the user
         console.error("[Marven] chat request failed:", error);
-        const err = createMessage("assistant", chatErrorMessage(error));
-        addMessageToConversation(convId, err);
+        addFailure(chatErrorMessage(error), "other");
       }
       return;
     }
@@ -556,7 +577,7 @@ export function useChatSend({
           // The provider failed after the response started; any partial reply
           // stays above, the explanation goes in its own message.
           const errMsg = providerErrorMessage(streamError);
-          addMessageToConversation(convId, createMessage("assistant", errMsg));
+          addFailure(errMsg, providerErrorKind(streamError));
           speakReply(errMsg);
           return;
         }
@@ -570,6 +591,11 @@ export function useChatSend({
       } else {
         // ── JSON response (route errors before streaming, e.g. missing key) ──
         const data = await readChatReply(res);
+        if (data.failed) {
+          addFailure(data.reply, failedReplyKind(data.reply));
+          speakReply(data.reply);
+          return;
+        }
         const assistantMsg = { ...createMessage("assistant", data.reply), provider: replyProvider, model: replyModel };
         addMessageToConversation(convId, assistantMsg);
         addChatTokens(convId, data.usage ? { ...data.usage, source: "actual" } : undefined);
@@ -585,8 +611,7 @@ export function useChatSend({
       if (signal.aborted) return; // stopped by the user — not an error
       console.error("[Marven] chat request failed:", error);
       const errMsg = chatErrorMessage(error);
-      const err = createMessage("assistant", errMsg);
-      addMessageToConversation(convId, err);
+      addFailure(errMsg, "other");
       speakReply(errMsg);
     }
   }
@@ -644,8 +669,8 @@ export function useChatSend({
     await resendAsNewVersion(idx, newContent);
   }
 
-  /** Regenerate a reply — with the selected model, or another one for this reply only. */
-  async function handleRetryMessage(messageId: string, override?: { provider: AIProvider; model: string }) {
+  /** Regenerate a reply — with the selected model, or another one (for this reply only, unless `select` is set). */
+  async function handleRetryMessage(messageId: string, override?: ChatSendOptions["modelOverride"]) {
     if (!activeConversationId || isLoading || !activeConversation) return;
     const idx = activeConversation.messages.findIndex((m) => m.id === messageId);
     if (idx === -1) return;

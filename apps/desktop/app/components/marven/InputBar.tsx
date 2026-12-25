@@ -9,6 +9,7 @@ import { ModelSelector } from "@/app/components/marven/ModelSelector";
 import { UsageIndicator } from "@/app/components/marven/UsageIndicator";
 import type { TokenUsage } from "@/types";
 import { useT } from "@/lib/i18n";
+import { showNotice } from "@/lib/notices";
 import { useVisionSupport } from "@/hooks/useVisionSupport";
 import { ATTACH_PAGE_EVENT, cleanPageDetail, pageChipTitle, pageToDocAttachment } from "@/lib/pageAttachment";
 
@@ -32,8 +33,12 @@ interface InputBarProps {
   lastHeard: string;
   onChange: (value: string) => void;
   onSend: () => void;
-  /** Shown in place of Send while a reply is streaming. */
+  /** Shown while a reply is streaming; Send then queues the message for after it. */
   onStop?: () => void;
+  /** Messages waiting for the reply to finish. */
+  queued?: { id: string; text: string }[];
+  onEditQueued?: (id: string) => void;
+  onRemoveQueued?: (id: string) => void;
   onVoiceClick: () => void;
   onSlashCommand?: (cmd: string) => void;
   onModelSelect: (provider: AIProvider, model: string) => void;
@@ -64,6 +69,9 @@ export function InputBar({
   onChange,
   onSend,
   onStop,
+  queued = [],
+  onEditQueued,
+  onRemoveQueued,
   onVoiceClick,
   onSlashCommand,
   onModelSelect,
@@ -81,6 +89,12 @@ export function InputBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const docFileInputRef = useRef<HTMLInputElement>(null);
   const [docUploading, setDocUploading] = useState(false);
+  const canSend = !docUploading && (!!value.trim() || !!attachments?.length || !!docs?.length);
+  function send() {
+    if (!canSend) return;
+    onSend();
+    textareaRef.current?.focus();
+  }
   const isListening = voiceState === "command-listening";
   const hasImages = !!attachments && attachments.length > 0;
   // null for cloud providers (unchanged behaviour) and while still checking.
@@ -163,20 +177,21 @@ export function InputBar({
     try {
       const results = await Promise.all(
         docFiles.map(async (file) => {
-          const fd = new FormData();
-          fd.append("file", file);
-          const res = await fetch("/api/chat/parse-document", {
-            method: "POST",
-            body: fd,
-          });
-          if (!res.ok) throw new Error(await res.text());
-          const { text } = await res.json();
-          return { name: file.name, text, mimeType: file.type } as DocAttachment;
+          try {
+            const fd = new FormData();
+            fd.append("file", file);
+            const res = await fetch("/api/chat/parse-document", { method: "POST", body: fd });
+            if (!res.ok) throw new Error(await res.text());
+            const { text } = await res.json();
+            return { name: file.name, text, mimeType: file.type } as DocAttachment;
+          } catch {
+            showNotice({ tone: "error", text: t("chat.docUnreadable", { name: file.name }) });
+            return null;
+          }
         })
       );
-      onDocsChange?.([...(docs ?? []), ...results]);
-    } catch {
-      // silently ignore parse errors
+      const read = results.filter((doc) => doc !== null);
+      if (read.length > 0) onDocsChange?.([...(docs ?? []), ...read]);
     } finally {
       setDocUploading(false);
     }
@@ -204,7 +219,7 @@ export function InputBar({
       if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); const sel = matches[menuActiveIdx]; if (sel) { const cmd = "command" in sel ? sel.command : `/template:${sel.trigger}`; selectCommand(cmd); } return; }
       if (event.key === "Escape") { event.preventDefault(); onChange(""); return; }
     }
-    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (value.trim() || (attachments && attachments.length > 0) || (docs && docs.length > 0)) onSend(); }
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (!event.nativeEvent.isComposing) send(); }
   }
 
   return (
@@ -250,6 +265,34 @@ export function InputBar({
             e.target.value = "";
           }}
         />
+
+        {/* Written while a reply was coming */}
+        {queued.length > 0 && (
+          <ul aria-label={t("input.queued")} className="border-b border-[var(--m-border-subtle)] px-3 py-1.5">
+            {queued.map((message) => (
+              <li key={message.id} className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
+                <button
+                  type="button"
+                  onClick={() => { onEditQueued?.(message.id); textareaRef.current?.focus(); }}
+                  aria-label={t("input.editQueued", { text: message.text })}
+                  title={t("input.editQueued", { text: message.text })}
+                  className="min-w-0 flex-1 truncate py-0.5 text-start hover:text-[var(--m-text)]"
+                >
+                  <span className="text-[var(--m-text-faint)]">{t("input.queued")}: </span>
+                  <bdi>{message.text}</bdi>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveQueued?.(message.id)}
+                  aria-label={t("input.removeQueued", { text: message.text })}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {/* Attachment preview strip */}
         {attachments && attachments.length > 0 && (
@@ -332,7 +375,6 @@ export function InputBar({
               await addFiles(files);
             }}
             placeholder={placeholder ?? t("input.placeholder")}
-            disabled={isLoading}
             className="max-h-32 min-h-[34px] flex-1 resize-none rounded-md bg-transparent px-2.5 py-1.5 text-[13px] leading-6 text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] disabled:opacity-60"
             style={{ height: "auto" }}
           />
@@ -340,7 +382,6 @@ export function InputBar({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={isLoading}
             title={t("input.attachImage")}
             className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center text-[var(--m-text-muted)] transition-all hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-30"
           >
@@ -353,7 +394,7 @@ export function InputBar({
             type="button"
             onClick={() => docFileInputRef.current?.click()}
             title={t("input.attachDocument")}
-            disabled={isLoading || docUploading}
+            disabled={docUploading}
             className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center text-[var(--m-text-muted)] transition-all hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-30"
           >
             <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -382,7 +423,7 @@ export function InputBar({
             </button>
           )}
 
-          {isLoading && onStop ? (
+          {isLoading && onStop && (
             // Same look as the agent panel's stop button.
             <button
               type="button"
@@ -395,12 +436,14 @@ export function InputBar({
                 <rect x="5" y="5" width="14" height="14" rx="2" />
               </svg>
             </button>
-          ) : (
+          )}
+          {(!isLoading || canSend) && (
             <button
               type="button"
-              aria-label={isLoading ? t("input.sending") : t("input.send")}
-              onClick={onSend}
-              disabled={isLoading || (!value.trim() && !(attachments && attachments.length > 0) && !(docs && docs.length > 0))}
+              aria-label={isLoading ? t("input.sendNext") : t("input.send")}
+              title={isLoading ? t("input.sendNext") : t("input.send")}
+              onClick={send}
+              disabled={!canSend}
               className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center bg-[var(--m-accent)]/10 border border-[var(--m-accent)]/30 text-[var(--m-accent)] transition-all hover:bg-[var(--m-accent)]/20 hover:border-[var(--m-accent)]/50 disabled:cursor-not-allowed disabled:opacity-25"
             >
               <svg className="h-3.5 w-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth={2.3} viewBox="0 0 24 24">

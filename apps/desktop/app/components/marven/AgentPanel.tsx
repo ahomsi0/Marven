@@ -2,8 +2,9 @@
 
 import { useHoldToTalk } from "@/hooks/useHoldToTalk";
 import { useRef, useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
+import { JumpToLatest } from "./JumpToLatest";
+import { ReplyMarkdown } from "./ReplyMarkdown";
 import { AgentAccessMenu } from "./AgentAccessMenu";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { ToolCallCard } from "./ToolCallCard";
@@ -20,6 +21,7 @@ import { MentionChip } from "./MentionChip";
 const AGENT_HIDDEN_PROVIDERS = ["claudecode"] as const;
 
 interface AgentPanelProps {
+  conversationId?: string | null;
   messages: AgentMessage[];
   input: string;
   isRunning: boolean;
@@ -67,6 +69,7 @@ function fileToAttachment(file: File): Promise<ImageAttachment> {
 }
 
 export function AgentPanel({
+  conversationId,
   messages,
   input,
   isRunning,
@@ -99,11 +102,10 @@ export function AgentPanel({
   const stoppedByReadOnly = !isRunning && !!onAllowEdits && !!lastMessage?.toolCalls?.some((c) => c.blocked);
   const voiceHandlers = useHoldToTalk(onVoiceClick);
   const { t } = useT();
-  const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const menuOpen = input.startsWith("/") && !input.includes(" ");
+  const menuOpen = !isRunning && input.startsWith("/") && !input.includes(" ");
   const query = menuOpen ? input.slice(1) : "";
   const matches = AGENT_SLASH_COMMANDS.filter((c) => c.command.slice(1).startsWith(query));
   const [menuActiveIdx, setMenuActiveIdx] = useState(0);
@@ -156,25 +158,7 @@ export function AgentPanel({
 
   useEffect(() => { setMenuActiveIdx(0); }, [query]);
 
-  // Auto-scroll only when the user is already near the bottom — otherwise
-  // streaming deltas yank the viewport down while they're scrolling up to
-  // re-read earlier messages.
-  const nearBottomRef = useRef(true);
-  useEffect(() => {
-    const el = bottomRef.current?.parentElement;
-    if (!el) return;
-    const update = () => {
-      nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    };
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    return () => el.removeEventListener("scroll", update);
-  }, []);
-
-  useEffect(() => {
-    if (!nearBottomRef.current) return;
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isRunning]);
+  const scroll = useStickToBottom(conversationId ?? null, isRunning);
 
   useEffect(() => {
     if (!editingUserId) return;
@@ -218,6 +202,7 @@ export function AgentPanel({
       // If the mention popup is open, let it consume Enter via its own listener.
       if (mentionPopup) return;
       e.preventDefault();
+      if (isRunning || e.nativeEvent.isComposing) return; // written ahead: it stays in the box
       onSend({ mentions });
       setMentions([]);
     }
@@ -228,7 +213,8 @@ export function AgentPanel({
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       <ReplyAnnouncer messages={messages} busy={isRunning} />
-      <div role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-6 py-6 outline-none">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scroll.ref} role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-6 py-6 outline-none">
         {/* Centred column, like the chat view: the conversation is the page. */}
         <div className="mx-auto w-full max-w-[760px]">
         {messages.length === 0 && !isRunning && (
@@ -276,7 +262,7 @@ export function AgentPanel({
                 <div>
                   {msg.role === "user" ? (
                     <div className="flex justify-end">
-                      <div className="relative group max-w-[min(100%,520px)]">
+                      <div className={`relative group ${editingUserId === msg.id ? "w-full" : "max-w-[min(100%,520px)]"}`}>
                         {editingUserId === msg.id ? (
                           <div className="flex flex-col gap-2">
                             <textarea
@@ -300,7 +286,7 @@ export function AgentPanel({
                               }}
                               rows={4}
                               disabled={isRunning}
-                              className="w-full resize-none rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-surface-2)] px-3 py-2 text-[13px] text-[var(--m-text)] leading-relaxed outline-none focus:border-[var(--m-accent)]/60 disabled:opacity-50"
+                              className="field-sizing-content max-h-[50vh] min-h-[5.5rem] w-full resize-none rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-surface-2)] px-3 py-2 text-[13px] text-[var(--m-text)] leading-relaxed outline-none focus:border-[var(--m-accent)]/60 disabled:opacity-50"
                             />
                             <div className="flex justify-end gap-2">
                               <button
@@ -370,37 +356,7 @@ export function AgentPanel({
                       {msg.content && (
                         <div className="min-w-0">
                           <div dir="auto" className="prose prose-sm min-w-0 max-w-none text-[13px] leading-relaxed text-[var(--m-text)] [&_code]:bg-[var(--m-surface-2)] [&_code]:text-[var(--m-accent)] [&_pre]:bg-[var(--m-surface)] [&_pre]:border [&_pre]:border-[var(--m-border)]">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            components={{
-                              a: ({ href, children }) => (
-                                <a
-                                  href={href}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    if (!href?.trim()) return;
-                                    let target = href.trim();
-                                    try {
-                                      target = new URL(target, typeof window !== "undefined" ? window.location.href : undefined).href;
-                                    } catch {
-                                      return;
-                                    }
-                                    const electron = (window as any).marvenElectron;
-                                    if (electron?.openExternal) {
-                                      void electron.openExternal(target, preferredBrowser).catch(() => {});
-                                    } else {
-                                      window.open(target, "_blank", "noopener,noreferrer");
-                                    }
-                                  }}
-                                  className="underline decoration-[var(--m-accent)]/40 underline-offset-2 hover:decoration-[var(--m-accent)] cursor-pointer"
-                                >
-                                  {children}
-                                </a>
-                              ),
-                            }}
-                          >
-                            {msg.content}
-                          </ReactMarkdown>
+                          <ReplyMarkdown preferredBrowser={preferredBrowser}>{msg.content}</ReplyMarkdown>
                           </div>
                         </div>
                       )}
@@ -441,8 +397,9 @@ export function AgentPanel({
           )}
         </div>
 
-        <div ref={bottomRef} />
         </div>
+      </div>
+      <JumpToLatest show={scroll.away} onClick={scroll.toLatest} />
       </div>
 
       <div className="bg-[var(--m-bg)] px-6 pt-2 pb-4">
@@ -519,7 +476,6 @@ export function AgentPanel({
                 const newAttachments = await Promise.all(files.map(fileToAttachment));
                 onAttachmentsChange?.([...(attachments ?? []), ...newAttachments]);
               }}
-              disabled={isRunning}
               rows={1}
               placeholder={t("agent.placeholder")}
               className="block min-h-[44px] w-full resize-none border-0 bg-transparent px-4 pt-3 pb-1 text-[13px] leading-5 text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none disabled:opacity-40"
@@ -613,7 +569,7 @@ export function AgentPanel({
                 <button
                   type="button"
                   onClick={() => { onSend({ mentions }); setMentions([]); }}
-                  disabled={!input.trim() && mentions.length === 0}
+                  disabled={!input.trim() && mentions.length === 0 && !attachments?.length}
                   aria-label={t("input.send")}
                   title={t("input.send")}
                   className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--m-accent)] text-[var(--m-bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--m-surface-3)] disabled:text-[var(--m-text-faint)]"

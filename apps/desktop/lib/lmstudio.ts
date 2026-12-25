@@ -5,7 +5,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { HistoryMessage } from "@/types";
 import { localUserMessageContent } from "@/lib/imageHelpers";
-import { providerStream } from "@/lib/chatStream";
+import { providerStream, type StreamUsage } from "@/lib/chatStream";
 
 export const DEFAULT_MODEL = "local-model";
 
@@ -65,12 +65,14 @@ export function streamLMStudio(
 
   return providerStream({ provider: "LM Studio", model, signal }, async (emit, signal) => {
     const stream = await client.chat.completions.create(
-      { model, messages: msgs, stream: true, temperature: 0.7 },
+      { model, messages: msgs, stream: true, stream_options: { include_usage: true }, temperature: 0.7 },
       { signal },
     );
+    let usage: StreamUsage | null = null;
     for await (const chunk of stream) {
       emit(chunk.choices[0]?.delta?.content ?? "");
+      if (chunk.usage) usage = chunk.usage;
     }
-    return null;
+    return usage && { prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens, total_tokens: usage.total_tokens };
   });
 }

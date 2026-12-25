@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
         if (typeof msg === "string" && msg) message = msg;
       } catch { /* not JSON */ }
       if (res.status === 401 || /invalid api key|unauthorized/i.test(message)) {
-        message = "Groq API key is invalid — check Settings → API Keys";
+        message = "Groq API key is invalid — check Settings → Model APIs";
       } else if (res.status === 429) {
         message = "Groq STT rate-limited — wait a moment and try again";
       }

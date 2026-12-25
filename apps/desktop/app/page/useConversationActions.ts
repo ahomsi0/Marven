@@ -109,7 +109,8 @@ export function useConversationActions({
   }
 
   // ─── Ensure active conversation exists ────────────────────────────────────
-  function ensureActiveConversation(firstMessage: string, mode: ConversationMode = "chat"): string {
+  /** Without a first message the new conversation is named by the user's first one. */
+  function ensureActiveConversation(firstMessage = "New chat", mode: ConversationMode = "chat"): string {
     if (activeConversationId) return activeConversationId;
     const conv = mode === "agent"
       ? createConversationWithMode(firstMessage, "agent")
@@ -123,8 +124,11 @@ export function useConversationActions({
     setConversations((prev) =>
       prev.map((c) => {
         if (c.id !== convId) return c;
-        if (c.name !== "New chat" && c.name !== "New agent") return c;
-        return { ...c, name: firstMessage.slice(0, 35).trim() };
+        // Chats Marven opened with a greeting or a notice used to be named after it.
+        const placeholder = c.name === "New chat" || c.name === "New agent"
+          || (["greeting", "voice", "help", "briefing"].includes(c.name) && !c.messages.some((m) => m.role === "user"));
+        const name = firstMessage.replace(/\s+/g, " ").trim().slice(0, 35).trim();
+        return placeholder && name ? { ...c, name } : c;
       })
     );
   }
@@ -134,7 +138,11 @@ export function useConversationActions({
     if (!usage) return;
     let nextUsage = zeroUsage(usage.source ?? "actual");
     upsertConversation(convId, (conv) => {
-      nextUsage = mergeUsage(conv.tokenUsage, { ...usage, source: usage.source ?? "actual" });
+      nextUsage = mergeUsage(conv.tokenUsage, {
+        ...usage,
+        source: usage.source ?? "actual",
+        contextTokens: usage.contextTokens ?? usage.promptTokens,
+      });
       return {
         ...conv,
         tokenUsage: nextUsage,

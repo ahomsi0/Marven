@@ -6,6 +6,8 @@ const settingsEn = {
   save: "Save",
   saved: "Saved",
   cancel: "Cancel",
+  search: "Search settings",
+  searchNone: "No settings found",
   nav: {
     workspace: "Workspace",
     integrations: "Integrations",
@@ -14,7 +16,12 @@ const settingsEn = {
   },
   pages: {
     profile: { title: "Profile", description: "Your name and picture, as Marven shows them. Kept on this computer." },
-    general: { title: "General", description: "Overview and basic preferences for Marven." },
+    general: { title: "General", description: "What Marven is, and instructions for every chat." },
+    appearance: { title: "Appearance", description: "Theme and text size." },
+    voice: { title: "Voice", description: "How Marven listens and speaks." },
+    agent: { title: "Agent", description: "What the agent may do, and how it checks its work." },
+    editor: { title: "Editor", description: "Formatting, suggestions as you type, and codebase indexing." },
+    data: { title: "Your data", description: "Backups, and clearing what the in-app browser keeps." },
     memory: {
       title: "Memory",
       description: "What Marven remembers about you and your projects. Say \"remember that …\" in chat to add more.",

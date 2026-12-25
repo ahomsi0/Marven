@@ -1,0 +1,42 @@
+"use client";
+
+import { useMemo } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { CodeBlock } from "./CodeBlock";
+
+const PLUGINS = [remarkGfm];
+
+/** A reply's markdown, in chat and in the agent: links open in the chosen browser, code blocks can be copied. */
+export function ReplyMarkdown({ children, preferredBrowser }: { children: string; preferredBrowser: string }) {
+  // Kept between renders: a new component each time would remount every link and code block while a reply streams.
+  const components = useMemo<Components>(() => ({
+    pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+    a: ({ href, children }) => (
+      <a
+        href={href}
+        onClick={(e) => {
+          e.preventDefault();
+          if (!href?.trim()) return;
+          let target = href.trim();
+          try {
+            target = new URL(target, window.location.href).href;
+          } catch {
+            return;
+          }
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const electron = (window as any).marvenElectron;
+          if (electron?.openExternal) {
+            void electron.openExternal(target, preferredBrowser).catch(() => {});
+          } else {
+            window.open(target, "_blank", "noopener,noreferrer");
+          }
+        }}
+        className="underline decoration-[var(--m-accent)]/40 underline-offset-2 hover:decoration-[var(--m-accent)] cursor-pointer"
+      >
+        {children}
+      </a>
+    ),
+  }), [preferredBrowser]);
+  return <ReactMarkdown remarkPlugins={PLUGINS} components={components}>{children}</ReactMarkdown>;
+}

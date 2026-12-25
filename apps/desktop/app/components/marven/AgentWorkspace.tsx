@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import type { AgentSafetyProfile, AIProvider, ApprovalScope, WorkspaceFile, AgentMessage, EditorTab, CustomShortcut, MCPServer, PromptTemplate, ImageAttachment, EditorProblem } from "@/types";
 import type { VoiceState } from "@/hooks/useVoice";
 import { AgentPanel } from "./AgentPanel";
@@ -26,6 +26,7 @@ import { useBindingLabels } from "@/hooks/useBindingLabels";
 import { Splitter } from "./Splitter";
 import { useEditorShortcuts } from "@/hooks/useEditorShortcuts";
 import { SymbolOutline } from "./SymbolOutline";
+import { CHAT_MAX, CHAT_MIN, EDITOR_MIN, FILES_MAX, FILES_MIN, chatFitsBeside, fitPanes } from "@/lib/paneSizes";
 import { lspClient } from "@/lib/editor/lspClient";
 import { absolutePathToFileUrl } from "@/lib/fileUrl";
 
@@ -500,6 +501,15 @@ export function AgentWorkspace({
     setShowTerminal(true);
   }
   const toggleTerminalShortcut = toggleTerminalView;
+  const showProblems = () => {
+    setEditorBottomTab("problems");
+    setShowTerminal(true);
+    if (!drawerOpen) openDrawer("code");
+  };
+  const openRest = () => {
+    onOpenRestTab?.();
+    openDrawer("code");
+  };
   const [quickOpen, setQuickOpen] = useState(false);
   // Find / Replace bar state — lives here so ⌘F / ⌘⌥F shortcuts registered via
   // useEditorShortcuts can drive it. EditorPanel reads the props and renders
@@ -705,18 +715,19 @@ export function AgentWorkspace({
   // ── Explorer panel (left) drag ────────────────────────────────────────────
   const [explorerWidth, setExplorerWidth] = useState(() => {
     if (typeof window === "undefined") return 240;
-    return Math.min(500, Math.max(180, Number(localStorage.getItem("marven-explorer-width") ?? 240) || 240));
+    return Math.min(FILES_MAX, Math.max(FILES_MIN, Number(localStorage.getItem("marven-explorer-width") ?? 240) || 240));
   });
   const isExplorerDragging = useRef(false);
   const explorerDragStartX = useRef(0);
   const explorerDragStartWidth = useRef(0);
+  const explorerMaxRef = useRef(FILES_MAX);
 
   useEffect(() => {
     function onMouseMove(e: MouseEvent) {
       if (!isExplorerDragging.current) return;
       const rtl = document.documentElement.dir === "rtl";
       const delta = rtl ? explorerDragStartX.current - e.clientX : e.clientX - explorerDragStartX.current;
-      const next = Math.min(500, Math.max(180, explorerDragStartWidth.current + delta));
+      const next = Math.min(explorerMaxRef.current, Math.max(FILES_MIN, explorerDragStartWidth.current + delta));
       setExplorerWidth(next);
     }
     function onMouseUp() {
@@ -741,7 +752,7 @@ export function AgentWorkspace({
     e.preventDefault();
     isExplorerDragging.current = true;
     explorerDragStartX.current = e.clientX;
-    explorerDragStartWidth.current = explorerWidth;
+    explorerDragStartWidth.current = panes.files ?? explorerWidth;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
   }
@@ -749,18 +760,19 @@ export function AgentWorkspace({
   // ── Chat column drag (Hybrid editor layout) ───────────────────────────────
   const [chatWidth, setChatWidth] = useState(() => {
     if (typeof window === "undefined") return 400;
-    return Math.min(640, Math.max(320, Number(localStorage.getItem("marven-agent-chat-width") ?? 400) || 400));
+    return Math.min(CHAT_MAX, Math.max(CHAT_MIN, Number(localStorage.getItem("marven-agent-chat-width") ?? 400) || 400));
   });
   const isChatDragging = useRef(false);
   const chatDragStartX = useRef(0);
   const chatDragStartWidth = useRef(0);
+  const chatMaxRef = useRef(CHAT_MAX);
 
   useEffect(() => {
     function onMouseMove(e: MouseEvent) {
       if (!isChatDragging.current) return;
       const rtl = document.documentElement.dir === "rtl";
       const delta = rtl ? e.clientX - chatDragStartX.current : chatDragStartX.current - e.clientX;
-      setChatWidth(Math.min(640, Math.max(320, chatDragStartWidth.current + delta)));
+      setChatWidth(Math.min(chatMaxRef.current, Math.max(CHAT_MIN, chatDragStartWidth.current + delta)));
     }
     function onMouseUp() {
       if (!isChatDragging.current) return;
@@ -781,9 +793,72 @@ export function AgentWorkspace({
     e.preventDefault();
     isChatDragging.current = true;
     chatDragStartX.current = e.clientX;
-    chatDragStartWidth.current = chatWidth;
+    chatDragStartWidth.current = panes.chat ?? chatWidth;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
+  }
+
+  // ── Sharing the width (lib/paneSizes.ts) ──────────────────────────────────
+  const [panesEl, setPanesEl] = useState<HTMLDivElement | null>(null);
+  const [panesWidth, setPanesWidth] = useState(0);
+  // The side panel used last: it stays when only one fits beside the editor.
+  const [lastPane, setLastPane] = useState<"files" | "chat">("chat");
+  useLayoutEffect(() => {
+    if (!panesEl) return;
+    const measure = () => setPanesWidth(panesEl.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(panesEl);
+    return () => observer.disconnect();
+  }, [panesEl]);
+  const panes = fitPanes(
+    panesWidth,
+    { files: showExplorer ? explorerWidth : null, chat: editorLayout === "hybrid" ? chatWidth : null },
+    lastPane,
+  );
+  const chatDocked = codeMode && panes.chat !== null;
+  const filesColumnUp = codeMode && panes.files !== null;
+  if (panesWidth > 0) {
+    explorerMaxRef.current = Math.max(FILES_MIN, Math.min(FILES_MAX, panesWidth - EDITOR_MIN - (panes.chat ?? 0)));
+    chatMaxRef.current = Math.max(CHAT_MIN, Math.min(CHAT_MAX, panesWidth - EDITOR_MIN - (panes.files ?? 0)));
+  }
+
+  /** The conversation, beside the editor or, in a narrow window, instead of it. */
+  function showChat() {
+    setEditorLayout("hybrid");
+    setLastPane("chat");
+    if (!chatFitsBeside(panesWidth)) setDrawerOpen(false);
+  }
+
+  // What the column on the start side holds; only one of these at a time.
+  type Column = "files" | "search" | "git" | "workflow";
+  const column: Column = showWorkflowPanel && workspaceRoot ? "workflow" : showGitPanel && workspaceRoot ? "git" : globalSearchOpen ? "search" : "files";
+  function showColumn(kind: Column) {
+    setShowWorkflowPanel(kind === "workflow");
+    setShowGitPanel(kind === "git");
+    setGlobalSearchOpen(kind === "search");
+    setShowExplorer(true);
+    setLastPane("files");
+    openDrawer("code");
+  }
+  /** Opens a panel wherever it is hidden; closes it only when it's the one on screen. */
+  function toggleColumn(kind: Exclude<Column, "files">) {
+    if (filesColumnUp && column === kind) showColumn("files");
+    else showColumn(kind);
+  }
+  function toggleExplorer() {
+    if (filesColumnUp) setShowExplorer(false);
+    else showColumn(column);
+  }
+  const filesTabUp = filesColumnUp && drawerView === "code" && column === "files";
+  function openFind(replace: boolean) {
+    if (!drawerOpen && selectedFilePath) openDrawer("code");
+    setFindOpen(true);
+    setReplaceVisible(replace);
+    // If already open, refocus the search input + select its text. Schedule
+    // after state updates flush so the EditorPanel's ref is hooked up.
+    requestAnimationFrame(() => findActionsRef.current?.focus());
   }
 
   // Open the workspace panel when a file gets opened — by you or by the agent —
@@ -792,9 +867,10 @@ export function AgentWorkspace({
   useEffect(() => {
     if (lastSelectedRef.current !== undefined && selectedFilePath && selectedFilePath !== lastSelectedRef.current) {
       // Opening the editor on its own (e.g. the agent opened a file) shouldn't
-      // hide the conversation, so it opens in Hybrid for this time.
+      // hide the conversation, so it opens in Hybrid for this time, and not at
+      // all while the agent works in a window too narrow for both.
       if (!codeMode && editorLayout === "full") setEditorLayoutState("hybrid");
-      openDrawer("code");
+      if (codeMode || !isRunning || chatFitsBeside(panesWidth)) openDrawer("code");
     }
     lastSelectedRef.current = selectedFilePath ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -805,42 +881,18 @@ export function AgentWorkspace({
   useEditorShortcuts({
     "save-file": onSaveFile,
     "close-tab": () => onCloseTab(activeTabIndex),
-    "toggle-sidebar": () => { setShowExplorer((v) => !v); openDrawer("code"); },
+    "toggle-sidebar": toggleExplorer,
     "toggle-terminal": toggleTerminalShortcut,
     // The chat is always visible now; this shortcut toggles the workspace panel.
     "toggle-chat": () => setDrawerOpen((v) => !v),
     "quick-open": () => setQuickOpen(true),
-    "find": () => {
-      setFindOpen(true);
-      setReplaceVisible(false);
-      // If already open, refocus the search input + select its text. Schedule
-      // after state updates flush so the EditorPanel's ref is hooked up.
-      requestAnimationFrame(() => findActionsRef.current?.focus());
-    },
-    "find-replace": () => {
-      setFindOpen(true);
-      setReplaceVisible(true);
-      requestAnimationFrame(() => findActionsRef.current?.focus());
-    },
+    "find": () => openFind(false),
+    "find-replace": () => openFind(true),
     "next-match": () => findActionsRef.current?.next(),
     "prev-match": () => findActionsRef.current?.prev(),
     "inline-ai-edit": () => findActionsRef.current?.triggerInlineEdit(),
-    "global-search": () => {
-      // Toggle the panel. Also force the explorer column visible when opening
-      // so the panel has somewhere to render.
-      setGlobalSearchOpen((v) => {
-        const next = !v;
-        if (next) { setShowExplorer(true); openDrawer("code"); }
-        return next;
-      });
-    },
-    "git-panel": () => {
-      setShowGitPanel((v) => {
-        const next = !v;
-        if (next) { setShowExplorer(true); openDrawer("code"); }
-        return next;
-      });
-    },
+    "global-search": () => toggleColumn("search"),
+    "git-panel": () => toggleColumn("git"),
   });
 
   // ── Global-search match-click flow ───────────────────────────────────────
@@ -897,33 +949,24 @@ export function AgentWorkspace({
   }, [pendingJump, isPendingPathActive, isActiveBufferLoading]);
 
   // ── Command Palette commands (shown by the layout's palette in agent mode) ──
-  const revealPanel = (setter: React.Dispatch<React.SetStateAction<boolean>>) =>
-    setter((v) => {
-      const next = !v;
-      if (next) { setShowExplorer(true); openDrawer("code"); }
-      return next;
-    });
   const paletteCommands: PaletteCommand[] = [
     { id: "save-file", label: t("palette.agent.saveFile"), keybinding: keys("save-file"), action: onSaveFile },
     { id: "close-tab", label: t("palette.agent.closeTab"), keybinding: keys("close-tab"), action: () => onCloseTab(activeTabIndex) },
-    { id: "toggle-explorer", label: t("palette.agent.toggleExplorer"), keybinding: keys("toggle-sidebar"), action: () => setShowExplorer((v) => !v) },
+    { id: "toggle-explorer", label: t("palette.agent.toggleExplorer"), keybinding: keys("toggle-sidebar"), action: toggleExplorer },
     { id: "toggle-terminal", label: t("palette.agent.toggleTerminal"), keybinding: keys("toggle-terminal"), action: toggleTerminalShortcut },
-    { id: "problems", label: t("palette.agent.problems"), action: () => {
-      setEditorBottomTab("problems");
-      setShowTerminal(true);
-    } },
+    { id: "problems", label: t("palette.agent.problems"), action: showProblems },
     { id: "rename-symbol", label: t("palette.agent.renameSymbol"), keybinding: "F2", action: () => void editorActionsRef.current?.renameSymbol?.() },
     { id: "toggle-workspace-panel", label: t("palette.agent.toggleWorkspacePanel"), keybinding: keys("toggle-chat"), action: () => setDrawerOpen((v) => !v) },
     { id: "quick-open", label: t("palette.agent.quickOpen"), keybinding: keys("quick-open"), action: () => setQuickOpen(true) },
-    { id: "find", label: t("palette.agent.find"), keybinding: keys("find"), action: () => { setFindOpen(true); setReplaceVisible(false); requestAnimationFrame(() => findActionsRef.current?.focus()); } },
-    { id: "find-replace", label: t("palette.agent.findReplace"), keybinding: keys("find-replace"), action: () => { setFindOpen(true); setReplaceVisible(true); requestAnimationFrame(() => findActionsRef.current?.focus()); } },
-    { id: "search-files", label: t("palette.agent.searchFiles"), keybinding: keys("global-search"), action: () => { setGlobalSearchOpen(true); setShowExplorer(true); } },
+    { id: "find", label: t("palette.agent.find"), keybinding: keys("find"), action: () => openFind(false) },
+    { id: "find-replace", label: t("palette.agent.findReplace"), keybinding: keys("find-replace"), action: () => openFind(true) },
+    { id: "search-files", label: t("palette.agent.searchFiles"), keybinding: keys("global-search"), action: () => showColumn("search") },
     { id: "inline-edit", label: t("palette.agent.inlineEdit"), keybinding: keys("inline-ai-edit"), action: () => findActionsRef.current?.triggerInlineEdit() },
-    { id: "vcs-panel", label: t("palette.agent.gitPanel"), keybinding: keys("git-panel"), action: () => revealPanel(setShowGitPanel) },
-    { id: "workflow", label: t("palette.agent.workflow"), action: () => revealPanel(setShowWorkflowPanel) },
+    { id: "vcs-panel", label: t("palette.agent.gitPanel"), keybinding: keys("git-panel"), action: () => toggleColumn("git") },
+    { id: "workflow", label: t("palette.agent.workflow"), action: () => toggleColumn("workflow") },
     { id: "open-folder", label: t("palette.agent.openFolder"), action: onOpenFolder },
     { id: "toggle-diff", label: t("palette.agent.toggleDiff"), action: () => openDrawer(drawerOpen && showDiff ? "code" : "diff") },
-    { id: "new-rest-request", label: t("palette.agent.newRestRequest"), action: () => onOpenRestTab?.() },
+    { id: "new-rest-request", label: t("palette.agent.newRestRequest"), action: openRest },
   ];
 
   // Landing page when no workspace is open AND no settings tab is open
@@ -957,6 +1000,7 @@ export function AgentWorkspace({
 
   const agentPanel = (
     <AgentPanel
+      conversationId={conversationId}
           messages={messages}
           input={input}
           isRunning={isRunning}
@@ -993,11 +1037,11 @@ export function AgentWorkspace({
         {/* Left — File Explorer OR Global Search (mutually exclusive in
             the explorer column). Search panel takes over when ⌘⇧F is
             active; closing it (Esc / ✕) restores the explorer. */}
-        {showExplorer && (
+        {panes.files !== null && (
           <>
             <div
               className="flex min-h-0 flex-col overflow-hidden border-r border-[var(--m-border)]"
-              style={{ width: explorerWidth, minWidth: explorerWidth, flexShrink: 0 }}
+              style={{ width: panes.files ?? 0, flexShrink: 0 }}
             >
               {showWorkflowPanel && workspaceRoot ? (
                 <WorkflowPanel
@@ -1037,11 +1081,11 @@ export function AgentWorkspace({
                   </div>
                   {/* Symbol Outline — shown only when a code file is active */}
                   {selectedFilePath && fileContent && (
-                    <div className="border-t border-[var(--m-border-subtle)] shrink-0">
+                    <div className="flex max-h-[45%] shrink-0 flex-col border-t border-[var(--m-border-subtle)]">
                       <button
                         type="button"
                         onClick={() => setShowOutline((v) => !v)}
-                        className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+                        className="flex w-full shrink-0 items-center gap-1.5 px-3 py-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
                       >
                         <svg
                           className={`h-2.5 w-2.5 transition-transform ${showOutline ? "" : "-rotate-90"}`}
@@ -1074,9 +1118,9 @@ export function AgentWorkspace({
             {/* Drag handle 1 — between Explorer and Editor */}
             <Splitter
               label={t("access.resizeFiles")}
-              value={explorerWidth}
-              min={180}
-              max={500}
+              value={panes.files ?? explorerWidth}
+              min={FILES_MIN}
+              max={explorerMaxRef.current}
               onChange={setExplorerWidth}
               onMouseDown={startExplorerDrag}
             />
@@ -1134,7 +1178,7 @@ export function AgentWorkspace({
               voiceError,
               lastHeard,
             }}
-            onToggleChat={editorLayout === "full" ? () => setEditorLayout("hybrid") : undefined}
+            onToggleChat={chatDocked ? undefined : showChat}
             onCommandPalette={onOpenCommandPalette}
             findOpen={findOpen}
             replaceVisible={replaceVisible}
@@ -1186,19 +1230,13 @@ export function AgentWorkspace({
         <div role="tablist" className="flex translate-y-px items-stretch self-stretch">
         <button
           type="button"
-          aria-pressed={drawerOpen && drawerView === "code" && showExplorer && !showGitPanel && !showWorkflowPanel && !globalSearchOpen}
+          aria-pressed={filesTabUp}
           onClick={() => {
-            if (drawerOpen && drawerView === "code" && showExplorer && !showGitPanel && !showWorkflowPanel && !globalSearchOpen) setDrawerOpen(false);
-            else {
-              // Files means the file tree, not whichever panel last took the column.
-              setShowGitPanel(false);
-              setShowWorkflowPanel(false);
-              setGlobalSearchOpen(false);
-              setShowExplorer(true);
-              openDrawer("code");
-            }
+            if (filesTabUp) setDrawerOpen(false);
+            // Files means the file tree, not whichever panel last took the column.
+            else showColumn("files");
           }}
-          className={`flex h-full items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${drawerOpen && drawerView === "code" && showExplorer && !showGitPanel && !showWorkflowPanel && !globalSearchOpen ? "border-[var(--m-accent)] text-[var(--m-text)]" : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"}`}
+          className={`flex h-full items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${filesTabUp ? "border-[var(--m-accent)] text-[var(--m-text)]" : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"}`}
         >
           <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
             <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
@@ -1237,17 +1275,17 @@ export function AgentWorkspace({
         {codeMode && (
           <button
             type="button"
-            onClick={() => setEditorLayout(editorLayout === "hybrid" ? "full" : "hybrid")}
-            aria-pressed={editorLayout === "hybrid"}
-            title={editorLayout === "hybrid" ? t("agent.layoutFull") : t("agent.layoutHybrid")}
-            aria-label={editorLayout === "hybrid" ? t("agent.layoutFull") : t("agent.layoutHybrid")}
+            onClick={() => (chatDocked ? setEditorLayout("full") : showChat())}
+            aria-pressed={chatDocked}
+            title={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
+            aria-label={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
             className={`ms-1 flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--m-surface-2)] ${
-              editorLayout === "hybrid" ? "text-[var(--m-text)]" : "text-[var(--m-text-faint)] hover:text-[var(--m-text)]"
+              chatDocked ? "text-[var(--m-text)]" : "text-[var(--m-text-faint)] hover:text-[var(--m-text)]"
             }`}
           >
             <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
               <path d="M4 5h16v14H4zM15 5v14" />
-              {editorLayout === "hybrid" && <path d="M15 5h5v14h-5z" fill="currentColor" fillOpacity={0.35} stroke="none" />}
+              {chatDocked && <path d="M15 5h5v14h-5z" fill="currentColor" fillOpacity={0.35} stroke="none" />}
             </svg>
           </button>
         )}
@@ -1409,7 +1447,7 @@ export function AgentWorkspace({
                       <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v8.25" />
                     </svg>
                   ),
-                  onClick: () => setShowExplorer((v) => !v),
+                  onClick: toggleExplorer,
                 },
                 {
                   key: "search",
@@ -1423,8 +1461,7 @@ export function AgentWorkspace({
                   ),
                   onClick: () => {
                     setViewMenuOpen(false);
-                    setGlobalSearchOpen(true);
-                    setShowExplorer(true);
+                    showColumn("search");
                   },
                 },
                 {
@@ -1441,13 +1478,7 @@ export function AgentWorkspace({
                     </svg>
                   ),
                   disabled: !workspaceRoot,
-                  onClick: () => {
-                    setShowGitPanel((v) => {
-                      const next = !v;
-                      if (next) { setShowExplorer(true); openDrawer("code"); }
-                      return next;
-                    });
-                  },
+                  onClick: () => toggleColumn("git"),
                 },
                 {
                   key: "workflow",
@@ -1458,13 +1489,7 @@ export function AgentWorkspace({
                     </svg>
                   ),
                   disabled: !workspaceRoot,
-                  onClick: () => {
-                    setShowWorkflowPanel((v) => {
-                      const next = !v;
-                      if (next) { setShowExplorer(true); openDrawer("code"); }
-                      return next;
-                    });
-                  },
+                  onClick: () => toggleColumn("workflow"),
                 },
                 {
                   key: "tasks",
@@ -1495,7 +1520,7 @@ export function AgentWorkspace({
                   ),
                   onClick: () => {
                     setViewMenuOpen(false);
-                    onOpenRestTab?.();
+                    openRest();
                   },
                 },
               ]}
@@ -1517,21 +1542,21 @@ export function AgentWorkspace({
       </div>
 
       {/* The editor alone hides the conversation, and with it the approval card. */}
-      {waitingApproval && codeMode && editorLayout === "full" && (
-        <ApprovalBar action={waitingApproval} onReview={() => setEditorLayout("hybrid")} />
+      {waitingApproval && codeMode && !chatDocked && (
+        <ApprovalBar action={waitingApproval} onReview={showChat} />
       )}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div ref={setPanesEl} className="flex min-h-0 flex-1 overflow-hidden">
         {codeMode ? (
           <>
             {/* Editor — takes the main space in both layouts */}
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">{codeView}</div>
-            {editorLayout === "hybrid" && (
+            {panes.chat !== null && (
               <>
                 <Splitter
                   label={t("agent.resizePanel")}
-                  value={chatWidth}
-                  min={320}
-                  max={640}
+                  value={panes.chat}
+                  min={CHAT_MIN}
+                  max={chatMaxRef.current}
                   growsTowardStart
                   onChange={(next) => {
                     setChatWidth(next);
@@ -1542,7 +1567,7 @@ export function AgentWorkspace({
                 {/* Agent chat — docked beside the editor */}
                 <aside
                   className="flex min-h-0 flex-col border-s border-[var(--m-border)]"
-                  style={{ width: chatWidth, minWidth: chatWidth, flexShrink: 0 }}
+                  style={{ width: panes.chat, flexShrink: 0 }}
                 >
                   {agentPanel}
                 </aside>
@@ -1562,7 +1587,7 @@ export function AgentWorkspace({
       {quickOpen && (
         <QuickOpenModal
           files={files}
-          onOpen={(path) => { onSelectFile(path); }}
+          onOpen={(path) => { onSelectFile(path); openDrawer("code"); }}
           onClose={() => setQuickOpen(false)}
         />
       )}

@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TokenUsage, AIProvider } from "@/types";
+import { useT } from "@/lib/i18n";
 
 interface UsageIndicatorProps {
   usage: TokenUsage;
@@ -52,6 +53,7 @@ function formatTokens(n: number): string {
 }
 
 export function UsageIndicator({ usage, provider, model, align = "right" }: UsageIndicatorProps) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -80,14 +82,17 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
   }, [open]);
 
   const ctxWindow = contextWindowFor(model);
-  // Visual fill — clamp at 100%. We use total tokens vs. context window as the
-  // proxy, which roughly tracks "how full this conversation feels".
-  const pct = Math.min(1, usage.totalTokens / Math.max(1, ctxWindow));
+  // The fill is the size of the latest request, not the running total: every
+  // message sends the earlier ones again, so the total only ever grows.
+  // Missing for conversations saved before it was recorded.
+  const context = usage.contextTokens;
+  const pct = Math.min(1, (context ?? 0) / Math.max(1, ctxWindow));
+  const percent = context === undefined ? "—" : `${(pct * 100).toFixed(1)}%`;
   // SVG circumference for a 7px radius (stroke draws inside the 16x16 box).
   const r = 7;
   const circumference = 2 * Math.PI * r;
   const dashOffset = circumference * (1 - pct);
-  const sourceLabel = usage.source === "estimated" ? "Estimated" : "Actual";
+  const sourceLabel = usage.source === "estimated" ? t("usage.estimated") : t("usage.actual");
 
   return (
     <div className="relative">
@@ -95,9 +100,10 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={`${sourceLabel} token usage: ${usage.totalTokens.toLocaleString()} tokens`}
-        title={`${usage.totalTokens.toLocaleString()} tokens · ${sourceLabel.toLowerCase()} · click for details`}
-        className="ml-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
+        aria-expanded={open}
+        aria-label={t("usage.button", { percent, tokens: usage.totalTokens.toLocaleString() })}
+        title={t("usage.button", { percent, tokens: usage.totalTokens.toLocaleString() })}
+        className="ms-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
       >
         <svg viewBox="0 0 16 16" className="h-4 w-4 -rotate-90" aria-hidden>
           {/* Track */}
@@ -129,25 +135,25 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
       {open && (
         <div
           ref={popoverRef}
-          className={`absolute bottom-full ${align === "left" ? "left-0" : "right-0"} z-40 mb-2 w-[240px] rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]`}
+          className={`absolute bottom-full ${align === "left" ? "start-0" : "end-0"} z-40 mb-2 w-[240px] rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]`}
         >
           <div className="mb-2 text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
-            Token usage
+            {t("usage.title")}
           </div>
 
           <div className="space-y-1.5 text-[12px]">
-            <Row label="Source"     value={sourceLabel} />
-            <Row label="Prompt"     value={formatTokens(usage.promptTokens)} />
-            <Row label="Completion" value={formatTokens(usage.completionTokens)} />
-            <Row label="Total"      value={formatTokens(usage.totalTokens)} accent />
+            <Row label={t("usage.source")} value={sourceLabel} />
+            <Row label={t("usage.prompt")} value={formatTokens(usage.promptTokens)} />
+            <Row label={t("usage.completion")} value={formatTokens(usage.completionTokens)} />
+            <Row label={t("usage.total")} value={formatTokens(usage.totalTokens)} accent />
           </div>
 
           <div className="my-2.5 h-px bg-[var(--m-border-subtle)]" />
 
           <div className="space-y-1.5 text-[12px]">
-            <Row label="Provider" value={provider} />
-            <Row label="Model"    value={model || "—"} mono />
-            <Row label="Context"  value={`${formatTokens(usage.totalTokens)} / ${formatTokens(ctxWindow)}`} />
+            <Row label={t("usage.provider")} value={provider} />
+            <Row label={t("usage.model")} value={model || "—"} mono />
+            <Row label={t("usage.context")} value={context === undefined ? "—" : `${formatTokens(context)} / ${formatTokens(ctxWindow)}`} />
           </div>
 
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--m-surface-3)]">
@@ -156,8 +162,8 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
               style={{ width: `${(pct * 100).toFixed(1)}%` }}
             />
           </div>
-          <div className="mt-1 text-right text-[12px] text-[var(--m-text-faint)]">
-            {(pct * 100).toFixed(1)}% of context
+          <div className="mt-1 text-end text-[12px] text-[var(--m-text-faint)]">
+            {context === undefined ? t("usage.unknown") : t("usage.ofContext", { percent })}
           </div>
         </div>
       )}
@@ -170,6 +176,7 @@ function Row({ label, value, accent, mono }: { label: string; value: string; acc
     <div className="flex items-center justify-between gap-2">
       <span className="text-[var(--m-text-faint)]">{label}</span>
       <span
+        dir="auto"
         className={[
           accent ? "text-[var(--m-accent)] font-semibold" : "text-[var(--m-text)]",
           mono ? "font-mono text-[12px]" : "",

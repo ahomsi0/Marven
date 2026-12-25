@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@/types";
-import { EARLIER_DOCS_CHARS, buildHistory } from "./chatHelpers";
+import { EARLIER_DOCS_CHARS, HISTORY_TURNS, buildHistory, firstSentMessageId } from "./chatHelpers";
 
 const msg = (content: string, doc?: { name: string; text: string }): Message => ({
   id: content, role: "user", content, timestamp: new Date(), ...(doc ? { docs: [{ ...doc, mimeType: "text/plain" }] } : {}),
@@ -29,5 +29,34 @@ describe("documents in the chat history", () => {
     expect(older.content.length).toBeLessThan(EARLIER_DOCS_CHARS + 300);
     expect(older.content).toContain("The rest of this document is left out");
     expect(oldest.content).toContain("a.txt was attached earlier, but there is no room");
+  });
+});
+
+describe("failed replies", () => {
+  const say = (role: "user" | "assistant", content: string, extra: Partial<Message> = {}): Message =>
+    ({ id: content, role, content, timestamp: new Date(), ...extra });
+  const failed = say("assistant", "bad key", { error: "key" });
+
+  it("never reach the model, and the messages still alternate", () => {
+    const history = buildHistory([say("user", "hi"), say("assistant", "hello"), say("user", "one"), failed, failed, say("user", "two")]);
+    expect(history.map((m) => [m.role, m.content])).toEqual([["user", "hi"], ["assistant", "hello"], ["user", "one\n\ntwo"]]);
+  });
+
+  it("keep the part of a reply that did arrive", () => {
+    const history = buildHistory([say("user", "one"), say("assistant", "half"), failed, say("user", "two")]);
+    expect(history.map((m) => m.content)).toEqual(["one", "half", "two"]);
+  });
+});
+
+describe("firstSentMessageId", () => {
+  const thread = (n: number): Message[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `m${i}`, role: i % 2 ? "assistant" : "user", content: `${i}`, timestamp: new Date() }));
+
+  it("is null while everything is sent, then names the oldest message that goes with the next one", () => {
+    expect(firstSentMessageId(thread(HISTORY_TURNS - 1))).toBeNull();
+    const longer = thread(HISTORY_TURNS + 4);
+    const next: Message = { id: "next", role: "user", content: "next", timestamp: new Date() };
+    const sent = buildHistory([...longer, next]);
+    expect(firstSentMessageId(longer)).toBe(`m${sent[0].content}`);
   });
 });

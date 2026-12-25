@@ -277,6 +277,29 @@
   margin: 0.75em 0;
 }
 .prose pre code { background: none; border: none; padding: 0; color: var(--m-text); }
+/* Code blocks in replies (CodeBlock.tsx) */
+.prose .code-block {
+  margin: 0.75em 0;
+  overflow: hidden;
+  background: var(--m-surface);
+  border: 1px solid var(--m-border);
+  border-radius: 8px;
+}
+.prose .code-block pre {
+  margin: 0;
+  padding: 0.75em 1em;
+  background: none;
+  border: none;
+  border-radius: 0;
+  line-height: 1.6;
+}
+.code-block :is(.tok-keyword, .tok-operator, .tok-atom, .tok-bool) { color: var(--m-violet); }
+.code-block :is(.tok-string, .tok-string2, .tok-inserted) { color: var(--m-success); }
+.code-block :is(.tok-number, .tok-literal, .tok-deleted) { color: var(--m-warn); }
+.code-block :is(.tok-propertyName, .tok-definition, .tok-labelName, .tok-heading) { color: var(--m-cloud); }
+.code-block :is(.tok-typeName, .tok-className, .tok-namespace, .tok-macroName) { color: var(--m-accent); }
+.code-block :is(.tok-comment, .tok-meta) { color: var(--m-text-faint); }
+.code-block .tok-comment { font-style: italic; }
 .prose ul, .prose ol { padding-inline-start: 1.4em; margin: 0.5em 0; }
 .prose ul { list-style: disc; }
 .prose ol { list-style: decimal; }

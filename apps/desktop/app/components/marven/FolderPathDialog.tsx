@@ -1,5 +1,7 @@
 "use client";
 
+import { useOverlayGuard } from "@/lib/overlays";
+
 interface FolderPathDialogProps {
   value: string;
   onChange: (value: string) => void;
@@ -9,13 +11,15 @@ interface FolderPathDialogProps {
 
 /** Asks for a folder path to open as the workspace (when there's no native folder picker). */
 export function FolderPathDialog({ value, onChange, onSubmit, onCancel }: FolderPathDialogProps) {
+  useOverlayGuard();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="w-[480px] rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-2xl">
-        <p className="mb-3 text-[12px] text-[var(--m-text-muted)]">Enter the full folder path to open as workspace:</p>
+      <div role="dialog" aria-modal="true" aria-labelledby="folder-path-label" className="w-[480px] max-w-[calc(100vw-2rem)] rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-2xl">
+        <p id="folder-path-label" className="mb-3 text-[12px] text-[var(--m-text-muted)]">Enter the full folder path to open as workspace:</p>
         <input
           autoFocus
           type="text"
+          aria-labelledby="folder-path-label"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {

@@ -95,7 +95,7 @@ export function useStartupLoad({
       const greetingText = greetingLine(tod, profile.name);
       setTimeout(() => {
         setConversations((prev) => {
-          const convs2 = prev.length > 0 ? prev : [createConversation("greeting")];
+          const convs2 = prev.length > 0 ? prev : [createConversation("New chat")];
           const targetId = prev.length > 0 ? prev[prev.length - 1].id : convs2[0].id;
           if (prev.length === 0) setActiveConversationId(convs2[0].id);
           const target = convs2.find((c) => c.id === targetId);

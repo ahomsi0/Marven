@@ -28,6 +28,8 @@ let input: string;
 let notices: number;
 let attached: ImageAttachment[];
 let added: string[] = [];
+let errors: (string | undefined)[] = [];
+let failedIn: string[] = [];
 const onNotice = () => { notices++; };
 const picture: ImageAttachment = { base64: "data:image/jpeg;base64,AA", mimeType: "image/jpeg", name: "screen.jpg" };
 const urls = () => sent.map((s) => s.url.split("?")[0]);
@@ -40,8 +42,8 @@ function Harness() {
     workspaceRoot: null, memories: { legacy: [], global: [], project: [], conversation: [] }, setMemories: () => {}, userProfile: null, weather: null,
     customShortcuts: [], chatAttachments: attached, setChatAttachments: () => {}, chatDocs: [], setChatDocs: () => {},
     agentStreamIsRunning: false, agentStreamSend: async () => {}, pendingVersionsRef: { current: new Map() },
-    upsertConversation: () => {}, addMessageToConversation: (_id: string, m: Message) => { added.push(m.content); }, updateLastAssistantMessage: () => {}, updateMessageContent: () => {},
-    finalizeStreamingMessage: () => {}, ensureActiveConversation: () => "c", autoRenameConversation: () => {}, addChatTokens: () => {}, speakReply: () => {},
+    upsertConversation: () => {}, addMessageToConversation: (_id: string, m: Message) => { added.push(m.content); errors.push(m.error); }, updateLastAssistantMessage: () => {}, updateMessageContent: () => {},
+    finalizeStreamingMessage: () => {}, ensureActiveConversation: () => "c", autoRenameConversation: () => {}, addChatTokens: () => {}, speakReply: () => {}, onReplyFailed: (id: string) => { failedIn.push(id); },
   } as unknown as Parameters<typeof useChatSend>[0]);
   return null;
 }
@@ -57,6 +59,8 @@ beforeEach(() => {
   input = "";
   notices = 0;
   attached = [];
+  errors = [];
+  failedIn = [];
   localStorage.clear();
   window.addEventListener(NOTICE_EVENT, onNotice);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -128,5 +132,21 @@ describe("remember that …", () => {
     await send("Remember that I use tabs");
     expect(replies()).toBe(0);
     expect(added.at(-1)).toMatch(/couldn't save/);
+  });
+});
+
+describe("a reply that fails", () => {
+  it("is marked as a failure, with the way out", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ reply: "Marven couldn't reach Groq: GROQ_API_KEY is not set." }, { status: 503 })));
+    await send("hello");
+    expect(errors).toEqual([undefined, "key"]);
+    expect(failedIn).toEqual(["c"]);
+  });
+
+  it("is marked when the server can't be reached at all", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    await send("hello");
+    expect(errors).toEqual([undefined, "other"]);
   });
 });

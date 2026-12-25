@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import type { Conversation, ConversationFolder } from "@/types";
 import { MarvenLogo } from "./MarvenLogo";
+import { AlertDialog } from "./AlertDialog";
 import { AccountBar } from "./AccountBar";
 import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { ChatBubbleIcon, CodeIcon, DotsIcon, PencilIcon, PinIcon, SidebarIcon, TrashIcon } from "./Icons";
@@ -934,20 +935,24 @@ export function Sidebar({
           )}
 
           {pendingDelete && (
-            <ConfirmDeleteDialog
+            <AlertDialog
               title={pendingDelete.kind === "chat"
                 ? t("sidebar.confirmDeleteChat", { name: pendingDelete.name })
                 : t("sidebar.confirmDeleteFolder", { name: pendingDelete.name })}
-              hint={pendingDelete.kind === "chat" ? t("sidebar.confirmDeleteChatHint") : t("sidebar.confirmDeleteFolderHint")}
-              confirmLabel={pendingDelete.kind === "chat" ? t("sidebar.delete") : t("sidebar.deleteFolder")}
-              cancelLabel={t("sidebar.cancel")}
+              focusCancel // so Enter doesn't delete by accident
               onCancel={() => setPendingDelete(null)}
-              onConfirm={() => {
-                if (pendingDelete.kind === "chat") onDeleteConversation(pendingDelete.id);
-                else onDeleteFolder(pendingDelete.id);
-                setPendingDelete(null);
+              confirm={{
+                label: pendingDelete.kind === "chat" ? t("sidebar.delete") : t("sidebar.deleteFolder"),
+                danger: true,
+                run: () => {
+                  if (pendingDelete.kind === "chat") onDeleteConversation(pendingDelete.id);
+                  else onDeleteFolder(pendingDelete.id);
+                  setPendingDelete(null);
+                },
               }}
-            />
+            >
+              {pendingDelete.kind === "chat" ? t("sidebar.confirmDeleteChatHint") : t("sidebar.confirmDeleteFolderHint")}
+            </AlertDialog>
           )}
 
           {/* Account + settings + glitch report at bottom */}
@@ -959,52 +964,5 @@ export function Sidebar({
           />
       </div>
     </aside>
-  );
-}
-
-/** "Delete X?" with Cancel / Delete. Escape cancels; Cancel has focus, so Enter doesn't delete by accident. */
-function ConfirmDeleteDialog({
-  title, hint, confirmLabel, cancelLabel, onConfirm, onCancel,
-}: {
-  title: string; hint: string; confirmLabel: string; cancelLabel: string; onConfirm: () => void; onCancel: () => void;
-}) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40" onMouseDown={onCancel}>
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-delete-title"
-        aria-describedby="confirm-delete-hint"
-        className="w-[340px] rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-xl"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <h2 id="confirm-delete-title" className="text-[13px] font-medium text-[var(--m-text)]">{title}</h2>
-        <p id="confirm-delete-hint" className="mt-1.5 text-[12px] leading-4 text-[var(--m-text-muted)]">{hint}</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            ref={cancelRef}
-            type="button"
-            className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)]"
-            onClick={onCancel}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className="rounded-md bg-red-700 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-red-800"
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

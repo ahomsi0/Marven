@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CloudIcon, CubeIcon } from "./Icons";
 import { Trans } from "react-i18next";
 import { useT } from "@/lib/i18n";
+import { useOverlayGuard } from "@/lib/overlays";
 import type { AIProvider } from "@/types";
 import type { LocalServer, LocalServerId } from "@/lib/localServers";
 import { KEY_PROVIDER_IDS, KEY_PROVIDERS, type KeyProvider } from "@/lib/providerKeys";
@@ -63,6 +64,7 @@ async function turnOn(providers: AIProvider[], patch: Record<string, unknown> = 
  */
 export function SetupModal({ onSave }: SetupModalProps) {
   const { t } = useT();
+  useOverlayGuard();
   const [step, setStep] = useState<Step>("welcome");
   const [name, setName] = useState("");
   // null while looking.

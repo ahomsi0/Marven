@@ -21,12 +21,19 @@ export interface Message {
   provider?: AIProvider;
   model?: string;
   /**
+   * Set on a notice that a reply failed, with what would help: another key,
+   * another model, or trying again. It isn't part of what the model is sent.
+   */
+  error?: MessageErrorKind;
+  /**
    * User messages that were edited or retried keep every version here (see
    * lib/messageVersions.ts). The visible thread is always the active version.
    */
   versions?: MessageVersion[];
   activeVersion?: number;
 }
+
+export type MessageErrorKind = "key" | "model" | "other";
 
 /** One version of a user message plus the conversation that followed it. */
 export interface MessageVersion {
@@ -99,6 +106,8 @@ export interface TokenUsage {
 
 export interface ChatResponse {
   reply: string;
+  /** The server answered with an error, and `reply` says what went wrong. */
+  failed?: boolean;
   commandExecuted?: boolean;
   usage?: TokenUsage;
 }

@@ -4,7 +4,7 @@
 // request never getting an answer, or an answer that isn't a usable reply.
 
 import i18n from "@/lib/i18n";
-import type { ChatResponse } from "@/types";
+import type { ChatResponse, MessageErrorKind } from "@/types";
 import type { StreamError } from "@/lib/chatStream";
 
 /** The server answered, but not with a usable `{ reply }`. */
@@ -28,7 +28,7 @@ export async function readChatReply(res: Response): Promise<ChatResponse> {
     throw new ChatServerError(res.status, "");
   }
   const reply = (data as { reply?: unknown })?.reply;
-  if (typeof reply === "string") return data as ChatResponse;
+  if (typeof reply === "string") return res.ok ? (data as ChatResponse) : { ...(data as ChatResponse), failed: true };
   const error = (data as { error?: unknown })?.error;
   throw new ChatServerError(res.status, typeof error === "string" ? error : "");
 }
@@ -59,6 +59,18 @@ export function classifyProviderError(e: StreamError): ProviderErrorKind {
   if (/invalid[_ ]api[_ ]key|authentication_error|unauthorized/.test(text)) return "auth";
   if (/rate[_ ]limit/.test(text)) return "rate_limit";
   return "other";
+}
+
+/** Which way out to offer for a provider failure. */
+export function providerErrorKind(e: StreamError): MessageErrorKind {
+  const kind = classifyProviderError(e);
+  return kind === "auth" ? "key" : kind === "model" ? "model" : "other";
+}
+
+/** The same for a request that never started, from the route's own words. */
+export function failedReplyKind(reply: string): MessageErrorKind {
+  if (/api[ _]?key|_KEY\b|unauthorized|\b401\b/i.test(reply)) return "key";
+  return /\bmodel\b.*\b(not found|does not exist|decommissioned|not supported)/i.test(reply) ? "model" : "other";
 }
 
 /** What to tell the user when the provider failed mid-reply (stream error sentinel). */

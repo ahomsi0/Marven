@@ -602,6 +602,7 @@ export function useAgentStream({
           completionTokens: completionEstimate,
           totalTokens: promptEstimate + completionEstimate,
           source: "estimated",
+          contextTokens: promptEstimate,
         });
       }
     } catch (err) {

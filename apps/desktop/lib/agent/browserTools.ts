@@ -1,4 +1,4 @@
-// The browser_* tools the agent gets when browsing is on (Settings → General).
+// The browser_* tools the agent gets when browsing is on (Settings → Agent).
 // They run in the in-app browser's main process; see lib/agent/browserBridge.ts
 // for how a call gets there and electron/browser/agent.js for what each does.
 

@@ -40,7 +40,7 @@ interface StreamRequestBody {
   liteAgentMode?: boolean; // true = force lite, false = force standard, undefined = auto
   mentions?: Mention[];
   safetyProfile?: AgentSafetyProfile;
-  browsing?: boolean; // Settings → General → "Let the agent use the browser"; only sent from the desktop app
+  browsing?: boolean; // Settings → Agent → "Let the agent use the browser"; only sent from the desktop app
 }
 
 /** How long a run waits for a connector that isn't running yet. */

@@ -407,7 +407,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
 
       <div className="min-h-0 flex-1 overflow-hidden">
         <div className="flex h-full min-h-0 flex-col">
-          <div className="shrink-0 overflow-y-auto border-b border-[var(--m-border-subtle)]">
+          <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-[var(--m-border-subtle)]">
             <Section title="Staged" count={status?.staged.length ?? 0} open={stagedOpen} onToggle={() => setStagedOpen((v) => !v)}>
               {(status?.staged ?? []).length === 0 ? (
                 <p className="px-3 py-1 text-[12px] text-[var(--m-text-faint)]">Nothing staged.</p>
@@ -463,8 +463,8 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
             </Section>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] px-3 py-2">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--m-border-subtle)] px-3 py-2">
               <div className="min-w-0">
                 <div className="truncate text-[12px] font-medium text-[var(--m-text)]">{detailTitle}</div>
                 <div className="text-[12px] text-[var(--m-text-faint)]">
@@ -477,7 +477,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
               </div>
             </div>
 
-            <div className="h-full overflow-auto px-3 py-2">
+            <div className="min-h-0 flex-1 overflow-auto px-3 py-2">
               {detailView === "assistant" ? (
                 <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-[var(--m-text-muted)]">
                   {assistantLoading ? "Generating…" : assistantText || "Pick an assistant action above to generate commit or PR help from the current diff."}
