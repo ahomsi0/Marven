@@ -146,6 +146,14 @@ const en = {
     noFolder: "No folder is open.",
     folderFailed: "Couldn't open {{folder}}. It may have been moved, renamed or deleted.",
   },
+  screen: {
+    title: "Send a picture of your screen?",
+    body: "Marven will take a picture of everything on your main screen and send it to {{model}} ({{provider}}). It stays in this chat like any image you attach.",
+    send: "Send picture",
+    without: "Send without it",
+    noVision: "{{model}} can't see images, so your screen wasn't captured. Choose a model that can.",
+    failed: "Couldn't take a picture of your screen.",
+  },
   cleared: {
     chat: "Chat cleared.",
     agent: "Agent conversation cleared.",

@@ -6,7 +6,7 @@
 
 import type { ToolDefinition, InternalMessage } from "@/types";
 import type { ProviderStepResult } from "./groq";
-import { parseOpenAiStyleToolCall } from "./groq";
+import { hitLengthLimit, markCutOff, parseOpenAiStyleToolCall } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { extractJsonToolCall } from "./ollama";
@@ -76,13 +76,13 @@ function isToolsUnsupportedError(status: number, text: string): boolean {
  * `<function=...>` blocks, else plain text.
  */
 export function parseLocalCompletion(data: unknown, idPrefix: string): ProviderStepResult {
-  const choice = (data as { choices?: Array<{ message?: { content?: unknown; tool_calls?: unknown[] } }> })
+  const choice = (data as { choices?: Array<{ message?: { content?: unknown; tool_calls?: unknown[] }; finish_reason?: unknown; cut_off?: unknown }> })
     ?.choices?.[0];
   const toolCalls = choice?.message?.tool_calls;
   if (Array.isArray(toolCalls) && toolCalls.length) {
-    const calls = toolCalls.map((tc) =>
+    const calls = markCutOff(toolCalls.map((tc) =>
       parseOpenAiStyleToolCall(tc as Parameters<typeof parseOpenAiStyleToolCall>[0], `${idPrefix}-call`),
-    );
+    ), hitLengthLimit(choice));
     if (calls.length === 1) {
       // Keep malformedError: the loop reports it to the model instead of
       // running the tool with empty arguments.

@@ -16,7 +16,7 @@ const { HEALTH_NONCE_HEADER, createNonce, isValidHealthProof, probePort, claimIp
 let ipv6LoopbackServer = null;
 // The embedded server runs in this process and can't import Electron, so the
 // screen-recording permission (needed by "what's on my screen") is offered on
-// globalThis. app/api/vision/route.ts reads it.
+// globalThis. app/api/screen-capture/route.ts reads it.
 if (process.platform === 'darwin') {
   globalThis.__marvenScreenAccess = () => systemPreferences.getMediaAccessStatus('screen');
 }

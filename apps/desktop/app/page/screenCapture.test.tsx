@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ImageAttachment, Message } from "@/types";
+import { NOTICE_EVENT } from "@/lib/notices";
+import { SCREEN_RE } from "./chatHelpers";
+import { useChatSend } from "./useChatSend";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("which messages ask about the screen", () => {
+  it.each([
+    "What's on my screen?", "what’s on my screen right now?", "what is on the display", "analyze my screen", "Look at my screen.",
+    "describe my screen please", "Look at my screen and tell me what's wrong", "what's on my screen? Is that an error?",
+  ])("%s", (text) => expect(SCREEN_RE.test(text)).toBe(true));
+  it.each([
+    "Analyze screenshots attached to this ticket", "describe screen reader support in React", "look at screen sizes and suggest breakpoints",
+    "what is on screen time limits for kids", "Describe my screenplay", "look at my screen reader code", "analyze the screen component",
+  ])("not: %s", (text) => expect(SCREEN_RE.test(text)).toBe(false));
+});
+
+let root: Root;
+let chat: ReturnType<typeof useChatSend>;
+let sent: { url: string; body: { provider?: string; model?: string; messages?: Message[] } | null }[];
+let vision: boolean;
+let input: string;
+let notices: number;
+let attached: ImageAttachment[];
+const onNotice = () => { notices++; };
+const picture: ImageAttachment = { base64: "data:image/jpeg;base64,AA", mimeType: "image/jpeg", name: "screen.jpg" };
+const urls = () => sent.map((s) => s.url.split("?")[0]);
+
+function Harness() {
+  chat = useChatSend({
+    activeConversationId: "c", activeConversation: null, activeMode: "chat", messages: [], isLoading: false,
+    setInput: (v: unknown) => { input = typeof v === "function" ? v(input) : (v as string); },
+    chatSendsRef: { current: new Map() }, setLoadingConvIds: () => {}, provider: "ollama", selectedModel: "llava",
+    workspaceRoot: null, memories: { legacy: [], global: [], project: [], conversation: [] }, setMemories: () => {}, userProfile: null, weather: null,
+    customShortcuts: [], chatAttachments: attached, setChatAttachments: () => {}, chatDocs: [], setChatDocs: () => {},
+    agentStreamIsRunning: false, agentStreamSend: async () => {}, pendingVersionsRef: { current: new Map() },
+    upsertConversation: () => {}, addMessageToConversation: () => {}, updateLastAssistantMessage: () => {}, updateMessageContent: () => {},
+    finalizeStreamingMessage: () => {}, ensureActiveConversation: () => "c", autoRenameConversation: () => {}, addChatTokens: () => {}, speakReply: () => {},
+  } as unknown as Parameters<typeof useChatSend>[0]);
+  return null;
+}
+const run = (fn: () => unknown) => act(async () => { void fn(); await new Promise((r) => setTimeout(r, 20)); });
+const send = async (text: string) => {
+  act(() => root.render(createElement(Harness)));
+  await run(() => chat.sendMessage(text));
+};
+
+beforeEach(() => {
+  sent = [];
+  vision = true;
+  input = "";
+  notices = 0;
+  attached = [];
+  localStorage.clear();
+  window.addEventListener(NOTICE_EVENT, onNotice);
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    sent.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
+    if (url.includes("capabilities")) return Response.json({ vision });
+    if (url.includes("screen-capture")) return Response.json({ image: picture });
+    return Response.json({ reply: "ok" });
+  }));
+  root = createRoot(document.createElement("div"));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  window.removeEventListener(NOTICE_EVENT, onNotice);
+  vi.unstubAllGlobals();
+});
+
+describe("asking about the screen", () => {
+  it("takes nothing until the user agrees, then sends it to the chosen model", async () => {
+    await send("What's on my screen?");
+    expect(chat.screenPrompt).toMatchObject({ provider: "ollama", model: "llava" });
+    expect(urls()).toEqual(["/api/models/capabilities"]);
+    await run(() => chat.screenPrompt!.settle("send"));
+    expect(urls().slice(1)).toEqual(["/api/screen-capture", "/api/chat"]);
+    expect(sent[2].body).toMatchObject({ provider: "ollama", model: "llava" });
+    expect(sent[2].body!.messages!.at(-1)!.attachments).toEqual([picture]);
+    expect(chat.screenPrompt).toBeNull();
+  });
+
+  it("can go without the picture, or not go at all", async () => {
+    await send("What's on my screen?");
+    await run(() => chat.screenPrompt!.settle("without"));
+    expect(urls()).toEqual(["/api/models/capabilities", "/api/chat"]);
+    expect(sent[1].body!.messages!.at(-1)!.attachments ?? []).toEqual([]);
+    sent = [];
+    await run(() => chat.sendMessage("What's on my screen?"));
+    await run(() => chat.screenPrompt!.settle("cancel"));
+    expect(urls()).toEqual(["/api/models/capabilities"]);
+    expect(input).toBe("What's on my screen?");
+  });
+
+  it("says so instead of asking when the model can't see images", async () => {
+    vision = false;
+    await send("What's on my screen?");
+    expect(chat.screenPrompt).toBeNull();
+    expect(urls()).toEqual(["/api/models/capabilities"]);
+    expect(notices).toBe(1);
+    expect(input).toBe("What's on my screen?");
+  });
+
+  it("leaves a message with its own picture alone", async () => {
+    attached = [picture];
+    await send("What's on the screen?");
+    expect(urls()).toEqual(["/api/chat"]);
+  });
+});

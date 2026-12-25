@@ -178,6 +178,15 @@ function infoPreview(label: string, lines: string[]): WritePreview {
   return { path: label, before: "", after: "", diff: lines.join("\n") };
 }
 
+/**
+ * Text for an approval card with the characters nobody can see written out:
+ * text-direction and zero-width marks can make a command look like another.
+ */
+function showHidden(text: string): string {
+  return text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) =>
+    `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 function formatArgs(args: Record<string, unknown>): string {
   let text: string;
   try {
@@ -265,6 +274,9 @@ async function* runAgentLoopBody(
   // browser site approval covers fetching too, but not the other way round:
   // letting the agent read a page is less than letting it click on it.
   const fetchApprovals = new Set<string>();
+  // Hosts the user let browser_open load for the rest of this run. That covers
+  // fetching too, but not acting on the page.
+  const openApprovals = new Set<string>();
   const secrets = options.secrets ?? options.browser?.secrets ?? [];
   // The history message holding the latest screenshot; older ones lose their image.
   let lastScreenshot: { role: "user"; content: string; attachments?: ImageAttachment[] } | null = null;
@@ -348,6 +360,25 @@ async function* runAgentLoopBody(
     const refusal = browserSecretRefusal(tool, args, browser.secrets);
     if (refusal) return { output: refusal };
 
+    // An address can carry data out just by being opened, so a new site needs
+    // approval here as it does for fetch_url. An address without a host is
+    // refused by the main process.
+    if (tool === "browser_open" && safetyProfile !== "trusted") {
+      const url = typeof args.url === "string" ? args.url : "";
+      const host = hostOfUrl(url);
+      if (host && !isLoopbackHost(host) && !siteApprovals.has(host) && !openApprovals.has(host)) {
+        const preview = infoPreview(`open:${host}`, [
+          `Open ${showHidden(url)}`,
+          `Host: ${host}`,
+          `Approving lets the agent open pages on ${host} for the rest of this run.`,
+        ]);
+        if (!(yield* requestApproval(callId, tool, args, preview))) {
+          return { output: approvalTimedOut(callId) ? rejectionText(callId) : BROWSER_DENIED };
+        }
+        openApprovals.add(host);
+      }
+    }
+
     const approvedHosts = [...siteApprovals];
     let approvedSubmit = false;
     // What the user saw on the last approval card: main counts a submit
@@ -397,6 +428,7 @@ async function* runAgentLoopBody(
     tool: string,
     args: Record<string, unknown>,
     malformedError?: string,
+    cutOff?: boolean,
   ): AsyncGenerator<AgentEvent> {
     toolCallCount++;
     yield { type: "tool_call", callId, tool, args };
@@ -407,6 +439,13 @@ async function* runAgentLoopBody(
       tool,
       args,
     });
+
+    // Half a call must never run: the missing half of an edit reads as
+    // "replace with nothing", the missing end of a command as another command.
+    if (cutOff) {
+      yield* refuse(callId, `Your reply reached its length limit in the middle of this "${tool}" call, so it was not run and nothing was changed. Do it in smaller steps: several calls, each with less text.`);
+      return;
+    }
 
     // Malformed arguments JSON: don't execute — tell the model exactly what
     // went wrong so it can re-issue valid arguments. Executing with {} args
@@ -570,20 +609,22 @@ async function* runAgentLoopBody(
     // arbitrary shell; the blocklist in tools.ts is only defense-in-depth, so
     // the human approval is the real safety boundary — always gate it.
     if (tool === "run_command" && safetyProfile !== "trusted") {
-      yield {
-        type: "pending_approval",
-        callId,
-        tool,
-        args,
-      };
-      const approved =
-        options._testApprovalResult !== undefined
-          ? options._testApprovalResult
-          : await registerApproval(callId, 60_000, options.signal);
-      if (!approved) {
-        const rejection = rejectionText(callId);
-        yield { type: "tool_result", callId, output: rejection, truncated: false };
-        history.push({ role: "tool_result", callId, content: rejection });
+      // The whole command and where it runs: the card's title line cuts it short.
+      let folder = workspaceRoot;
+      if (args.cwd) {
+        try {
+          folder = assertSafePath(workspaceRoot, String(args.cwd));
+        } catch {
+          folder = String(args.cwd); // executeTool refuses it
+        }
+      }
+      const preview = infoPreview("command", [
+        `Run in ${showHidden(folder)}:`,
+        "",
+        ...showHidden(typeof args.command === "string" ? args.command : "").split("\n").map((line) => `  ${line}`),
+      ]);
+      if (!(yield* requestApproval(callId, tool, args, preview))) {
+        yield* refuse(callId, rejectionText(callId));
         return;
       }
     }
@@ -614,9 +655,9 @@ async function* runAgentLoopBody(
       }
       const url = typeof args.url === "string" ? args.url : "";
       const host = hostOfUrl(url);
-      if (host && safetyProfile !== "trusted" && !isLoopbackHost(host) && !siteApprovals.has(host) && !fetchApprovals.has(host)) {
+      if (host && safetyProfile !== "trusted" && !isLoopbackHost(host) && !siteApprovals.has(host) && !openApprovals.has(host) && !fetchApprovals.has(host)) {
         const preview = infoPreview(`fetch:${host}`, [
-          `Fetch ${url}`,
+          `Fetch ${showHidden(url)}`,
           `Host: ${host}`,
           `Approving lets the agent fetch pages from ${host} for the rest of this run.`,
         ]);
@@ -973,13 +1014,13 @@ async function* runAgentLoopBody(
     if (result.type === "tool_calls") {
       for (const call of result.calls) {
         if (stopped()) return;
-        yield* handleToolCall(call.callId, call.tool, call.args, call.malformedError);
+        yield* handleToolCall(call.callId, call.tool, call.args, call.malformedError, call.cutOff);
       }
       pruneHistory(sentUpTo);
       continue;
     }
 
-    yield* handleToolCall(result.callId, result.tool, result.args, result.malformedError);
+    yield* handleToolCall(result.callId, result.tool, result.args, result.malformedError, result.cutOff);
     pruneHistory(sentUpTo);
   }
 

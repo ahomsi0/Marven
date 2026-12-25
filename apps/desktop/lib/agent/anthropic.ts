@@ -2,7 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { ToolDefinition, InternalMessage } from "@/types";
-import type { ProviderStepResult } from "./groq";
+import { markCutOff, type ProviderStepResult } from "./groq";
 import { buildAnthropicContent } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { ANTHROPIC_REFUSAL_MESSAGE } from "@/lib/anthropic";
@@ -160,22 +160,14 @@ export async function anthropicAgentStep(
     (b): b is Extract<typeof b, { type: "tool_use" }> => b.type === "tool_use",
   );
   if (toolUseBlocks.length > 0) {
-    if (toolUseBlocks.length === 1) {
-      return {
-        type: "tool_call",
-        callId: toolUseBlocks[0].id,
-        tool: toolUseBlocks[0].name,
-        args: (toolUseBlocks[0].input ?? {}) as Record<string, unknown>,
-      };
-    }
-    return {
-      type: "tool_calls",
-      calls: toolUseBlocks.map((b) => ({
-        callId: b.id,
-        tool: b.name,
-        args: (b.input ?? {}) as Record<string, unknown>,
-      })),
-    };
+    // Out of room mid-call, the API still hands over the arguments written so
+    // far as if they were whole.
+    const outOfRoom = ["max_tokens", "model_context_window_exceeded"].includes(response.stop_reason ?? "");
+    const calls = markCutOff(
+      toolUseBlocks.map((b) => ({ callId: b.id, tool: b.name, args: (b.input ?? {}) as Record<string, unknown> })),
+      outOfRoom && response.content.at(-1)?.type === "tool_use",
+    );
+    return calls.length === 1 ? { type: "tool_call", ...calls[0] } : { type: "tool_calls", calls };
   }
 
   // Text response

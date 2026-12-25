@@ -6,7 +6,7 @@ import path from "path";
 import type { ToolDefinition } from "@/types";
 import { appendScopedMemory, type MemoryContext, type MemoryScope } from "@/lib/memoryClient";
 import { formatRememberToolResult } from "@/lib/memoryEvents";
-import { runGit } from "./git";
+import { gitFailed, runGit } from "./git";
 import { RedirectNotFollowedError, safeFetch } from "@/lib/ssrfGuard";
 import { assertRealpathInsideWorkspace } from "@/lib/workspacePaths";
 import { sanitizedChildEnv } from "./sanitizedEnv";
@@ -1012,18 +1012,33 @@ export async function executeTool(
     case "git_commit": {
       const message = (args.message as string | undefined)?.trim();
       if (!message) return "git_commit failed: message is required.";
-      const addOut = await runGit(["add", "-A"], workspaceRoot);
-      if (addOut.startsWith("Git error:") || addOut.startsWith("Not a git repository") || addOut.startsWith("Git is not installed")) return addOut;
+      // From the top of the repository: the open folder can be a subfolder of
+      // it, `add -A` stages everything, and git lists paths from the top.
+      const repoRoot = await runGit(["rev-parse", "--show-toplevel"], workspaceRoot);
+      if (gitFailed(repoRoot)) return repoRoot;
+      const addOut = await runGit(["add", "-A"], repoRoot);
+      if (gitFailed(addOut)) return addOut;
       // `add -A` would also pick up new files nobody meant to commit, such as
       // a .env with keys. Leave out newly added files that look like secrets
       // (already-tracked files are the user's call and stay staged).
-      const added = await runGit(["diff", "--cached", "--name-only", "--diff-filter=A", "-z"], workspaceRoot);
-      const leftOut = added.startsWith("Git error:") ? [] : added.split("\0").filter((f) => f && looksLikeSecretFile(f));
-      if (leftOut.length > 0) await runGit(["reset", "-q", "--", ...leftOut], workspaceRoot);
-      const staged = await runGit(["diff", "--cached", "--name-only"], workspaceRoot);
-      const commitOut = await runGit(["commit", "-m", message], workspaceRoot);
+      const newSecrets = async (): Promise<string[] | null> => {
+        // --no-renames: a file renamed to .env counts as a new .env.
+        const added = await runGit(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z"], repoRoot);
+        return gitFailed(added) ? null : added.split("\0").filter((f) => f && looksLikeSecretFile(f));
+      };
+      const leftOut = await newSecrets();
+      if (leftOut?.length) await runGit(["--literal-pathspecs", "reset", "-q", "--", ...leftOut], repoRoot);
+      // Look again rather than trust the reset: a secret can't be uncommitted
+      // once it has been pushed.
+      const remaining = leftOut?.length ? await newSecrets() : leftOut;
+      if (!leftOut || !remaining || remaining.length > 0) {
+        const which = remaining?.length ? `: ${remaining.join(", ")}` : "";
+        return `git_commit stopped, nothing was committed: couldn't make sure files that look like secrets are left out${which}. Ask the user to check what is staged and commit it themselves.`;
+      }
+      const staged = await runGit(["diff", "--cached", "--name-only"], repoRoot);
+      const commitOut = await runGit(["commit", "-m", message], repoRoot);
       const notes: string[] = [];
-      if (!staged.startsWith("Git error:") && staged.trim()) notes.push(`Committed files:\n${staged.trim()}`);
+      if (!gitFailed(staged) && staged.trim()) notes.push(`Committed files:\n${staged.trim()}`);
       if (leftOut.length > 0) {
         notes.push(`Left out because they look like secrets (commit them yourself if you mean to): ${leftOut.join(", ")}`);
       }

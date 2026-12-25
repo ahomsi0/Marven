@@ -1,6 +1,6 @@
 import type { ToolDefinition, InternalMessage } from "@/types";
 import type { ProviderStepResult } from "./groq";
-import { parseOpenAiStyleToolCall } from "./groq";
+import { hitLengthLimit, markCutOff, parseOpenAiStyleToolCall } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { readOpenAiChatStream, usageFromOpenAi, type OnText, type OnUsage } from "./stepStream";
@@ -82,9 +82,9 @@ export async function nimAgentStep(
   // previous strict check made the agent fall through to "text" and just
   // describe the call instead of executing it.
   if (choice?.message?.tool_calls?.length) {
-    const calls = choice.message.tool_calls.map((tc: Parameters<typeof parseOpenAiStyleToolCall>[0]) =>
+    const calls = markCutOff(choice.message.tool_calls.map((tc: Parameters<typeof parseOpenAiStyleToolCall>[0]) =>
       parseOpenAiStyleToolCall(tc, "nim-call"),
-    );
+    ), hitLengthLimit(choice));
     if (calls.length === 1) {
       // Keep malformedError: the loop reports it to the model instead of
       // running the tool with empty arguments.

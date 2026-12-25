@@ -16,19 +16,21 @@ interface AlertDialogProps {
   /** A second way to go on, between Cancel and the main button. */
   other?: { label: string; run: () => void };
   onCancel: () => void;
+  /** Start on Cancel, so a stray Enter (the one that sent the message) can't agree. */
+  focusCancel?: boolean;
 }
 
 /** A question that has to be answered before work is replaced or dropped. */
-export function AlertDialog({ title, children, confirm, other, onCancel }: AlertDialogProps) {
+export function AlertDialog({ title, children, confirm, other, onCancel, focusCancel = false }: AlertDialogProps) {
   const { t } = useT();
   const id = useId();
   const boxRef = useRef<HTMLDivElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLButtonElement>(null);
   useOverlayGuard();
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    confirmRef.current?.focus();
+    firstRef.current?.focus();
     return () => before?.focus?.();
   }, []);
 
@@ -60,9 +62,9 @@ export function AlertDialog({ title, children, confirm, other, onCancel }: Alert
         <h2 id={`${id}-title`} className="text-[13px] font-medium text-[var(--m-text)]">{title}</h2>
         <div id={`${id}-body`} className="mt-2 text-[12px] leading-relaxed text-[var(--m-text-muted)]">{children}</div>
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className={`${PLAIN} me-auto`}>{t("common.cancel")}</button>
+          <button ref={focusCancel ? firstRef : undefined} type="button" onClick={onCancel} className={`${PLAIN} me-auto`}>{t("common.cancel")}</button>
           {other && <button type="button" onClick={other.run} className={PLAIN}>{other.label}</button>}
-          <button ref={confirmRef} type="button" onClick={confirm.run} className={PRIMARY}>{confirm.label}</button>
+          <button ref={focusCancel ? undefined : firstRef} type="button" onClick={confirm.run} className={PRIMARY}>{confirm.label}</button>
         </div>
       </div>
     </div>

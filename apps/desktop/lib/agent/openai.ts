@@ -9,7 +9,7 @@ import type {
 } from "openai/resources/responses/responses";
 import type { ToolDefinition, InternalMessage } from "@/types";
 import type { ProviderStepResult } from "./groq";
-import { parseOpenAiStyleToolCall } from "./groq";
+import { markCutOff, parseOpenAiStyleToolCall } from "./groq";
 import { buildResponsesUserContent, isOpenAIReasoningModel, OPENAI_REFUSAL_MESSAGE } from "@/lib/openai";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import type { OnText, OnUsage } from "./stepStream";
@@ -77,7 +77,7 @@ export function toResponsesInput(messages: InternalMessage[]): ResponseInputItem
  * Turn a response's output items into a step result, remembering each call's
  * items for replay on the next step.
  */
-export function stepFromResponseOutput(output: ResponseOutputItem[], outputText: string): ProviderStepResult {
+export function stepFromResponseOutput(output: ResponseOutputItem[], outputText: string, cutOff = false): ProviderStepResult {
   const calls: ResponseFunctionToolCall[] = [];
   let pendingReasoning: ResponseReasoningItem[] = [];
   let refused = false;
@@ -95,9 +95,9 @@ export function stepFromResponseOutput(output: ResponseOutputItem[], outputText:
   }
 
   if (calls.length > 0) {
-    const parsed = calls.map((c) =>
+    const parsed = markCutOff(calls.map((c) =>
       parseOpenAiStyleToolCall({ id: c.call_id, function: { name: c.name, arguments: c.arguments } }, "openai-call"),
-    );
+    ), cutOff);
     if (parsed.length === 1) {
       // Keep malformedError: the loop reports it to the model instead of
       // running the tool with empty arguments.
@@ -165,5 +165,5 @@ export async function openaiAgentStep(
     });
   }
 
-  return stepFromResponseOutput(response.output, response.output_text ?? "");
+  return stepFromResponseOutput(response.output, response.output_text ?? "", response.status === "incomplete");
 }

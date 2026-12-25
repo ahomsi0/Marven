@@ -22,3 +22,8 @@ export function runGit(args: string[], cwd: string): Promise<string> {
     });
   });
 }
+
+/** Whether runGit's answer is one of its failure messages rather than git's output. */
+export function gitFailed(output: string): boolean {
+  return /^(Git error:|Not a git repository\.|Git is not installed)/.test(output);
+}

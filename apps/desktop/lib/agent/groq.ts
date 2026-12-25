@@ -11,12 +11,28 @@ export interface ProviderToolCall {
   args: Record<string, unknown>;
   /** Set when `arguments` wasn't valid JSON — the loop reports it back to the model instead of executing with empty args. */
   malformedError?: string;
+  /** Set when the reply hit its length limit inside this call: its arguments may be missing their end. */
+  cutOff?: boolean;
 }
 
 export type ProviderStepResult =
-  | { type: "tool_call"; callId: string; tool: string; args: Record<string, unknown>; malformedError?: string }
+  | { type: "tool_call"; callId: string; tool: string; args: Record<string, unknown>; malformedError?: string; cutOff?: boolean }
   | { type: "tool_calls"; calls: ProviderToolCall[] }
   | { type: "text"; content: string };
+
+/** Whether an OpenAI-style reply stopped at its length limit. */
+export function hitLengthLimit(choice: { finish_reason?: unknown; cut_off?: unknown } | undefined): boolean {
+  return choice?.finish_reason === "length" || choice?.cut_off === true;
+}
+
+/**
+ * Marks the last call of a reply that hit its length limit. Calls before it
+ * are whole; the last may have been closed for the model halfway through (some
+ * servers and SDKs repair the JSON), which reads as "replace with nothing".
+ */
+export function markCutOff(calls: ProviderToolCall[], cutOff: boolean): ProviderToolCall[] {
+  return cutOff ? calls.map((c, i) => (i === calls.length - 1 ? { ...c, cutOff: true } : c)) : calls;
+}
 
 /**
  * Parse one OpenAI-style tool call. Handles providers that deliver
@@ -199,10 +215,10 @@ export async function groqAgentStep(
   if (usage) onUsage?.(usage);
   const choice = data.choices?.[0];
 
-  if (choice?.finish_reason === "tool_calls" && choice.message?.tool_calls?.length) {
-    const calls = choice.message.tool_calls.map((tc: Parameters<typeof parseOpenAiStyleToolCall>[0]) =>
+  if ((choice?.finish_reason === "tool_calls" || hitLengthLimit(choice)) && choice.message?.tool_calls?.length) {
+    const calls = markCutOff(choice.message.tool_calls.map((tc: Parameters<typeof parseOpenAiStyleToolCall>[0]) =>
       parseOpenAiStyleToolCall(tc, "groq-call"),
-    );
+    ), hitLengthLimit(choice));
     if (calls.length === 1) {
       // Keep malformedError: the loop reports it to the model instead of
       // running the tool with empty arguments.
