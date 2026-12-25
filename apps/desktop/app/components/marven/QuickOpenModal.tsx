@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { WorkspaceFile } from "@/types";
+import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 
 interface QuickOpenModalProps {
@@ -51,6 +52,7 @@ function scoreMatch(query: string, file: WorkspaceFile): number {
 
 export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) {
   useOverlayGuard();
+  const { t } = useT();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -111,7 +113,7 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
       <div className="absolute inset-0 bg-black/60" />
 
       {/* Modal */}
-      <div role="dialog" aria-modal="true" aria-label="Go to file" className="relative z-10 w-full max-w-xl rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label={t("panels.quickOpen.title")} className="relative z-10 w-full max-w-xl rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl overflow-hidden">
         {/* Search input */}
         <div className="flex items-center border-b border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2">
           <svg
@@ -131,7 +133,7 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Go to file…"
+            placeholder={t("panels.quickOpen.placeholder")}
             className="flex-1 bg-transparent font-mono text-[12px] text-[var(--m-text)] outline-none placeholder-[var(--m-text-faint)]"
           />
           <button
@@ -152,7 +154,7 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
         >
           {filtered.length === 0 ? (
             <div className="px-4 py-6 text-center font-mono text-[12px] text-[var(--m-text-faint)]">
-              No files match "{query}"
+              {t("panels.quickOpen.none", { query })}
             </div>
           ) : (
             filtered.map((f, idx) => {
@@ -173,7 +175,7 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
                   >
                     {f.name}
                   </span>
-                  <span className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{f.path}</span>
+                  <span className="truncate font-mono text-[12px] text-[var(--m-text-faint)]"><bdi>{f.path}</bdi></span>
                 </button>
               );
             })

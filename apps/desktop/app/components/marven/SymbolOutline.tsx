@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useT } from "@/lib/i18n";
 
 interface Symbol {
   name: string;
@@ -75,12 +76,13 @@ interface SymbolOutlineProps {
 }
 
 export function SymbolOutline({ content, filePath, onJumpToLine }: SymbolOutlineProps) {
+  const { t } = useT();
   const ext = filePath.split(".").pop() ?? "";
   const symbols = useMemo(() => extractSymbols(content, ext), [content, ext]);
 
   if (symbols.length === 0) {
     return (
-      <div className="px-3 py-2 text-[12px] text-[var(--m-text-faint)]">No symbols found</div>
+      <div className="px-3 py-2 text-[12px] text-[var(--m-text-faint)]">{t("panels.outline.none")}</div>
     );
   }
 

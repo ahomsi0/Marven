@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UpdateInfo } from "@/hooks/useUpdateStatus";
+import { AccountBar } from "./AccountBar";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { ErrorScreen } from "./ErrorScreen";
+import { TitleBar } from "./TitleBar";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let box: HTMLDivElement;
+let root: Root;
+const render = (node: ReactNode) => act(async () => root.render(node));
+const button = (name: string) =>
+  [...box.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").includes(name));
+const setElectron = (bridge: unknown) => {
+  (window as never as { marvenElectron: unknown }).marvenElectron = bridge;
+};
+
+beforeEach(() => {
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  setElectron(undefined);
+  vi.restoreAllMocks();
+});
+
+describe("window buttons", () => {
+  it.each([["win32", 3], ["linux", 3], ["darwin", 0]])("on %s: %i of Marven's own", async (platform, count) => {
+    const close = vi.fn();
+    setElectron({ platform, close });
+    await render(createElement(TitleBar));
+    expect(box.querySelectorAll("button")).toHaveLength(count);
+    if (count) {
+      act(() => button("Close")!.click());
+      expect(close).toHaveBeenCalled();
+    }
+  });
+});
+
+describe("a waiting update", () => {
+  const show = async (now: UpdateInfo | null) => {
+    let tell: (info: UpdateInfo) => void = () => {};
+    setElectron({ getUpdateStatus: async () => now, onUpdateStatus: (cb: typeof tell) => { tell = cb; return () => {}; } });
+    await render(createElement(AccountBar, { userName: "Sam", onOpenSettings: vi.fn() }));
+    return (info: UpdateInfo) => act(async () => tell(info));
+  };
+
+  it("shows on the account row and in its menu", async () => {
+    const tell = await show(null);
+    expect(button("An update is ready")).toBeUndefined();
+    await tell({ type: "ready", version: "9.9.9" });
+    act(() => button("An update is ready")!.click());
+    expect(button("Update to v9.9.9")).toBeDefined();
+  });
+
+  it("shows when it was downloaded before the window opened", async () => {
+    await show({ type: "ready", version: "9.9.9" });
+    expect(button("An update is ready")).toBeDefined();
+  });
+});
+
+describe("display errors", () => {
+  let broken = true;
+  function Part() {
+    if (broken) throw new Error("bad data");
+    return "all fine";
+  }
+  beforeEach(() => {
+    broken = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("stay inside the part that failed, which can be tried again", async () => {
+    await render(createElement("div", null, "neighbour ", createElement(ErrorBoundary, null, createElement(Part))));
+    expect(box.textContent).toContain("neighbour");
+    expect(box.querySelector("[role=alert]")).not.toBeNull();
+    broken = false;
+    act(() => button("Try again")!.click());
+    expect(box.textContent).toBe("neighbour all fine");
+  });
+
+  it("clear by themselves when the content changes", async () => {
+    await render(createElement(ErrorBoundary, { resetKey: "half", children: createElement(Part) }));
+    expect(box.querySelector("[role=alert]")).not.toBeNull();
+    broken = false;
+    await render(createElement(ErrorBoundary, { resetKey: "whole", children: createElement(Part) }));
+    expect(box.textContent).toBe("all fine");
+  });
+
+  it("of the whole window offer a reload", async () => {
+    await render(createElement(ErrorScreen, { error: new Error("bad data") }));
+    expect(button("Reload Marven")).toBeDefined();
+    expect(box.textContent).toContain("bad data");
+  });
+});

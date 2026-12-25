@@ -129,6 +129,8 @@ const settingsEn = {
     browsingData: "Browsing data",
     browsingDataHint: "Clear the in-app browser's history, cookies and cache. Bookmarks are kept.",
     clearBrowsingData: "Clear browsing data",
+    clearBrowsingAsk: "Clear the history, cookies and cache? You'll be signed out of every website, and this can't be undone.",
+    clearBrowsingYes: "Clear them",
     browsingDataCleared: "Cleared",
     appearance: "Appearance",
     appearanceHint: "Choose how Marven looks.",

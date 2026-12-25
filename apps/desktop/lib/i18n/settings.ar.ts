@@ -130,6 +130,8 @@ const settingsAr = {
     browsingData: "بيانات التصفح",
     browsingDataHint: "امسح سجل المتصفح المدمج وملفات تعريف الارتباط وذاكرة التخزين المؤقت. تبقى الإشارات المرجعية.",
     clearBrowsingData: "مسح بيانات التصفح",
+    clearBrowsingAsk: "هل تريد مسح السجل وملفات تعريف الارتباط وذاكرة التخزين المؤقت؟ سيتم تسجيل خروجك من جميع المواقع، ولا يمكن التراجع عن ذلك.",
+    clearBrowsingYes: "مسح",
     browsingDataCleared: "تم المسح",
     appearance: "المظهر",
     appearanceHint: "اختر شكل Marven.",

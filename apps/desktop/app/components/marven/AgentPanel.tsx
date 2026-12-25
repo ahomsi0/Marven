@@ -5,6 +5,7 @@ import { useRef, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { JumpToLatest } from "./JumpToLatest";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { ReplyMarkdown } from "./ReplyMarkdown";
 import { AgentAccessMenu } from "./AgentAccessMenu";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
@@ -260,6 +261,7 @@ export function AgentPanel({
         <div className="flex flex-col gap-4">
           {messages.map((msg) => (
             <div key={msg.id}>
+              <ErrorBoundary resetKey={msg}>
               {msg.isSummary ? (
                 <div className="flex items-center gap-3 py-1">
                   <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
@@ -267,7 +269,7 @@ export function AgentPanel({
                     <svg className="h-3 w-3 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
                     </svg>
-                    <span className="text-[12px] text-[var(--m-text-faint)]">Thread summarized</span>
+                    <span className="text-[12px] text-[var(--m-text-faint)]">{t("panels.agent.summarized")}</span>
                   </div>
                   <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
                 </div>
@@ -307,7 +309,7 @@ export function AgentPanel({
                                 onClick={() => { setEditingUserId(null); setEditDraft(""); }}
                                 className="rounded-md border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
                               >
-                                Cancel
+                                {t("common.cancel")}
                               </button>
                               <button
                                 type="button"
@@ -322,7 +324,7 @@ export function AgentPanel({
                                 }}
                                 className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 disabled:opacity-40"
                               >
-                                Save & resend
+                                {t("panels.agent.saveResend")}
                               </button>
                             </div>
                           </div>
@@ -343,8 +345,8 @@ export function AgentPanel({
                                 <button
                                   type="button"
                                   disabled={isRunning}
-                                  title="Edit message"
-                                  aria-label="Edit message"
+                                  title={t("versions.edit")}
+                                  aria-label={t("versions.edit")}
                                   onClick={() => {
                                     setEditingUserId(msg.id);
                                     setEditDraft(msg.content);
@@ -377,12 +379,13 @@ export function AgentPanel({
                   )}
                 </div>
               )}
+              </ErrorBoundary>
             </div>
           ))}
 
           {isRunning && messages[messages.length - 1]?.role !== "assistant" && (
             <div className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
-              <span>Agent running</span>
+              <span>{t("panels.agent.running")}</span>
               {[0, 1, 2].map((i) => (
                 <span key={i} className="inline-block h-1 w-1 rounded-full bg-[var(--m-text-faint)]" />
               ))}
@@ -514,9 +517,9 @@ export function AgentPanel({
               {liteAgentMode === true && (
                 <span
                   className="shrink-0 rounded-sm border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-1.5 py-[1px] text-[12px] font-medium uppercase tracking-wide text-[var(--m-warn)]"
-                  title="Lite agent mode is on — reduced tool set, shorter prompt, extra guards. Designed for weak local or small cloud models."
+                  title={t("panels.agent.liteHint")}
                 >
-                  Lite
+                  {t("panels.agent.lite")}
                 </span>
               )}
               <UsageIndicator usage={tokenUsage} provider={provider} model={selectedModel} align="left" />
@@ -526,7 +529,7 @@ export function AgentPanel({
                   type="button"
                   onClick={() => onPlanModeChange?.(!planMode)}
                   aria-pressed={planMode}
-                  title={planMode ? "Plan first: ON (click to disable)" : "Plan first: OFF (click to enable)"}
+                  title={planMode ? t("panels.agent.planOn") : t("panels.agent.planOff")}
                   aria-label={t("approval.plan")}
                   className={`flex h-7 w-7 items-center justify-center rounded-md text-[12px] transition-colors ${
                     planMode
@@ -542,7 +545,7 @@ export function AgentPanel({
                   <button
                     type="button"
                     {...voiceHandlers}
-                    title={voiceState === "command-listening" ? "Listening…" : "Voice input"}
+                    title={voiceState === "command-listening" ? t("companion.listening") : t("panels.agent.voice")}
                     className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                       voiceState === "command-listening"
                         ? "text-[var(--m-danger)] animate-pulse"
@@ -565,7 +568,7 @@ export function AgentPanel({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Attach image"
+                  title={t("input.attachImage")}
                   className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -578,7 +581,7 @@ export function AgentPanel({
                   type="button"
                   onClick={onStop}
                   className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 text-[var(--m-danger)] transition-colors hover:border-[var(--m-danger)]/40 hover:bg-[var(--m-danger)]/10"
-                  title="Stop agent"
+                  title={t("panels.agent.stop")}
                 >
                   <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
                     <rect x="5" y="5" width="14" height="14" rx="2" />

@@ -1,3 +1,4 @@
+import panelsEn from "./panels.en";
 import settingsEn from "./settings.en";
 
 // English UI strings — the source of truth for keys. ar.ts must provide every
@@ -12,6 +13,15 @@ const en = {
     save: "Save",
     saved: "Saved",
     dismiss: "Dismiss",
+  },
+  window: { minimize: "Minimize", maximize: "Maximize", close: "Close" },
+  crash: {
+    title: "Marven ran into a problem",
+    body: "Something in this window couldn’t be shown. Your chats and settings are saved. Reload Marven to carry on.",
+    reload: "Reload Marven",
+    copy: "Copy details",
+    part: "This part couldn’t be shown.",
+    retry: "Try again",
   },
   access: {
     working: "Marven is working…",
@@ -102,6 +112,8 @@ const en = {
     sourceCode: "Source code",
     profile: "Profile",
     menu: "Account menu",
+    updateTo: "Update to v{{version}}",
+    updateReady: "An update is ready",
   },
   glitch: {
     report: "Report a glitch",
@@ -492,6 +504,7 @@ const en = {
     },
   },
   settings: settingsEn,
+  panels: panelsEn,
   agent: {
     mention: {
       title: "Add to your message",

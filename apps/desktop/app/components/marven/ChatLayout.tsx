@@ -33,6 +33,7 @@ import { BrowserSplit } from "@/app/components/marven/browser/BrowserSplit";
 import { useT } from "@/lib/i18n";
 import { SettingsModal } from "@/app/components/marven/SettingsModal";
 import { SpeakingWave } from "@/app/components/marven/SpeakingWave";
+import { ErrorBoundary } from "@/app/components/marven/ErrorBoundary";
 import { TitleBar } from "@/app/components/marven/TitleBar";
 import { AgentWorkspace } from "@/app/components/marven/AgentWorkspace";
 import { ConversationSearchPalette } from "@/app/components/marven/ConversationSearchPalette";
@@ -624,28 +625,30 @@ export function ChatLayout({
       {/* Main row: sidebar + content */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Sidebar */}
-        <Sidebar
-          conversations={conversations}
-          activeConversationId={activeConversationId}
-          isOpen={sidebarOpen}
-          onNewChat={onNewChat}
-          onNewAgent={onNewAgent}
-          onSelectConversation={onSelectConversation}
-          onDeleteConversation={onDeleteConversation}
-          onPinConversation={onPinConversation}
-          onRenameConversation={onRenameConversation}
-          onOpenSettings={() => setSettingsOpen(true)}
-          userName={userName}
-          userAvatar={userAvatar}
-          appVersion={appVersion}
-          folders={folders}
-          onCreateFolder={onCreateFolder}
-          onRenameFolder={onRenameFolder}
-          onDeleteFolder={onDeleteFolder}
-          onMoveConversation={onMoveConversation}
-          onCloseSidebar={() => setSidebarOpen(false)}
-          agentWaiting={!!waitingApproval}
-        />
+        <ErrorBoundary>
+          <Sidebar
+            conversations={conversations}
+            activeConversationId={activeConversationId}
+            isOpen={sidebarOpen}
+            onNewChat={onNewChat}
+            onNewAgent={onNewAgent}
+            onSelectConversation={onSelectConversation}
+            onDeleteConversation={onDeleteConversation}
+            onPinConversation={onPinConversation}
+            onRenameConversation={onRenameConversation}
+            onOpenSettings={() => setSettingsOpen(true)}
+            userName={userName}
+            userAvatar={userAvatar}
+            appVersion={appVersion}
+            folders={folders}
+            onCreateFolder={onCreateFolder}
+            onRenameFolder={onRenameFolder}
+            onDeleteFolder={onDeleteFolder}
+            onMoveConversation={onMoveConversation}
+            onCloseSidebar={() => setSidebarOpen(false)}
+            agentWaiting={!!waitingApproval}
+          />
+        </ErrorBoundary>
 
         {/* Main panel */}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -735,94 +738,96 @@ export function ChatLayout({
             }}
           >
             {mode === "agent" ? (
-              <AgentWorkspace
-                browserOpen={browserOpen}
-                onToggleBrowser={() => {
-                  setBrowserOpen((v) => !v);
-                  setBrowserExpanded(false);
-                }}
-                sidebarOpen={sidebarOpen}
-                onOpenSidebar={() => setSidebarOpen(true)}
-                messages={agentMessages}
-                input={agentInput}
-                isRunning={isAgentRunning}
-                error={agentError}
-                provider={provider}
-                model={selectedModel}
-                tokenUsage={tokenUsage}
-                speechEnabled={speechEnabled}
-                wakeEnabled={wakeEnabled}
-                voiceState={voiceState}
-                isVoiceSupported={isVoiceSupported}
-                voiceError={voiceError}
-                sttProvider={sttProvider ?? "local"}
-                ttsProvider={ttsProvider}
-                isSpeakingNow={isSpeakingNow}
-                lastHeard={lastHeard}
-                workspaceRoot={workspaceRoot}
-                files={agentFiles}
-                selectedFilePath={selectedAgentFilePath ?? null}
-                fileContent={selectedAgentFileContent ?? ""}
-                fileError={selectedAgentFileError ?? null}
-                isFileLoading={isAgentFileLoading ?? false}
-                isFileDirty={isAgentFileDirty ?? false}
-                terminalOutput={agentTerminalOutput}
-                liveTerminalOutput={liveTerminalOutput}
-                checkpoints={checkpoints}
-                onApproveToolCall={onApproveToolCall}
-                recentWorkspaces={recentWorkspaces}
-                onSelectRecent={onSelectRecent}
-                // Agent mode now opens Settings as a full-page overlay (same as chat),
-                // not as an editor tab. Override the page.tsx-supplied handler.
-                onOpenSettings={() => setSettingsOpen(true)}
-                appVersion={appVersion}
-                onModelSelect={onModelSelect}
-                onToggleSpeech={onToggleSpeech}
-                onToggleWakeWord={onToggleWakeWord}
-                onInputChange={onAgentInputChange}
-                onSend={onAgentSend}
-                onRunAgentPrompt={onAgentRunPrompt}
-                onStop={onAgentStop}
-                onSlashCommand={onAgentSlashCommand}
-                onOpenFolder={onOpenFolder}
-                onSelectFile={onSelectAgentFile}
-                onFileContentChange={onAgentFileContentChange}
-                onSaveFile={onSaveAgentFile}
-                onCloseFile={onCloseAgentFile}
-                onRefreshFiles={onRefreshAgentFiles}
-                openTabs={openTabs}
-                activeTabIndex={activeTabIndex}
-                fileBuffers={fileBuffers}
-                onApplyWorkspaceEdit={onApplyWorkspaceEdit}
-                inlineCompletions={inlineCompletions}
-                onSelectTab={onSelectTab}
-                onCloseTab={onCloseTab}
-                onReorderTabs={onReorderTabs}
-                shortcuts={customShortcuts}
-                promptTemplates={promptTemplates}
-                mcpServers={mcpServers}
-                onSaveShortcuts={onSaveShortcuts}
-                onSaveTemplates={onSaveTemplates}
-                onSaveMCPServers={onSaveMCPServers}
-                attachments={agentAttachments}
-                onAttachmentsChange={onAgentAttachmentsChange}
-                onAgentVoiceClick={onAgentVoiceClick}
-                planMode={agentPlanMode}
-                onPlanModeChange={onAgentPlanModeChange}
-                liteAgentMode={liteAgentMode}
-                access={agentAccess}
-                onAccessChange={onAgentAccessChange}
-                onAllowEdits={onAgentAllowEdits}
-                waitingApproval={waitingApproval}
-                conversationId={conversationId}
-                onOpenPreviewTab={onOpenPreviewTab}
-                onPreviewSite={onPreviewSite}
-                onOpenRestTab={onOpenRestTab}
-                onEditorScroll={onAgentEditorScroll}
-                onEditAgentUserMessage={onEditAgentUserMessage}
-                onOpenCommandPalette={() => setPaletteOpen(true)}
-                paletteCommandsRef={agentPaletteCommandsRef}
-              />
+              <ErrorBoundary fill resetKey={conversationId}>
+                <AgentWorkspace
+                  browserOpen={browserOpen}
+                  onToggleBrowser={() => {
+                    setBrowserOpen((v) => !v);
+                    setBrowserExpanded(false);
+                  }}
+                  sidebarOpen={sidebarOpen}
+                  onOpenSidebar={() => setSidebarOpen(true)}
+                  messages={agentMessages}
+                  input={agentInput}
+                  isRunning={isAgentRunning}
+                  error={agentError}
+                  provider={provider}
+                  model={selectedModel}
+                  tokenUsage={tokenUsage}
+                  speechEnabled={speechEnabled}
+                  wakeEnabled={wakeEnabled}
+                  voiceState={voiceState}
+                  isVoiceSupported={isVoiceSupported}
+                  voiceError={voiceError}
+                  sttProvider={sttProvider ?? "local"}
+                  ttsProvider={ttsProvider}
+                  isSpeakingNow={isSpeakingNow}
+                  lastHeard={lastHeard}
+                  workspaceRoot={workspaceRoot}
+                  files={agentFiles}
+                  selectedFilePath={selectedAgentFilePath ?? null}
+                  fileContent={selectedAgentFileContent ?? ""}
+                  fileError={selectedAgentFileError ?? null}
+                  isFileLoading={isAgentFileLoading ?? false}
+                  isFileDirty={isAgentFileDirty ?? false}
+                  terminalOutput={agentTerminalOutput}
+                  liveTerminalOutput={liveTerminalOutput}
+                  checkpoints={checkpoints}
+                  onApproveToolCall={onApproveToolCall}
+                  recentWorkspaces={recentWorkspaces}
+                  onSelectRecent={onSelectRecent}
+                  // Agent mode now opens Settings as a full-page overlay (same as chat),
+                  // not as an editor tab. Override the page.tsx-supplied handler.
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  appVersion={appVersion}
+                  onModelSelect={onModelSelect}
+                  onToggleSpeech={onToggleSpeech}
+                  onToggleWakeWord={onToggleWakeWord}
+                  onInputChange={onAgentInputChange}
+                  onSend={onAgentSend}
+                  onRunAgentPrompt={onAgentRunPrompt}
+                  onStop={onAgentStop}
+                  onSlashCommand={onAgentSlashCommand}
+                  onOpenFolder={onOpenFolder}
+                  onSelectFile={onSelectAgentFile}
+                  onFileContentChange={onAgentFileContentChange}
+                  onSaveFile={onSaveAgentFile}
+                  onCloseFile={onCloseAgentFile}
+                  onRefreshFiles={onRefreshAgentFiles}
+                  openTabs={openTabs}
+                  activeTabIndex={activeTabIndex}
+                  fileBuffers={fileBuffers}
+                  onApplyWorkspaceEdit={onApplyWorkspaceEdit}
+                  inlineCompletions={inlineCompletions}
+                  onSelectTab={onSelectTab}
+                  onCloseTab={onCloseTab}
+                  onReorderTabs={onReorderTabs}
+                  shortcuts={customShortcuts}
+                  promptTemplates={promptTemplates}
+                  mcpServers={mcpServers}
+                  onSaveShortcuts={onSaveShortcuts}
+                  onSaveTemplates={onSaveTemplates}
+                  onSaveMCPServers={onSaveMCPServers}
+                  attachments={agentAttachments}
+                  onAttachmentsChange={onAgentAttachmentsChange}
+                  onAgentVoiceClick={onAgentVoiceClick}
+                  planMode={agentPlanMode}
+                  onPlanModeChange={onAgentPlanModeChange}
+                  liteAgentMode={liteAgentMode}
+                  access={agentAccess}
+                  onAccessChange={onAgentAccessChange}
+                  onAllowEdits={onAgentAllowEdits}
+                  waitingApproval={waitingApproval}
+                  conversationId={conversationId}
+                  onOpenPreviewTab={onOpenPreviewTab}
+                  onPreviewSite={onPreviewSite}
+                  onOpenRestTab={onOpenRestTab}
+                  onEditorScroll={onAgentEditorScroll}
+                  onEditAgentUserMessage={onEditAgentUserMessage}
+                  onOpenCommandPalette={() => setPaletteOpen(true)}
+                  paletteCommandsRef={agentPaletteCommandsRef}
+                />
+              </ErrorBoundary>
             ) : (
               <>
                 {waitingApproval && onReviewApproval && <ApprovalBar action={waitingApproval} onReview={onReviewApproval} />}
@@ -853,35 +858,37 @@ export function ChatLayout({
                             <span className="h-px flex-1 bg-[var(--m-border)]" />
                           </div>
                         )}
-                        <Message
-                          message={message}
-                          disabled={isLoading}
-                          onEdit={message.role === "user" ? (content) => onEditMessage(message.id, content) : undefined}
-                          onRetry={message.role === "assistant" ? () => onRetryMessage(message.id) : undefined}
-                          onRetryWith={
-                            message.role === "assistant" ? (p, m) => onRetryMessage(message.id, { provider: p, model: m }) : undefined
-                          }
-                          onChangeModel={
-                            message.error
-                              ? (p, m) => {
-                                  onModelSelect(p, m);
-                                  onRetryMessage(message.id, { provider: p, model: m, select: true });
-                                }
-                              : undefined
-                          }
-                          currentProvider={provider}
-                          currentModel={selectedModel}
-                          onBranch={onBranchFromMessage && !message.isStreaming ? () => onBranchFromMessage(message.id) : undefined}
-                          version={
-                            switcher && onSwitchVersion
-                              ? {
-                                  index: switcher.index,
-                                  total: switcher.total,
-                                  onSelect: (v) => onSwitchVersion(switcher.ownerId, v),
-                                }
-                              : undefined
-                          }
-                        />
+                        <ErrorBoundary resetKey={message.content}>
+                          <Message
+                            message={message}
+                            disabled={isLoading}
+                            onEdit={message.role === "user" ? (content) => onEditMessage(message.id, content) : undefined}
+                            onRetry={message.role === "assistant" ? () => onRetryMessage(message.id) : undefined}
+                            onRetryWith={
+                              message.role === "assistant" ? (p, m) => onRetryMessage(message.id, { provider: p, model: m }) : undefined
+                            }
+                            onChangeModel={
+                              message.error
+                                ? (p, m) => {
+                                    onModelSelect(p, m);
+                                    onRetryMessage(message.id, { provider: p, model: m, select: true });
+                                  }
+                                : undefined
+                            }
+                            currentProvider={provider}
+                            currentModel={selectedModel}
+                            onBranch={onBranchFromMessage && !message.isStreaming ? () => onBranchFromMessage(message.id) : undefined}
+                            version={
+                              switcher && onSwitchVersion
+                                ? {
+                                    index: switcher.index,
+                                    total: switcher.total,
+                                    onSelect: (v) => onSwitchVersion(switcher.ownerId, v),
+                                  }
+                                : undefined
+                            }
+                          />
+                        </ErrorBoundary>
                         </Fragment>
                       );
                     })}
@@ -937,27 +944,29 @@ export function ChatLayout({
 
       {/* Settings popup — chat mode only (agent mode renders it as a tab) */}
       {settingsOpen && (
-        <SettingsModal
-          workspaceRoot={workspaceRoot}
-          shortcuts={customShortcuts}
-          promptTemplates={promptTemplates}
-          mcpServers={mcpServers}
-          onSave={onSaveShortcuts}
-          onSaveTemplates={onSaveTemplates}
-          onSaveMCPServers={onSaveMCPServers}
-          onClose={() => setSettingsOpen(false)}
-          voiceDiagnostics={{
-            isVoiceSupported,
-            voiceState,
-            wakeEnabled,
-            speechEnabled,
-            sttProvider: sttProvider ?? "local",
-            ttsProvider,
-            isSpeakingNow,
-            voiceError,
-            lastHeard,
-          }}
-        />
+        <ErrorBoundary>
+          <SettingsModal
+            workspaceRoot={workspaceRoot}
+            shortcuts={customShortcuts}
+            promptTemplates={promptTemplates}
+            mcpServers={mcpServers}
+            onSave={onSaveShortcuts}
+            onSaveTemplates={onSaveTemplates}
+            onSaveMCPServers={onSaveMCPServers}
+            onClose={() => setSettingsOpen(false)}
+            voiceDiagnostics={{
+              isVoiceSupported,
+              voiceState,
+              wakeEnabled,
+              speechEnabled,
+              sttProvider: sttProvider ?? "local",
+              ttsProvider,
+              isSpeakingNow,
+              voiceError,
+              lastHeard,
+            }}
+          />
+        </ErrorBoundary>
       )}
 
       {/* App-wide command palette (⌘⇧P) */}

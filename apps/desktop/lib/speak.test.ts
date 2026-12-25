@@ -59,4 +59,50 @@ describe("speak", () => {
     await flush();
     expect(synth.speak).toHaveBeenCalledTimes(1);
   });
+
+  it("stays quiet when stopped while the speech is still loading", async () => {
+    const { speak, stopSpeaking } = await import("./speak");
+    FakeAudio.last = null;
+    let signal: AbortSignal | undefined;
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise<Response>((resolve) => { answer = resolve; });
+    }));
+    const onEnd = vi.fn();
+    const spoken = speak("Hello there", onEnd);
+    stopSpeaking();
+    expect(signal?.aborted).toBe(true);
+    // Even an answer that was already on its way.
+    answer(new Response(new Blob(["mp3"]), { status: 200 }));
+    await spoken;
+    expect(FakeAudio.last).toBeNull();
+    expect(synth.speak).not.toHaveBeenCalled();
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet when stopped while the request fails", async () => {
+    const { speak, stopSpeaking } = await import("./speak");
+    let fail: (e: Error) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((_, reject) => { fail = reject; })));
+    const spoken = speak("Hello there");
+    stopSpeaking();
+    fail(new DOMException("Aborted", "AbortError"));
+    await spoken;
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet when stopped while waiting for the system's voices", async () => {
+    let voicesReady: () => void = () => {};
+    vi.stubGlobal("window", {
+      speechSynthesis: { ...synth, getVoices: () => [], addEventListener: (_: string, cb: () => void) => { voicesReady = cb; } },
+      setTimeout: () => 0,
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+    const { speak, stopSpeaking } = await import("./speak");
+    await speak("Hello there");
+    stopSpeaking();
+    voicesReady();
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
 });

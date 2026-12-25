@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AIProvider } from "@/types";
+import i18n, { useT } from "@/lib/i18n";
 import { stripCodeFences } from "@/lib/inlineEdit";
 import { parseChatStream } from "@/lib/chatStream";
 
@@ -33,6 +34,7 @@ export function InlineEditPrompt({
   onReject,
   onStream,
 }: InlineEditPromptProps) {
+  const { t } = useT();
   const [phase, setPhase] = useState<Phase>("input");
   const [instruction, setInstruction] = useState("");
   const [streamed, setStreamed] = useState("");
@@ -81,9 +83,9 @@ export function InlineEditPrompt({
         } catch {
           detail = await res.text().catch(() => "");
         }
-        throw new Error(detail || `Request failed (${res.status})`);
+        throw new Error(detail || i18n.t("panels.inlineEdit.requestFailed", { status: res.status }));
       }
-      if (!res.body) throw new Error("No response body");
+      if (!res.body) throw new Error(i18n.t("panels.inlineEdit.noResponse"));
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let acc = "";
@@ -165,16 +167,16 @@ export function InlineEditPrompt({
           <path d="M3 7.5L7 11.5 13 4.5" />
         </svg>
         <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
-          Inline edit
+          {t("panels.inlineEdit.title")}
         </span>
-        <span className="text-[12px] text-[var(--m-text-muted)]">{language || "auto"}</span>
+        <span className="text-[12px] text-[var(--m-text-muted)]">{language || t("panels.inlineEdit.auto")}</span>
         <span className="ml-auto rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-1.5 py-[1px] font-mono text-[12px] text-[var(--m-text-muted)]">
           {provider}
         </span>
         <button
           type="button"
           onClick={onReject}
-          aria-label="Close inline edit"
+          aria-label={t("panels.inlineEdit.close")}
           className="rounded p-0.5 text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
         >
           <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -196,7 +198,7 @@ export function InlineEditPrompt({
             }
           }}
           disabled={phase === "streaming" || phase === "review"}
-          placeholder="Describe the change…"
+          placeholder={t("panels.inlineEdit.placeholder")}
           spellCheck={false}
           className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1.5 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60 disabled:opacity-40"
         />
@@ -207,7 +209,7 @@ export function InlineEditPrompt({
             disabled={!instruction.trim()}
             className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-accent)]/60 hover:text-[var(--m-text)] disabled:opacity-40 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
           >
-            Rewrite <span className="ml-1 font-mono text-[12px]">⏎</span>
+            {t("panels.inlineEdit.rewrite")} <span className="ml-1 font-mono text-[12px]">⏎</span>
           </button>
         )}
         {phase === "streaming" && (
@@ -216,7 +218,7 @@ export function InlineEditPrompt({
             onClick={cancelStream}
             className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
           >
-            Cancel <span className="ml-1 font-mono text-[12px]">Esc</span>
+            {t("common.cancel")} <span className="ml-1 font-mono text-[12px]">Esc</span>
           </button>
         )}
         {phase === "review" && (
@@ -226,14 +228,14 @@ export function InlineEditPrompt({
               onClick={() => onAccept(cleanedStreamed)}
               className="rounded border border-[var(--m-accent)]/60 bg-[var(--m-accent-soft)] px-2 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/20"
             >
-              Accept <span className="ml-1 font-mono text-[12px]">⏎</span>
+              {t("panels.inlineEdit.accept")} <span className="ml-1 font-mono text-[12px]">⏎</span>
             </button>
             <button
               type="button"
               onClick={onReject}
               className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
             >
-              Reject <span className="ml-1 font-mono text-[12px]">Esc</span>
+              {t("approval.reject")} <span className="ml-1 font-mono text-[12px]">Esc</span>
             </button>
           </div>
         )}
@@ -250,16 +252,16 @@ export function InlineEditPrompt({
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--m-accent)]" />
                 </span>
                 <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
-                  AI is editing…
+                  {t("panels.inlineEdit.editing")}
                 </span>
               </>
             ) : (
               <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
-                Preview
+                {t("agent.previewTab")}
               </span>
             )}
           </div>
-          <pre className="marven-scroll max-h-[200px] overflow-auto px-3 pb-2 font-mono text-[12px] leading-6 text-[var(--m-text)] whitespace-pre-wrap">
+          <pre dir="ltr" className="marven-scroll max-h-[200px] overflow-auto px-3 pb-2 font-mono text-[12px] leading-6 text-[var(--m-text)] whitespace-pre-wrap">
             {cleanedStreamed || (phase === "streaming" ? " " : "")}
           </pre>
         </div>

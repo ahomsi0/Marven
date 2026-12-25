@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPatch, diffLines } from "diff";
+import i18n, { useT } from "@/lib/i18n";
 
 interface DiffPanelProps {
   /** Paths the current run reported; a change refreshes the panel. */
@@ -45,12 +46,15 @@ function relPath(p: string, root?: string | null) {
   return p;
 }
 
+/** The file names a patch starts with; the panel shows its own. */
+const PATCH_HEADER_LINES = 4;
+
 function when(ts: number) {
   const d = new Date(ts);
   const sameDay = d.toDateString() === new Date().toDateString();
   return sameDay
-    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    ? d.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString(i18n.language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 /**
@@ -58,6 +62,7 @@ function when(ts: number) {
  * single diff, with Undo turn for the newest one (repeat to go further back).
  */
 export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProps) {
+  const { t } = useT();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<FileDiff[]>([]);
@@ -102,7 +107,7 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
           after = f.after;
         }
         if (f.before === TOO_LARGE || after === TOO_LARGE) {
-          return { path: f.path, patch: "(file too large to show)", added: 0, removed: 0, status: "modified" };
+          return { path: f.path, patch: `${"\n".repeat(PATCH_HEADER_LINES)}${i18n.t("panels.diff.tooLarge")}`, added: 0, removed: 0, status: "modified" };
         }
         const before = f.before ?? "";
         const now = after ?? "";
@@ -156,13 +161,14 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
       }
       setChangedSince(null);
       if (!res.ok) {
-        setMessage(data.error ?? "Couldn't undo this turn.");
+        setMessage(data.error ?? i18n.t("panels.diff.undoFailed"));
         return;
       }
       const skipped = data.tooLarge?.length ?? 0;
       setMessage(
-        `Undid ${data.restored ?? 0} file${data.restored === 1 ? "" : "s"}` +
-          (skipped ? `; ${skipped} too large to restore.` : "."),
+        skipped
+          ? i18n.t("panels.diff.undidSkipped", { count: data.restored ?? 0, skipped })
+          : i18n.t("panels.diff.undid", { count: data.restored ?? 0 }),
       );
       setSelected(null);
       setReload((n) => n + 1);
@@ -175,18 +181,18 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
     <div className="flex h-full min-h-0 flex-col bg-[var(--m-surface)]">
       <header className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border)] bg-[var(--m-bg)] ps-3 pe-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-[12px] font-medium text-[var(--m-text)]">Changes</span>
+          <span className="text-[12px] font-medium text-[var(--m-text)]">{t("agent.changes")}</span>
           {turns.length > 0 && (
             <select
               value={selected ?? ""}
               onChange={(e) => { setSelected(e.target.value); setChangedSince(null); setMessage(null); }}
-              aria-label="Agent turn"
+              aria-label={t("panels.diff.turnLabel")}
               className="min-w-0 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] outline-none"
             >
-              {turns.map((t, i) => (
-                <option key={t.id} value={t.id}>
-                  {i === 0 ? "Last turn" : `Turn at ${when(t.startedAt)}`} · {t.files.length} file{t.files.length === 1 ? "" : "s"}
-                  {t.running ? " (running)" : ""}
+              {turns.map((item, i) => (
+                <option key={item.id} value={item.id}>
+                  {i === 0 ? t("panels.diff.lastTurn") : t("panels.diff.turnAt", { time: when(item.startedAt) })} · {t("panels.diff.files", { count: item.files.length })}
+                  {item.running ? ` ${t("panels.diff.running")}` : ""}
                 </option>
               ))}
             </select>
@@ -195,8 +201,8 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
         <button
           type="button"
           onClick={onClose}
-          title="Back to editor"
-          aria-label="Back to editor"
+          title={t("panels.diff.back")}
+          aria-label={t("panels.diff.back")}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
         >
           <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden>
@@ -208,38 +214,38 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
       {turn && diffs.length > 0 && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] px-3 py-2">
           <span className="text-[12px] text-[var(--m-text-muted)]">
-            {diffs.length} file{diffs.length === 1 ? "" : "s"} changed
-            <span className="ms-2 text-[var(--m-success)]">+{totals.added}</span>
-            <span className="ms-1 text-[var(--m-danger)]">−{totals.removed}</span>
+            {t("panels.diff.filesChanged", { count: diffs.length })}
+            <span dir="ltr" className="ms-2 text-[var(--m-success)]">+{totals.added}</span>
+            <span dir="ltr" className="ms-1 text-[var(--m-danger)]">−{totals.removed}</span>
           </span>
           {isLatest ? (
             <button
               type="button"
               onClick={() => void undoTurn(false)}
               disabled={busy || turn.running}
-              title={turn.running ? "The agent is still working" : "Put every file back the way it was before this turn"}
+              title={turn.running ? t("panels.diff.stillWorking") : t("panels.diff.undoHint")}
               className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)] disabled:opacity-40"
             >
-              {busy ? "Undoing…" : "Undo turn"}
+              {busy ? t("panels.diff.undoing") : t("panels.diff.undo")}
             </button>
           ) : (
-            <span className="text-[12px] text-[var(--m-text-faint)]">Undo the later turns first</span>
+            <span className="text-[12px] text-[var(--m-text-faint)]">{t("panels.diff.undoLaterFirst")}</span>
           )}
         </div>
       )}
 
       {changedSince && (
         <div role="alert" className="shrink-0 border-b border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-3 py-2 text-[12px] text-[var(--m-warn)]">
-          <p>These files changed after this turn. Undoing will also discard those edits:</p>
+          <p>{t("panels.diff.changedSince")}</p>
           <ul className="my-1 list-disc ps-4 font-mono text-[12px]">
-            {changedSince.map((p) => <li key={p}>{relPath(p, workspaceRoot)}</li>)}
+            {changedSince.map((p) => <li key={p}><bdi>{relPath(p, workspaceRoot)}</bdi></li>)}
           </ul>
           <div className="flex gap-2">
             <button type="button" onClick={() => void undoTurn(true)} className="rounded bg-[var(--m-warn)]/30 px-2 py-0.5 text-[12px] hover:bg-[var(--m-warn)]/40">
-              Undo anyway
+              {t("panels.diff.undoAnyway")}
             </button>
             <button type="button" onClick={() => setChangedSince(null)} className="rounded px-2 py-0.5 text-[12px] hover:bg-[var(--m-surface-2)]">
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>
@@ -247,23 +253,23 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
       {message && <p role="status" className="shrink-0 px-3 pt-2 text-[12px] text-[var(--m-text-muted)]">{message}</p>}
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
-        {loading && <p className="text-[12px] text-[var(--m-text-faint)]">Loading changes…</p>}
+        {loading && <p className="text-[12px] text-[var(--m-text-faint)]">{t("panels.diff.loading")}</p>}
         {!loading && diffs.length === 0 && (
           <p className="text-[12px] text-[var(--m-text-faint)]">
-            {turns.length === 0 ? "No agent changes to review." : "No changes left in this turn."}
+            {turns.length === 0 ? t("panels.diff.none") : t("panels.diff.noneLeft")}
           </p>
         )}
         {diffs.map((d) => (
           <div key={d.path} className="overflow-hidden rounded border border-[var(--m-border)]">
             <div className="flex items-center justify-between gap-2 bg-[var(--m-surface)] px-2 py-1.5">
               <span className="min-w-0 truncate font-mono text-[12px] text-[var(--m-text)]" title={d.path}>
-                {relPath(d.path, workspaceRoot)}
+                <bdi>{relPath(d.path, workspaceRoot)}</bdi>
                 {d.status !== "modified" && (
-                  <span className="ms-2 font-sans text-[12px] text-[var(--m-text-faint)]">{d.status === "added" ? "new" : "deleted"}</span>
+                  <span className="ms-2 font-sans text-[12px] text-[var(--m-text-faint)]">{d.status === "added" ? t("panels.diff.added") : t("panels.diff.deleted")}</span>
                 )}
               </span>
               <span className="flex shrink-0 items-center gap-2">
-                <span className="text-[12px]">
+                <span dir="ltr" className="text-[12px]">
                   <span className="text-[var(--m-success)]">+{d.added}</span> <span className="text-[var(--m-danger)]">−{d.removed}</span>
                 </span>
                 {isLatest && !turn?.running && (
@@ -272,13 +278,13 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
                     onClick={() => void revertFile(d.path)}
                     className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                   >
-                    Revert
+                    {t("panels.diff.revert")}
                   </button>
                 )}
               </span>
             </div>
-            <pre className="overflow-x-auto bg-[var(--m-bg)] px-3 py-2 font-mono text-[12px] leading-relaxed">
-              {d.patch.split("\n").slice(4).map((line, i) => {
+            <pre dir="ltr" className="overflow-x-auto bg-[var(--m-bg)] px-3 py-2 font-mono text-[12px] leading-relaxed">
+              {d.patch.split("\n").slice(PATCH_HEADER_LINES).map((line, i) => {
                 const color = line.startsWith("+")
                   ? "text-[var(--m-success)]"
                   : line.startsWith("-")

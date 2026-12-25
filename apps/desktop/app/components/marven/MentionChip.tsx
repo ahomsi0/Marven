@@ -1,6 +1,8 @@
 "use client";
 
 import type { Mention } from "@/types";
+import { useT } from "@/lib/i18n";
+import { isolate, marked } from "./browser/isolate";
 import { FileIcon, FolderIcon, SearchIcon, GlobeIcon } from "./Icons";
 
 interface MentionChipProps {
@@ -8,16 +10,13 @@ interface MentionChipProps {
   onRemove: () => void;
 }
 
-function labelFor(m: Mention): string {
+function valueOf(m: Mention): string {
   switch (m.kind) {
-    case "file":   return `@file ${m.path}`;
-    case "folder": return `@folder ${m.path}`;
-    case "codebase": return `@codebase "${m.query}"`;
-    case "web": {
-      // Trim protocol for readability.
-      const trimmed = m.url.replace(/^https?:\/\//, "");
-      return `@web ${trimmed}`;
-    }
+    case "file":
+    case "folder": return m.path;
+    case "codebase": return m.query;
+    // Trim protocol for readability.
+    case "web": return m.url.replace(/^https?:\/\//, "");
   }
 }
 
@@ -31,6 +30,9 @@ function IconFor({ kind }: { kind: Mention["kind"] }) {
 }
 
 export function MentionChip({ mention, onRemove }: MentionChipProps) {
+  const { t } = useT();
+  const value = valueOf(mention);
+  const label = `panels.mention.${mention.kind}` as const;
   return (
     <span
       style={{
@@ -45,16 +47,16 @@ export function MentionChip({ mention, onRemove }: MentionChipProps) {
         color: "var(--m-text, inherit)",
         maxWidth: 320,
       }}
-      title={labelFor(mention)}
+      title={t(label, { value })}
     >
       <span aria-hidden style={{ display: "inline-flex" }}><IconFor kind={mention.kind} /></span>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {labelFor(mention)}
+        {isolate(t(label, marked({ value })), { value })}
       </span>
       <button
         type="button"
         onClick={onRemove}
-        aria-label="Remove attachment"
+        aria-label={t("panels.mention.remove")}
         style={{
           marginLeft: 2,
           background: "none",

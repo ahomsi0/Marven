@@ -25,6 +25,8 @@ const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
 const { createNotch } = require('./notch');
 const { appMenuTemplate } = require('./appMenu');
+const { toolPath } = require('./toolPath');
+const { createUpdateStatus } = require('./updateStatus');
 const { createSettingsFile } = require('./settingsFile');
 const projectServer = require('./projectServer');
 const linuxDisplay = require('./linuxDisplay');
@@ -175,22 +177,7 @@ try {
 
 // Also splice in common Homebrew / nvm paths defensively, in case fix-path
 // missed something or the shell config doesn't expose them.
-{
-  const extras = [
-    '/opt/homebrew/bin',
-    '/opt/homebrew/sbin',
-    '/usr/local/bin',
-    '/usr/local/sbin',
-    path.join(process.env.HOME || '', '.nvm/current/bin'),
-    path.join(process.env.HOME || '', '.volta/bin'),
-    path.join(process.env.HOME || '', '.bun/bin'),
-    path.join(process.env.HOME || '', '.cargo/bin'),
-  ].filter(Boolean);
-  const have = (process.env.PATH || '').split(':');
-  const merged = [...have];
-  for (const p of extras) if (p && !have.includes(p)) merged.push(p);
-  process.env.PATH = merged.join(':');
-}
+process.env.PATH = toolPath(process.env);
 
 function waitForPort(port, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -344,6 +331,9 @@ let tray = null;
 let companion = null;
 let isQuitting = false;
 let updateReady = false;
+const updateStatus = createUpdateStatus((status) => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('update-status', status);
+});
 const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 // Unsaved-edits guard. `unsavedCheckPassed` is set once the user has agreed to
 // quit (or nothing was unsaved); `skipUnsavedCheck` marks quits that must not
@@ -802,15 +792,19 @@ ipc.handle('check-for-updates', () => {
   checkForUpdatesSafely();
   return { status: 'checking' };
 });
-ipc.handle('install-update', () => {
+ipc.handle('get-update-status', () => updateStatus.current());
+async function installUpdate() {
   if (!updateReady) return { ok: false, error: 'No verified update is ready.' };
+  // Restarting closes the editor too: ask about unsaved files first.
+  if (!(await confirmDiscardUnsaved())) return { ok: false, error: 'cancelled' };
   // quitAndInstall closes the windows before app.quit() runs, so the
   // hide-on-close handler must already know this is a real quit.
   isQuitting = true;
   skipUnsavedCheck = true;
   autoUpdater.quitAndInstall();
   return { ok: true };
-});
+}
+ipc.handle('install-update', installUpdate);
 
 // ── LSP (Language Server Protocol) ───────────────────────────────────────────
 const { LspManager } = require('./lsp/lspManager');
@@ -1000,7 +994,8 @@ function createWindow() {
     if (isToggleDevTools) mainWindow.webContents.toggleDevTools();
   });
 
-  // Auto-grant microphone so SpeechRecognition (wake word) works — but ONLY for
+  // Let the page open the microphone (it does when voice is first used, or at
+  // launch if the wake word was left on; the system still asks) — but ONLY for
   // our own app origin, not for any other content that might end up loaded.
   // Both handlers are required — check fires before request.
   const appOrigin = `http://localhost:${appPort}`;
@@ -1015,15 +1010,6 @@ function createWindow() {
   mainWindow.webContents.session.setPermissionRequestHandler((wc, permission, callback, details) => {
     const origin = originOf((details && details.requestingUrl) || (wc ? wc.getURL() : ''));
     callback(isMicPermission(permission) && origin === appOrigin);
-  });
-
-  // Prime getUserMedia so Chromium's speech engine has an active mic grant
-  mainWindow.webContents.on('did-finish-load', () => {
-    mainWindow.webContents.executeJavaScript(`
-      navigator.mediaDevices.getUserMedia({ audio: true })
-        .then(s => { s.getTracks().forEach(t => t.stop()); })
-        .catch(() => {});
-    `).catch(() => {});
   });
 
   // On macOS: hide to menu bar when closed. On Windows/Linux: quit.
@@ -1067,6 +1053,9 @@ function triggerVoice() {
 function buildTrayMenu() {
   const companionStatus = companion ? companion.status() : null;
   return Menu.buildFromTemplate([
+    ...(updateReady
+      ? [{ label: 'Restart to Update', click() { void installUpdate(); } }, { type: 'separator' }]
+      : []),
     {
       label: 'Show Marven',
       click() {
@@ -1605,11 +1594,11 @@ app.whenReady().then(async () => {
     });
 
     autoUpdater.on('update-available', (info) => {
-      if (mainWindow) mainWindow.webContents.send('update-status', { type: 'available', version: info.version });
+      updateStatus.report({ type: 'available', version: info.version });
     });
 
     autoUpdater.on('download-progress', (progress) => {
-      if (mainWindow) mainWindow.webContents.send('update-status', {
+      updateStatus.report({
         type: 'progress',
         percent: Math.round(progress.percent),
         transferred: progress.transferred,
@@ -1620,16 +1609,17 @@ app.whenReady().then(async () => {
 
     autoUpdater.on('update-downloaded', (info) => {
       updateReady = true;
-      if (mainWindow) mainWindow.webContents.send('update-status', { type: 'ready', version: info.version });
+      rebuildTrayMenu();
+      updateStatus.report({ type: 'ready', version: info.version });
     });
 
     autoUpdater.on('update-not-available', () => {
-      if (mainWindow) mainWindow.webContents.send('update-status', { type: 'up-to-date' });
+      updateStatus.report({ type: 'up-to-date' });
     });
 
     autoUpdater.on('error', (err) => {
       console.error('[Marven] Auto-updater error:', err.message);
-      if (mainWindow) mainWindow.webContents.send('update-status', { type: 'error', message: err.message });
+      updateStatus.report({ type: 'error', message: err.message });
     });
 
     checkForUpdatesSafely();

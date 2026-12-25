@@ -1,14 +1,18 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./CodeBlock";
 
 const PLUGINS = [remarkGfm];
 
-/** A reply's markdown, in chat and in the agent: links open in the chosen browser, code blocks can be copied. */
-export function ReplyMarkdown({ children, preferredBrowser }: { children: string; preferredBrowser: string }) {
+/**
+ * A reply's markdown, in chat and in the agent: links open in the chosen browser,
+ * code blocks can be copied. Only drawn again when its own text changes: reading
+ * the markdown of every earlier reply on each piece of a new one slowed long chats.
+ */
+export const ReplyMarkdown = memo(function ReplyMarkdown({ children, preferredBrowser }: { children: string; preferredBrowser: string }) {
   // Kept between renders: a new component each time would remount every link and code block while a reply streams.
   const components = useMemo<Components>(() => ({
     pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
@@ -39,4 +43,4 @@ export function ReplyMarkdown({ children, preferredBrowser }: { children: string
     ),
   }), [preferredBrowser]);
   return <ReactMarkdown remarkPlugins={PLUGINS} components={components}>{children}</ReactMarkdown>;
-}
+});

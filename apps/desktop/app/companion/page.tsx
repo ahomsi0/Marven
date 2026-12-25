@@ -7,6 +7,7 @@ import { useCompanionPointer } from "./useCompanionPointer";
 import { useCompanionHitRects } from "./useCompanionHitRects";
 import { useCompanionBrain, type BrainEvent, type BubbleAction } from "@/hooks/useCompanionBrain";
 import { isBuildActive, useCompanionBuild, type BuildAttention } from "@/hooks/useCompanionBuild";
+import { useSpeakingSources } from "@/hooks/useSpeakingSources";
 import { useVoice } from "@/hooks/useVoice";
 import { stopSpeaking } from "@/lib/speak";
 import { initialState, reduce, type BehaviourEvent, type BehaviourState, type Strip } from "@/lib/companion/behaviour";
@@ -91,18 +92,7 @@ export default function CompanionPage() {
 
   // ── Brain and voice ────────────────────────────────────────────────────────
   const voiceRef = useRef<{ pause: () => void; resume: () => void }>({ pause: () => {}, resume: () => {} });
-  // Who is speaking aloud right now: Mini Me's chat reply, a build update, or
-  // Marven's main window. The wake listener stays paused while any of them is,
-  // so it never hears "Hey Marven" in speech that came from Marven itself.
-  const speakingSourcesRef = useRef(new Set<string>());
-  const setSpeaking = useCallback((source: string, on: boolean) => {
-    const sources = speakingSourcesRef.current;
-    const wasQuiet = sources.size === 0;
-    if (on) sources.add(source);
-    else sources.delete(source);
-    if (wasQuiet && sources.size > 0) voiceRef.current.pause();
-    else if (!wasQuiet && sources.size === 0) voiceRef.current.resume();
-  }, []);
+  const { speaking, setSpeaking, interrupted } = useSpeakingSources(voiceRef);
   // Destructured so the callbacks below depend on the hook's stable functions,
   // not on the object it returns (which is new every render).
   const { reply, busy, send, retry, dismiss, history, announce, setProject, getProject, forgetCurrentProject, recordExchange } =
@@ -110,7 +100,7 @@ export default function CompanionPage() {
       speakReplies: settings.speak,
       personality: settings.personality,
       onEvent: (e: BrainEvent) => dispatch({ type: e, now: Date.now() }),
-      onSpeakingChange: (speaking) => setSpeaking("reply", speaking),
+      onSpeakingChange: (speaking) => setSpeaking("mini-me", speaking),
       onNotify: () => openBubble(false),
       // No questions: a build or a change starts (or queues) straight away.
       onBuild: (request, name) => buildSubmit({ kind: "build", request, name }),
@@ -154,7 +144,7 @@ export default function CompanionPage() {
   } = useCompanionBuild({
     projectsDir: settings.projectsDir,
     speakReplies: settings.speak,
-    onSpeakingChange: (speaking) => setSpeaking("build", speaking),
+    onSpeakingChange: (speaking) => setSpeaking("mini-me", speaking),
     onAttention: (reason: BuildAttention) => {
       // Bring the bubble up without stealing focus, then react.
       if (!bubbleOpenRef.current) openBubble(false);
@@ -297,6 +287,7 @@ export default function CompanionPage() {
     },
     () => {
       stopSpeaking();
+      interrupted();
       openBubble(false, true);
     },
     // Empty updates just mean "capture ended"; keep the last text out of the draft entirely.
@@ -401,21 +392,22 @@ export default function CompanionPage() {
     return () => clearTimeout(timer);
   }, [bubbleOpen, voiceState, draft, reply, busy, build, closeBubble]);
 
-  // Fade the bubble after a finished reply unless the user is engaged with it.
+  // Fade the bubble after a finished reply unless the user is engaged with it,
+  // or it's still being read out: closing the bubble stops the voice.
   useEffect(() => {
     // A build that's asking something waits for the user rather than fading
     // away, and so does the bubble while its preview is open.
-    if (!bubbleOpen || !reply?.done || buildNeedsUser || previewOpen || hovered || draft) return;
+    if (!bubbleOpen || !reply?.done || buildNeedsUser || previewOpen || hovered || draft || speaking) return;
     const timer = setTimeout(closeBubble, AUTO_CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [bubbleOpen, reply, buildNeedsUser, previewOpen, hovered, draft, closeBubble]);
+  }, [bubbleOpen, reply, buildNeedsUser, previewOpen, hovered, draft, speaking, closeBubble]);
 
   // A build's result fades too, just later.
   useEffect(() => {
-    if (!bubbleOpen || !buildFinished || previewOpen || hovered || draft) return;
+    if (!bubbleOpen || !buildFinished || previewOpen || hovered || draft || speaking) return;
     const timer = setTimeout(closeBubble, BUILD_RESULT_CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [bubbleOpen, buildFinished, previewOpen, hovered, draft, closeBubble]);
+  }, [bubbleOpen, buildFinished, previewOpen, hovered, draft, speaking, closeBubble]);
 
   // Opening the bubble mid-build (or an approval just answered) puts him back to
   // painting rather than listening.

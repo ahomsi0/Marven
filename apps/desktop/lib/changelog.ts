@@ -12,6 +12,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.32.1",
+    items: [
+      { tag: "fix", label: "Stop cancels speech that is still loading, and Mini Me's bubble stays open until it has finished talking" },
+      { tag: "fix", label: "“Hey Marven” keeps working after you talk over Mini Me, and the microphone no longer opens at every launch" },
+      { tag: "new", label: "A dot beside your name shows when an update is ready. Restarting to update asks about unsaved files first" },
+      { tag: "imp", label: "Long chats stay fast while a reply is coming in" },
+      { tag: "fix", label: "An error in one message or panel no longer takes down the whole window" },
+      { tag: "fix", label: "Linux has minimise, maximise and close buttons, and tools started by Marven are found on Windows" },
+      { tag: "imp", label: "Clearing browsing data asks first" },
+      { tag: "imp", label: "The agent workspace's panels are available in Arabic" },
+    ],
+  },
+  {
     version: "2.32.0",
     items: [
       { tag: "new", label: "Undo a delete: chats, agents, folders, project files, memories, templates, shortcuts, connectors and bookmarks" },

@@ -6,6 +6,7 @@
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useT } from "@/lib/i18n";
 import { CodeBlock } from "./CodeBlock";
 import { CodeEditor, type CodeEditorActions } from "@/app/components/marven/CodeEditor";
 
@@ -30,6 +31,7 @@ export function MarkdownView({
   onTogglePreview,
   onReady,
 }: MarkdownViewProps) {
+  const { t } = useT();
   return (
     <div className="flex h-full w-full flex-col">
       {/* Mode toggle strip */}
@@ -45,9 +47,9 @@ export function MarkdownView({
               ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
               : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
           }`}
-          title="Toggle preview pane"
+          title={t("panels.markdown.toggle")}
         >
-          {preview ? "Preview on" : "Preview off"}
+          {preview ? t("panels.markdown.previewOn") : t("panels.markdown.previewOff")}
         </button>
       </div>
 
@@ -68,7 +70,7 @@ export function MarkdownView({
         {preview && (
           <div className="min-w-0 flex-1 overflow-auto bg-[var(--m-bg)] px-6 py-5">
             <article className="prose prose-invert prose-sm max-w-none">
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={PREVIEW_COMPONENTS}>{value || "*Empty document*"}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={PREVIEW_COMPONENTS}>{value || `*${t("panels.markdown.empty")}*`}</ReactMarkdown>
             </article>
           </div>
         )}

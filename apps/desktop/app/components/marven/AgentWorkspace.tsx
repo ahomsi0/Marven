@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import type { AgentSafetyProfile, AIProvider, ApprovalScope, WorkspaceFile, AgentMessage, EditorTab, CustomShortcut, MCPServer, PromptTemplate, ImageAttachment, EditorProblem } from "@/types";
 import type { VoiceState } from "@/hooks/useVoice";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { AgentPanel } from "./AgentPanel";
 import { EditorPanel } from "./EditorPanel";
 import { DiffPanel } from "./DiffPanel";
@@ -67,6 +68,7 @@ function BackgroundTasksPopover({
   startedAt: number | null;
   onStop: () => void;
 }) {
+  const { t } = useT();
   // Re-render every second while open so the elapsed clock advances.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -92,7 +94,7 @@ function BackgroundTasksPopover({
     >
       <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2.5">
         <span className="text-[12px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
-          Background tasks
+          {t("agent.menuTasks")}
         </span>
       </div>
       <div className="divide-y divide-[var(--m-surface-2)]">
@@ -103,7 +105,7 @@ function BackgroundTasksPopover({
               <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--m-accent)]" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[12px] text-[var(--m-text)]">Agent run in progress</div>
+              <div className="text-[12px] text-[var(--m-text)]">{t("panels.workspace.runInProgress")}</div>
               <div className="font-mono text-[12px] text-[var(--m-text-muted)]">{elapsedLabel}</div>
             </div>
             <button
@@ -111,12 +113,12 @@ function BackgroundTasksPopover({
               onClick={onStop}
               className="shrink-0 rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
             >
-              Stop
+              {t("browser.agent.stop")}
             </button>
           </div>
         ) : (
           <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">
-            No active background tasks.
+            {t("panels.workspace.noTasks")}
           </p>
         )}
       </div>
@@ -142,6 +144,7 @@ function MemoryPopover({
   scopes: { global: string[]; project: string[]; conversation: string[] };
   onClear: (scope?: "global" | "project" | "conversation") => void;
 }) {
+  const { t } = useT();
   const rect = anchor?.getBoundingClientRect();
   if (!rect) return null;
   const width = 340;
@@ -150,9 +153,9 @@ function MemoryPopover({
   const top = rect.bottom + 6;
 
   const sections = [
-    { key: "global", label: "Global", entries: scopes.global },
-    { key: "project", label: "Project", entries: scopes.project },
-    { key: "conversation", label: "Conversation", entries: scopes.conversation },
+    { key: "global", label: t("settings.memory.global"), entries: scopes.global },
+    { key: "project", label: t("panels.workspace.memoryProject"), entries: scopes.project },
+    { key: "conversation", label: t("access.conversation"), entries: scopes.conversation },
   ] as const;
   const visibleSections = sections.filter((section) => section.entries.length > 0);
 
@@ -163,19 +166,19 @@ function MemoryPopover({
     >
       <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2.5">
         <span className="text-[12px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
-          Agent Memory
+          {t("panels.workspace.memoryTitle")}
         </span>
         <button
           type="button"
           onClick={() => onClear()}
           className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
         >
-          Clear all
+          {t("settings.memory.clearAll")}
         </button>
       </div>
       <div className="max-h-72 overflow-y-auto divide-y divide-[var(--m-surface-2)]">
         {visibleSections.length === 0 ? (
-          <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">No memories yet.</p>
+          <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">{t("panels.workspace.noMemories")}</p>
         ) : (
           visibleSections.map((section) => (
             <div key={section.key} className="px-3 py-2.5">
@@ -188,7 +191,7 @@ function MemoryPopover({
                   onClick={() => onClear(section.key)}
                   className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
                 >
-                  Clear
+                  {t("panels.workspace.clearScope")}
                 </button>
               </div>
               <div className="space-y-2">
@@ -1050,41 +1053,49 @@ export function AgentWorkspace({
               style={{ width: panes.files ?? 0, flexShrink: 0 }}
             >
               {showWorkflowPanel && workspaceRoot ? (
-                <WorkflowPanel
-                  workspaceRoot={workspaceRoot}
-                  files={files}
-                  messages={messages}
-                  isRunning={isRunning}
-                  onRunAgentPrompt={onRunAgentPrompt}
-                  onSelectFile={onSelectFile}
-                  onClose={() => setShowWorkflowPanel(false)}
-                />
+                <ErrorBoundary key="WorkflowPanel" fill>
+                  <WorkflowPanel
+                    workspaceRoot={workspaceRoot}
+                    files={files}
+                    messages={messages}
+                    isRunning={isRunning}
+                    onRunAgentPrompt={onRunAgentPrompt}
+                    onSelectFile={onSelectFile}
+                    onClose={() => setShowWorkflowPanel(false)}
+                  />
+                </ErrorBoundary>
               ) : showGitPanel && workspaceRoot ? (
-                <GitPanel
-                  key={workspaceRoot}
-                  workspaceRoot={workspaceRoot}
-                  provider={provider as AIProvider}
-                  model={model}
-                  onClose={() => setShowGitPanel(false)}
-                />
+                <ErrorBoundary key="GitPanel" fill>
+                  <GitPanel
+                    key={workspaceRoot}
+                    workspaceRoot={workspaceRoot}
+                    provider={provider as AIProvider}
+                    model={model}
+                    onClose={() => setShowGitPanel(false)}
+                  />
+                </ErrorBoundary>
               ) : globalSearchOpen ? (
-                <GlobalSearchPanel
-                  workspaceRoot={workspaceRoot}
-                  onClose={() => setGlobalSearchOpen(false)}
-                  onSelectMatch={handleSelectMatch}
-                />
+                <ErrorBoundary key="GlobalSearchPanel" fill>
+                  <GlobalSearchPanel
+                    workspaceRoot={workspaceRoot}
+                    onClose={() => setGlobalSearchOpen(false)}
+                    onSelectMatch={handleSelectMatch}
+                  />
+                </ErrorBoundary>
               ) : (
                 <>
                   {/* The tree shrinks to make room for the Outline below it */}
                   <div className="min-h-0 flex-1 overflow-hidden">
-                    <FileExplorer
-                      files={files}
-                      workspaceRoot={workspaceRoot}
-                      selectedFilePath={selectedFilePath}
-                      onSelectFile={onSelectFile}
-                      onRefreshFiles={onRefreshFiles}
-                      onOpenFolder={onOpenFolder}
-                    />
+                    <ErrorBoundary fill resetKey={files}>
+                      <FileExplorer
+                        files={files}
+                        workspaceRoot={workspaceRoot}
+                        selectedFilePath={selectedFilePath}
+                        onSelectFile={onSelectFile}
+                        onRefreshFiles={onRefreshFiles}
+                        onOpenFolder={onOpenFolder}
+                      />
+                    </ErrorBoundary>
                   </div>
                   {/* Symbol Outline — shown only when a code file is active */}
                   {selectedFilePath && fileContent && (
@@ -1100,22 +1111,24 @@ export function AgentWorkspace({
                         >
                           <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
                         </svg>
-                        Outline
+                        {t("panels.workspace.outline")}
                       </button>
                       {showOutline && (
-                        <SymbolOutline
-                          content={fileContent}
-                          filePath={selectedFilePath}
-                          onJumpToLine={(line) => {
-                            if (onJumpToLine) {
-                              onJumpToLine(selectedFilePath, line);
-                            } else {
-                              // Fallback: use the pendingJump mechanism directly
-                              jumpTokenRef.current += 1;
-                              setPendingJump({ path: selectedFilePath, line, col: 1, token: jumpTokenRef.current });
-                            }
-                          }}
-                        />
+                        <ErrorBoundary resetKey={fileContent}>
+                          <SymbolOutline
+                            content={fileContent}
+                            filePath={selectedFilePath}
+                            onJumpToLine={(line) => {
+                              if (onJumpToLine) {
+                                onJumpToLine(selectedFilePath, line);
+                              } else {
+                                // Fallback: use the pendingJump mechanism directly
+                                jumpTokenRef.current += 1;
+                                setPendingJump({ path: selectedFilePath, line, col: 1, token: jumpTokenRef.current });
+                              }
+                            }}
+                          />
+                        </ErrorBoundary>
                       )}
                     </div>
                   )}
@@ -1136,69 +1149,71 @@ export function AgentWorkspace({
 
         {/* Middle — Editor (always shown, flexes to fill) */}
         <div className="min-h-0 min-w-0 flex-1">
-          <EditorPanel
-            workspaceRoot={workspaceRoot}
-            selectedFilePath={selectedFilePath}
-            fileContent={fileContent}
-            fileError={fileError ?? null}
-            isFileLoading={isFileLoading}
-            isFileDirty={isFileDirty}
-            terminalOutput={liveTerminalOutput ?? terminalOutput}
-            showTerminal={showTerminal}
-            onToggleTerminal={() => {
-              setEditorBottomTab("terminal");
-              setShowTerminal((v) => !v);
-            }}
-            bottomTab={editorBottomTab}
-            onBottomTabChange={setEditorBottomTab}
-            mainContent={
-              showDiff ? <DiffPanel checkpoints={checkpoints} workspaceRoot={workspaceRoot} onClose={() => setDrawerView("code")} /> : undefined
-            }
-            problems={lspProblems}
-            onProblemSelect={handleProblemSelect}
-            onEditorScroll={onEditorScroll}
-            onFileContentChange={onFileContentChange}
-            onSaveFile={onSaveFile}
-            onCloseFile={onCloseFile}
-            openTabs={openTabs}
-            activeTabIndex={activeTabIndex}
-            fileBuffers={fileBuffers}
-            onApplyWorkspaceEdit={onApplyWorkspaceEdit}
-            inlineCompletions={inlineCompletions}
-            onSelectTab={onSelectTab}
-            onCloseTab={onCloseTab}
-            onReorderTabs={onReorderTabs}
-            shortcuts={shortcuts}
-            promptTemplates={promptTemplates}
-            mcpServers={mcpServers}
-            onSaveShortcuts={onSaveShortcuts}
-            onSaveTemplates={onSaveTemplates}
-            onSaveMCPServers={onSaveMCPServers}
-            voiceDiagnostics={{
-              isVoiceSupported,
-              voiceState,
-              wakeEnabled,
-              speechEnabled,
-              sttProvider,
-              ttsProvider,
-              isSpeakingNow,
-              voiceError,
-              lastHeard,
-            }}
-            onToggleChat={chatDocked ? undefined : showChat}
-            onCommandPalette={onOpenCommandPalette}
-            findOpen={findOpen}
-            replaceVisible={replaceVisible}
-            onCloseFind={() => { setFindOpen(false); setReplaceVisible(false); }}
-            onToggleReplace={() => setReplaceVisible((v) => !v)}
-            findActionsRef={findActionsRef}
-            editorActionsRef={editorActionsRef}
-            provider={provider as import("@/types").AIProvider}
-            model={model}
-            onOpenPreview={onOpenPreviewTab}
-            siteEntry={findSiteEntry(files)}
-            onPreviewSite={onPreviewSite}
-          />
+          <ErrorBoundary fill resetKey={selectedFilePath}>
+            <EditorPanel
+              workspaceRoot={workspaceRoot}
+              selectedFilePath={selectedFilePath}
+              fileContent={fileContent}
+              fileError={fileError ?? null}
+              isFileLoading={isFileLoading}
+              isFileDirty={isFileDirty}
+              terminalOutput={liveTerminalOutput ?? terminalOutput}
+              showTerminal={showTerminal}
+              onToggleTerminal={() => {
+                setEditorBottomTab("terminal");
+                setShowTerminal((v) => !v);
+              }}
+              bottomTab={editorBottomTab}
+              onBottomTabChange={setEditorBottomTab}
+              mainContent={
+                showDiff ? <DiffPanel checkpoints={checkpoints} workspaceRoot={workspaceRoot} onClose={() => setDrawerView("code")} /> : undefined
+              }
+              problems={lspProblems}
+              onProblemSelect={handleProblemSelect}
+              onEditorScroll={onEditorScroll}
+              onFileContentChange={onFileContentChange}
+              onSaveFile={onSaveFile}
+              onCloseFile={onCloseFile}
+              openTabs={openTabs}
+              activeTabIndex={activeTabIndex}
+              fileBuffers={fileBuffers}
+              onApplyWorkspaceEdit={onApplyWorkspaceEdit}
+              inlineCompletions={inlineCompletions}
+              onSelectTab={onSelectTab}
+              onCloseTab={onCloseTab}
+              onReorderTabs={onReorderTabs}
+              shortcuts={shortcuts}
+              promptTemplates={promptTemplates}
+              mcpServers={mcpServers}
+              onSaveShortcuts={onSaveShortcuts}
+              onSaveTemplates={onSaveTemplates}
+              onSaveMCPServers={onSaveMCPServers}
+              voiceDiagnostics={{
+                isVoiceSupported,
+                voiceState,
+                wakeEnabled,
+                speechEnabled,
+                sttProvider,
+                ttsProvider,
+                isSpeakingNow,
+                voiceError,
+                lastHeard,
+              }}
+              onToggleChat={chatDocked ? undefined : showChat}
+              onCommandPalette={onOpenCommandPalette}
+              findOpen={findOpen}
+              replaceVisible={replaceVisible}
+              onCloseFind={() => { setFindOpen(false); setReplaceVisible(false); }}
+              onToggleReplace={() => setReplaceVisible((v) => !v)}
+              findActionsRef={findActionsRef}
+              editorActionsRef={editorActionsRef}
+              provider={provider as import("@/types").AIProvider}
+              model={model}
+              onOpenPreview={onOpenPreviewTab}
+              siteEntry={findSiteEntry(files)}
+              onPreviewSite={onPreviewSite}
+            />
+          </ErrorBoundary>
         </div>
 
                 </div>
@@ -1304,7 +1319,7 @@ export function AgentWorkspace({
             <button
               type="button"
               onClick={() => setMemoryOpen((v) => !v)}
-              title="Agent memory"
+              title={t("panels.workspace.memoryButton")}
               className={`flex items-center gap-1 rounded border px-2 py-1 text-[12px] transition-colors ${
                 memoryOpen
                   ? "border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 text-[var(--m-accent)]"
