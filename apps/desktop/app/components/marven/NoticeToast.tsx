@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 import { NOTICE_EVENT, type Notice } from "@/lib/notices";
@@ -11,14 +11,47 @@ const MAX_SHOWN = 4;
 
 type Shown = Notice & { key: number };
 
+const WIDTH = 320;
+const GAP = 20;
+
+/**
+ * Where the notices go, as the distance from the window's end edge. The in-app
+ * browser's page is a native view that would draw over them, so they go beside
+ * it; null when there is no room there and the page has to hide.
+ */
+export function noticeOffset(page: { left: number; right: number } | null, windowWidth: number, rtl: boolean): number | null {
+  if (!page || page.right <= page.left) return GAP;
+  // The same from both sides: how far the page reaches from the end edge.
+  const near = rtl ? page.left : windowWidth - page.right;
+  const far = rtl ? page.right : windowWidth - page.left;
+  if (near >= WIDTH + 2 * GAP) return GAP;
+  return windowWidth - far >= WIDTH + 2 * GAP ? far + GAP : null;
+}
+
+function useNoticeOffset(active: boolean): number | null {
+  const [offset, setOffset] = useState<number | null>(GAP);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const measure = () => {
+      const page = document.querySelector("[data-browser-viewport]")?.getBoundingClientRect() ?? null;
+      setOffset(noticeOffset(page, window.innerWidth, document.documentElement.dir === "rtl"));
+    };
+    measure();
+    // The browser can open, close or be resized while a notice shows.
+    const poll = window.setInterval(measure, 250);
+    return () => window.clearInterval(poll);
+  }, [active]);
+  return offset;
+}
+
 /** Shows the notices from lib/notices.ts, newest at the bottom, below the top bar
  *  so they never cover the message box. Mounted once, in GlobalPanels. */
 export function NoticeToast() {
   const [notices, setNotices] = useState<Shown[]>([]);
   const keyRef = useRef(0);
 
-  // Like MemoryToast: the in-app browser's native view would draw over it.
-  useOverlayGuard(notices.length > 0);
+  const offset = useNoticeOffset(notices.length > 0);
+  useOverlayGuard(notices.length > 0 && offset === null);
 
   useEffect(() => {
     const onNotice = (e: Event) => {
@@ -52,7 +85,8 @@ export function NoticeToast() {
     <div
       data-notices
       onKeyDown={onKeyDown}
-      className="pointer-events-none fixed top-14 end-5 z-[70] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2"
+      style={{ insetInlineEnd: offset ?? GAP }}
+      className="pointer-events-none fixed top-14 z-[70] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2"
     >
       {notices.map((notice) => <NoticeCard key={notice.key} notice={notice} onClose={close} />)}
     </div>

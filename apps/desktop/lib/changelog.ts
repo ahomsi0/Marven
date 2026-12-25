@@ -12,6 +12,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.32.0",
+    items: [
+      { tag: "new", label: "Undo a delete: chats, agents, folders, project files, memories, templates, shortcuts, connectors and bookmarks" },
+      { tag: "new", label: "Switch between chats and agents with one click, using the two icons beside the logo" },
+      { tag: "imp", label: "Keep typing while a reply is coming; Enter queues your message. Unsent text stays with its conversation" },
+      { tag: "imp", label: "When a reply fails, Marven says why and lets you try again or change the model" },
+      { tag: "imp", label: "Settings are split into smaller pages with a search field, and half-filled forms are kept when you close them" },
+      { tag: "imp", label: "Code in replies shows its language, colours and a Copy button" },
+      { tag: "fix", label: "The file list, editor and conversation fit the window, even a narrow one" },
+      { tag: "fix", label: "Reindex now works again, and says why indexing failed" },
+      { tag: "fix", label: "Fixes for the @ menu, the Git panel, and Settings losing what you had just typed" },
+    ],
+  },
+  {
     version: "2.31.0",
     items: [
       { tag: "imp", label: "The agent waits for your approval for as long as you need, and tells you when it's waiting" },
