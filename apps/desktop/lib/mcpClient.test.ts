@@ -44,6 +44,6 @@ it("starts a server once however many callers need it, and again after it stops"
 });
 
 it("keeps the reason a server didn't start", async () => {
-  await expect(mcpClient.ensure(server('console.error("no such database"); process.exit(1);'))).rejects.toThrow();
-  expect(mcpClient.getErrors().s).toContain("no such database");
+  await expect(mcpClient.ensure(server('console.error("\\u001b[31mno such database\\u001b[39m\\n    at x (y.js:1)"); process.exit(1);'))).rejects.toThrow();
+  expect(mcpClient.getErrors().s).toMatch(/no such database$/);
 });

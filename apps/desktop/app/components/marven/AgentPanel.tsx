@@ -320,7 +320,7 @@ export function AgentPanel({
                               <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                             </div>
                             {onEditUserMessage && (
-                              <div className="absolute right-full top-1 mr-1.5 z-10 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+                              <div className="absolute end-full top-1 me-1.5 z-10 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                                 <button
                                   type="button"
                                   disabled={isRunning}

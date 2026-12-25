@@ -185,7 +185,7 @@ export function WorkspaceLanding({
                       className="group flex w-full items-baseline justify-between gap-4 rounded-md px-3 py-2 text-start transition-colors hover:bg-[var(--m-surface-2)]"
                     >
                       <span className="truncate text-[13px] text-[var(--m-text)] group-hover:text-[var(--m-accent)]">{name}</span>
-                      <span className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{parent}</span>
+                      <span dir="ltr" className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{parent}</span>
                     </button>
                   </li>
                 );

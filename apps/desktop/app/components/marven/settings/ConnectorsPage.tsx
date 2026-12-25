@@ -95,7 +95,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
             </span>
             <span dir="ltr" className="block truncate font-mono text-[12px] text-[var(--m-text-faint)]">{server.command}</span>
             {errors[server.id] && mcpStatuses[server.id] !== "connected" && mcpLoading !== server.id && (
-              <span dir="ltr" className="block whitespace-pre-wrap break-words text-[12px] text-[var(--m-danger)]">{errors[server.id]}</span>
+              <span dir="ltr" className="mt-1 block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-[12px] text-[var(--m-danger)]">{errors[server.id]}</span>
             )}
           </span>
           {!mcpStatuses[server.id] && (

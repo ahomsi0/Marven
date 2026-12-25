@@ -565,7 +565,8 @@ export function EditorPanel({
                     onKeyDown={(e) => {
                       if (e.target !== e.currentTarget) return;
                       const last = openTabs.length - 1;
-                      const to = e.key === "ArrowLeft" ? i - 1 : e.key === "ArrowRight" ? i + 1 : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+                      const step = document.documentElement.dir === "rtl" ? -1 : 1;
+                      const to = e.key === "ArrowLeft" ? i - step : e.key === "ArrowRight" ? i + step : e.key === "Home" ? 0 : e.key === "End" ? last : null;
                       if (to !== null) {
                         e.preventDefault();
                         const next = Math.min(last, Math.max(0, to));

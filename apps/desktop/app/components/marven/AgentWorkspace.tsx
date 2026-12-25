@@ -707,7 +707,8 @@ export function AgentWorkspace({
   useEffect(() => {
     function onMouseMove(e: MouseEvent) {
       if (!isExplorerDragging.current) return;
-      const delta = e.clientX - explorerDragStartX.current;
+      const rtl = document.documentElement.dir === "rtl";
+      const delta = rtl ? explorerDragStartX.current - e.clientX : e.clientX - explorerDragStartX.current;
       const next = Math.min(500, Math.max(180, explorerDragStartWidth.current + delta));
       setExplorerWidth(next);
     }
