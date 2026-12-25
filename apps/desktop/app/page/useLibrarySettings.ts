@@ -1,6 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CustomShortcut, MCPServer, PromptTemplate } from "@/types";
 import { saveCustomShortcuts } from "@/lib/storage";
+
+/** A new list, or how to make it from the latest one (what Undo needs). */
+export type Change<T> = T[] | ((latest: T[]) => T[]);
+
+/** The latest list for changes made after the render that offered them. */
+function useChange<T>(list: T[], store: (next: T[]) => void) {
+  const latest = useRef(list);
+  latest.current = list;
+  return (change: Change<T>) => {
+    latest.current = typeof change === "function" ? change(latest.current) : change;
+    store(latest.current);
+  };
+}
 
 /** The user's custom shortcuts, MCP servers (connectors) and prompt templates, and saving them. */
 export function useLibrarySettings() {
@@ -33,20 +46,20 @@ export function useLibrarySettings() {
     catch { return []; }
   });
 
-  function handleSaveShortcuts(shortcuts: CustomShortcut[]) {
+  const handleSaveShortcuts = useChange(customShortcuts, (shortcuts) => {
     setCustomShortcuts(shortcuts);
     saveCustomShortcuts(shortcuts);
-  }
+  });
 
-  function handleSaveMCPServers(servers: MCPServer[]) {
+  const handleSaveMCPServers = useChange(mcpServers, (servers) => {
     setMcpServers(servers);
     localStorage.setItem("marven_mcp_servers", JSON.stringify(servers));
-  }
+  });
 
-  function handleSavePromptTemplates(templates: PromptTemplate[]) {
+  const handleSavePromptTemplates = useChange(promptTemplates, (templates) => {
     setPromptTemplates(templates);
     localStorage.setItem("marven_prompt_templates", JSON.stringify(templates));
-  }
+  });
 
   return {
     customShortcuts,

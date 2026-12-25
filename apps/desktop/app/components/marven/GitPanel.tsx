@@ -1,19 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import type { AIProvider } from "@/types";
+import type { GitFileEntry, ParsedStatus } from "@/lib/gitUtils";
 
-interface GitFileEntry {
-  path: string;
-  statusCode: string;
-}
+/** Commit messages being written, kept for each folder while the panel is closed. */
+const commitDrafts = new Map<string, string>();
 
-interface GitStatus {
-  branch: string;
-  staged: GitFileEntry[];
-  unstaged: GitFileEntry[];
-  untracked: GitFileEntry[];
-}
+const fileName = (path: string) => path.replace(/\/$/, "").split("/").pop();
 
 interface GitPanelProps {
   workspaceRoot: string | null;
@@ -104,10 +98,12 @@ function Section({
 }) {
   return (
     <div className="border-b border-[var(--m-border-subtle)] last:border-b-0">
+      <div className="flex items-center pe-3">
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left"
+        aria-expanded={open}
+        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
       >
         <svg
           className={`h-3 w-3 shrink-0 text-[var(--m-text-faint)] transition-transform ${open ? "rotate-90" : ""}`}
@@ -124,22 +120,22 @@ function Section({
         <span className="rounded-sm bg-[var(--m-surface-2)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)]">
           {count}
         </span>
-        <span className="ml-auto" onClick={(e) => e.stopPropagation()}>
-          {action}
-        </span>
       </button>
+      {action}
+      </div>
       {open && <div className="pb-2">{children}</div>}
     </div>
   );
 }
 
 export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelProps) {
-  const [status, setStatus] = useState<GitStatus | null>(null);
+  const [status, setStatus] = useState<ParsedStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [commitMsg, setCommitMsg] = useState("");
+  const [commitMsg, setCommitMsg] = useState(() => commitDrafts.get(workspaceRoot ?? "") ?? "");
   const [committing, setCommitting] = useState(false);
   const [pushing, setPushing] = useState(false);
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ title: string; detail: string } | null>(null);
   const [selectedFile, setSelectedFile] = useState<{ path: string; staged: boolean } | null>(null);
   const [diff, setDiff] = useState("");
   const [diffLoading, setDiffLoading] = useState(false);
@@ -151,128 +147,93 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
   const [unstagedOpen, setUnstagedOpen] = useState(true);
   const [untrackedOpen, setUntrackedOpen] = useState(true);
 
-  const fetchStatus = useCallback(async () => {
-    if (!workspaceRoot) return;
-    setLoading(true);
+  useEffect(() => { commitDrafts.set(workspaceRoot ?? "", commitMsg); }, [workspaceRoot, commitMsg]);
+
+  /** Runs one action. Its answer, or null after showing why it failed. */
+  const git = useCallback(async (title: string, body: Record<string, string | undefined>) => {
+    let detail = "Marven didn't answer. Try again.";
     try {
       const res = await fetch("/api/workspace/git", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceRoot, action: "status" }),
+        body: JSON.stringify({ workspaceRoot, ...body }),
       });
-      if (res.ok) {
-        setStatus((await res.json()) as GitStatus);
-      }
+      const data = await res.json();
+      if (res.ok) return data;
+      detail = data.error || detail;
     } catch {
-      // ignore
-    } finally {
-      setLoading(false);
+      // keeps the message above
     }
+    setFailure({ title, detail });
+    return null;
   }, [workspaceRoot]);
+
+  const fetchStatus = useCallback(async () => {
+    setLoading(true);
+    const data: ParsedStatus | null = await git("Couldn't read the changes", { action: "status" });
+    if (data) setStatus(data);
+    setLoading(false);
+  }, [git]);
 
   useEffect(() => {
     fetchStatus();
   }, [fetchStatus]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  async function gitAction(body: Record<string, string>) {
-    if (!workspaceRoot) return;
-    await fetch("/api/workspace/git", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceRoot, ...body }),
-    });
+  const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
+  function showNotice(text: string) {
+    clearTimeout(noticeTimer.current);
+    setNotice(text);
+    noticeTimer.current = setTimeout(() => setNotice(null), 3500);
   }
 
-  async function handleStage(path: string) {
-    await gitAction({ action: "stage", path });
-    fetchStatus();
+  /** An action the user started: it clears the last failure and refreshes the lists. */
+  async function act(title: string, body: Record<string, string | undefined>) {
+    setFailure(null);
+    setNotice(null);
+    const data = await git(title, body);
+    void fetchStatus();
+    return data;
   }
 
-  async function handleUnstage(path: string) {
-    await gitAction({ action: "unstage", path });
-    fetchStatus();
-  }
-
-  async function handleStageAll() {
-    await gitAction({ action: "stage_all" });
-    fetchStatus();
-  }
+  const handleStage = (file: GitFileEntry) => act("Couldn't stage the file", { action: "stage", path: file.path });
+  const handleUnstage = (file: GitFileEntry) => act("Couldn't unstage the file", { action: "unstage", path: file.path, from: file.from });
+  const handleStageAll = () => act("Couldn't stage the files", { action: "stage_all" });
 
   async function handleCommit() {
-    if (!commitMsg.trim()) return;
+    const message = commitMsg.trim();
+    if (!message || committing || !hasStaged) return;
     setCommitting(true);
-    try {
-      const res = await fetch("/api/workspace/git", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceRoot, action: "commit", message: commitMsg.trim() }),
-      });
-      const data = await res.json();
-      setCommitMsg("");
-      setActionMsg(data.output ?? "Committed.");
-      setTimeout(() => setActionMsg(null), 3500);
-    } catch {
-      setActionMsg("Commit failed.");
-      setTimeout(() => setActionMsg(null), 3500);
-    } finally {
-      setCommitting(false);
-      fetchStatus();
+    if (await act("Commit failed", { action: "commit", message })) {
+      // The panel may have been closed, or the next message started, meanwhile.
+      const key = workspaceRoot ?? "";
+      if (commitDrafts.get(key)?.trim() === message) commitDrafts.delete(key);
+      setCommitMsg((now) => (now.trim() === message ? "" : now));
+      showNotice("Committed.");
     }
+    setCommitting(false);
   }
 
   async function handlePush() {
     setPushing(true);
-    try {
-      const res = await fetch("/api/workspace/git", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceRoot, action: "push" }),
-      });
-      const data = await res.json();
-      setActionMsg(data.output ?? "Pushed.");
-      setTimeout(() => setActionMsg(null), 3500);
-    } catch {
-      setActionMsg("Push failed.");
-      setTimeout(() => setActionMsg(null), 3500);
-    } finally {
-      setPushing(false);
-      fetchStatus();
-    }
+    const data = await act("Push failed", { action: "push" });
+    if (data) showNotice(data.upToDate ? "Nothing new to push." : "Pushed.");
+    setPushing(false);
   }
 
-  async function handleSelectFile(path: string, staged: boolean) {
+  async function handleSelectFile(file: GitFileEntry, staged: boolean) {
+    const { path } = file;
     setDetailView("diff");
+    setDiff("");
     if (selectedFile?.path === path && selectedFile?.staged === staged) {
       setSelectedFile(null);
-      setDiff("");
       return;
     }
     setSelectedFile({ path, staged });
     setDiffLoading(true);
-    try {
-      const res = await fetch("/api/workspace/git", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceRoot, action: "diff", path, staged: String(staged) }),
-      });
-      const data = await res.json();
-      setDiff(data.diff ?? "");
-    } catch {
-      setDiff("");
-    } finally {
-      setDiffLoading(false);
-    }
+    const data = await git("Couldn't read the diff", { action: "diff", path, from: file.from, staged: String(staged) });
+    setDiff(data?.diff ?? "");
+    setDiffLoading(false);
   }
 
   async function handleAssist(mode: AssistantMode) {
@@ -325,7 +286,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
       >
         <button
           type="button"
-          onClick={() => (staged ? handleUnstage(file.path) : handleStage(file.path))}
+          onClick={() => (staged ? handleUnstage(file) : handleStage(file))}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--m-border)] text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
           title={staged ? "Unstage" : "Stage"}
         >
@@ -333,14 +294,14 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
         </button>
         <button
           type="button"
-          onClick={() => handleSelectFile(file.path, staged)}
+          onClick={() => handleSelectFile(file, staged)}
           className="min-w-0 flex-1 text-left"
           title={file.path}
         >
-          <div className="truncate text-[12px] text-[var(--m-text)]">{file.path.split("/").pop()}</div>
-          <div className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{file.path}</div>
+          <div className="truncate text-[12px] text-[var(--m-text)]">{fileName(file.path)}</div>
+          <div className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{file.from ? `${file.from} → ${file.path}` : file.path}</div>
         </button>
-        <StatusBadge code={staged ? file.statusCode : file.statusCode} />
+        <StatusBadge code={file.statusCode} />
       </div>
     );
   }
@@ -354,7 +315,14 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--m-bg)]">
+    <div
+      className="flex h-full min-h-0 flex-col bg-[var(--m-bg)]"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        onClose();
+      }}
+    >
       <div className="flex items-center gap-2 border-b border-[var(--m-border-subtle)] px-3 py-2.5">
         <svg
           className="h-3.5 w-3.5 shrink-0 text-[var(--m-accent)]"
@@ -375,7 +343,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            onClick={fetchStatus}
+            onClick={() => { setFailure(null); void fetchStatus(); }}
             title="Refresh"
             className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
           >
@@ -446,14 +414,14 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
                   <div key={`untracked:${file.path}`} className="group flex items-center gap-2 px-3 py-1.5 hover:bg-[var(--m-surface-2)]">
                     <button
                       type="button"
-                      onClick={() => handleStage(file.path)}
+                      onClick={() => handleStage(file)}
                       className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--m-border)] text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
                       title="Stage"
                     >
                       +
                     </button>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] text-[var(--m-text)]">{file.path.split("/").pop()}</div>
+                      <div className="truncate text-[12px] text-[var(--m-text)]">{fileName(file.path)}</div>
                       <div className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{file.path}</div>
                     </div>
                     <StatusBadge code="?" />
@@ -499,11 +467,24 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
       </div>
 
       <div className="shrink-0 border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-3">
-        {actionMsg && (
-          <div className="mb-2 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1.5 text-[12px] text-[var(--m-text-muted)]">
-            {actionMsg}
+        {failure && (
+          <div role="alert" className="mb-2 rounded-md border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-2.5 py-1.5 text-[12px]">
+            <div className="flex items-start justify-between gap-2">
+              <span className="font-medium text-[var(--m-danger)]">{failure.title}</span>
+              <button type="button" onClick={() => setFailure(null)} aria-label="Dismiss" title="Dismiss" className="shrink-0 px-1 text-[var(--m-text-muted)] hover:text-[var(--m-text)]">
+                ×
+              </button>
+            </div>
+            <pre className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[12px] text-[var(--m-text)]">{failure.detail}</pre>
           </div>
         )}
+        <div role="status">
+          {notice && (
+            <div className="mb-2 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1.5 text-[12px] text-[var(--m-text-muted)]">
+              {notice}
+            </div>
+          )}
+        </div>
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <div className="text-[12px] font-medium text-[var(--m-text)]">Commit</div>

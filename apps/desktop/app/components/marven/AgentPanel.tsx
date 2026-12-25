@@ -2,6 +2,7 @@
 
 import { useHoldToTalk } from "@/hooks/useHoldToTalk";
 import { useRef, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { JumpToLatest } from "./JumpToLatest";
 import { ReplyMarkdown } from "./ReplyMarkdown";
@@ -14,7 +15,7 @@ import { useT } from "@/lib/i18n";
 import { UsageIndicator } from "./UsageIndicator";
 import type { AgentSafetyProfile, ApprovalScope, AgentMessage, AIProvider, TokenUsage, ImageAttachment, Mention, WorkspaceFile } from "@/types";
 import { getActiveTrigger } from "@/lib/mentions/parser";
-import { MentionPopup } from "./MentionPopup";
+import { MentionPopup, type MentionPopupHandle } from "./MentionPopup";
 import { MentionChip } from "./MentionChip";
 
 // Claude Code is chat-only in Marven, so Agent mode doesn't offer it.
@@ -120,11 +121,15 @@ export function AgentPanel({
   >(null);
   const workspaceFilePaths = (workspaceFiles ?? []).map((f) => f.path);
 
+  const mentionPopupRef = useRef<MentionPopupHandle>(null);
+  // Where the "@" was whose menu was closed: it stays closed while that word is being written.
+  const dismissedMention = useRef<number | null>(null);
+
   function updateMentionTrigger() {
     const ta = textareaRef.current;
-    if (!ta) { setMentionPopup(null); return; }
-    const trig = getActiveTrigger(ta.value, ta.selectionStart);
-    if (!trig) { setMentionPopup(null); return; }
+    const trig = ta && getActiveTrigger(ta.value, ta.selectionStart);
+    if (!trig || trig.startOffset !== dismissedMention.current) dismissedMention.current = null;
+    if (!trig || dismissedMention.current !== null) { setMentionPopup(null); return; }
     // Anchor: just above the textarea's top-left for v1.
     const rect = ta.getBoundingClientRect();
     setMentionPopup({
@@ -134,17 +139,26 @@ export function AgentPanel({
     });
   }
 
-  function pickMention(m: Mention) {
+  /** Replaces the "@…" being written, leaving the cursor after what replaced it. */
+  function replaceMentionText(text: string) {
     const ta = textareaRef.current;
-    if (ta && mentionPopup) {
-      const cursor = ta.selectionStart;
-      const before = ta.value.slice(0, mentionPopup.trigger.startOffset);
-      const after = ta.value.slice(cursor);
-      onInputChange(before + after);
-    }
+    if (!ta || !mentionPopup) return;
+    const start = mentionPopup.trigger.startOffset;
+    const next = ta.value.slice(0, start) + text + ta.value.slice(ta.selectionStart);
+    flushSync(() => onInputChange(next));
+    ta.setSelectionRange(start + text.length, start + text.length);
+  }
+
+  function pickMention(m: Mention) {
+    replaceMentionText("");
     setMentions((prev) => [...prev, m]);
     setMentionPopup(null);
-    setTimeout(() => textareaRef.current?.focus(), 0);
+    textareaRef.current?.focus();
+  }
+
+  function dismissMention() {
+    dismissedMention.current = mentionPopup?.trigger.startOffset ?? null;
+    setMentionPopup(null);
   }
 
   useEffect(() => {
@@ -183,6 +197,7 @@ export function AgentPanel({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionPopup && !e.nativeEvent.isComposing && mentionPopupRef.current?.handleKey(e)) { e.preventDefault(); return; }
     if (menuOpen && matches.length > 0) {
       if (e.key === "ArrowDown") { e.preventDefault(); setMenuActiveIdx((i) => (i + 1) % matches.length); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setMenuActiveIdx((i) => (i - 1 + matches.length) % matches.length); return; }
@@ -199,8 +214,6 @@ export function AgentPanel({
       }
     }
     if (e.key === "Enter" && !e.shiftKey) {
-      // If the mention popup is open, let it consume Enter via its own listener.
-      if (mentionPopup) return;
       e.preventDefault();
       if (isRunning || e.nativeEvent.isComposing) return; // written ahead: it stays in the box
       onSend({ mentions });
@@ -443,11 +456,14 @@ export function AgentPanel({
           )}
           {mentionPopup && (
             <MentionPopup
+              ref={mentionPopupRef}
+              boxRef={textareaRef}
               anchor={mentionPopup.anchor}
               query={mentionPopup.query}
               workspaceFiles={workspaceFilePaths}
               onPick={pickMention}
-              onClose={() => setMentionPopup(null)}
+              onClearQuery={() => replaceMentionText("@")}
+              onClose={dismissMention}
             />
           )}
             <div className="relative">
@@ -466,7 +482,10 @@ export function AgentPanel({
               onChange={(e) => { onInputChange(e.target.value); setTimeout(updateMentionTrigger, 0); }}
               onKeyUp={updateMentionTrigger}
               onClick={updateMentionTrigger}
-              onBlur={() => setTimeout(() => setMentionPopup(null), 150)}
+              onBlur={(e) => {
+                // Codebase and Web move the focus into the menu's own field.
+                if (!(e.relatedTarget as Element | null)?.closest?.("[data-mention-menu]")) setMentionPopup(null);
+              }}
               onKeyDown={handleKeyDown}
               onPaste={async (e) => {
                 const items = Array.from(e.clipboardData.items).filter((item) => item.type.startsWith("image/"));

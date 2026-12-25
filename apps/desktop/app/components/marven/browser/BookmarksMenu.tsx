@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { showUndo } from "@/lib/notices";
 import { hostOf, type Bookmark, type BrowserBridge } from "@/lib/inAppBrowser";
 
 interface BookmarksMenuProps {
@@ -54,6 +55,11 @@ export function BookmarksMenu({ bridge, onOpen, onChanged }: BookmarksMenuProps)
                   void bridge.removeBookmark(b.id).then(() => {
                     setVersion((v) => v + 1);
                     onChanged();
+                    showUndo(t("undo.deleted", { name: b.title || b.url }), async () => {
+                      if (!(await bridge.isBookmarked(b.url))) await bridge.toggleBookmark(b.url, b.title);
+                      setVersion((v) => v + 1);
+                      onChanged();
+                    });
                   })
                 }
                 className="me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--m-text-faint)] opacity-0 hover:text-[var(--m-text)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"

@@ -57,6 +57,8 @@ interface IndexState {
   excludePatterns: string[];
   /** True once /api/index/set-options set them this run. */
   excludePatternsSet?: boolean;
+  /** Why the last run of a workspace failed; the run itself is forgotten when it ends. */
+  lastErrors?: Map<string, string>;
 }
 
 const g = globalThis as typeof globalThis & { __marvenIndexState?: IndexState };
@@ -74,6 +76,11 @@ if (!g.__marvenIndexState) {
   g.__marvenIndexState.currentRuns = new Map();
 }
 const state = g.__marvenIndexState;
+const lastErrors = (state.lastErrors ??= new Map());
+
+export function getLastError(workspaceRoot: string | null): string | null {
+  return (workspaceRoot && lastErrors.get(workspaceRoot)) || null;
+}
 
 export function isEnabled(): boolean {
   return state.enabled;
@@ -180,6 +187,7 @@ export function startRun(workspaceRoot: string): StartRunResult {
     lastError: null,
   };
   state.currentRuns.set(workspaceRoot, handle);
+  lastErrors.delete(workspaceRoot);
 
   handle.donePromise = (async () => {
     // First-time setup: pull the embedding model via Ollama if it's missing.
@@ -250,6 +258,7 @@ export function startRun(workspaceRoot: string): StartRunResult {
       },
     )
     .finally(() => {
+      if (handle.lastError && !abort.signal.aborted) lastErrors.set(workspaceRoot, handle.lastError);
       if (state.currentRuns.get(workspaceRoot) === handle) {
         state.currentRuns.delete(workspaceRoot);
       }
@@ -276,6 +285,7 @@ export async function clearWorkspace(workspaceRoot: string): Promise<void> {
     run.abort.abort();
     state.currentRuns.delete(workspaceRoot);
   }
+  lastErrors.delete(workspaceRoot);
   const store = getStore(workspaceRoot);
   for (const p of store.allPaths()) store.removeFile(p);
 }
@@ -285,6 +295,7 @@ export async function clearWorkspace(workspaceRoot: string): Promise<void> {
 export function __resetForTests(): void {
   for (const run of state.currentRuns.values()) run.abort.abort();
   state.currentRuns.clear();
+  lastErrors.clear();
   for (const s of state.stores.values()) {
     try {
       s.close();

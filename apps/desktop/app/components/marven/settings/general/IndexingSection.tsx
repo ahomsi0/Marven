@@ -1,8 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { startIndexing } from "@/lib/workspaceFolder";
 import type { SettingsElectron, StoredSettings } from "../types";
+
+interface IndexStatus {
+  running: boolean;
+  stats: { fileCount: number; chunkCount: number; dbSizeBytes: number } | null;
+  progress: { filesDone: number; filesTotal: number } | null;
+  /** Why the last run stopped, until the next one starts. */
+  lastError: string | null;
+}
+
+const NOT_INDEXED: IndexStatus = { running: false, stats: null, progress: null, lastError: null };
 
 interface UseIndexingSettingsOptions {
   electron: SettingsElectron | null;
@@ -16,38 +27,32 @@ interface UseIndexingSettingsOptions {
 export function useIndexingSettings({ electron, workspaceRoot, saveBackendSettings }: UseIndexingSettingsOptions) {
   const [codebaseIndexEnabled, setCodebaseIndexEnabled] = useState<boolean>(true);
   const [indexExcludePatterns, setIndexExcludePatterns] = useState<string>("");
-  const [indexStatus, setIndexStatus] = useState<{
-    running: boolean;
-    stats: { fileCount: number; chunkCount: number; dbSizeBytes: number } | null;
-  }>({ running: false, stats: null });
+  const [indexStatus, setIndexStatus] = useState<IndexStatus>(NOT_INDEXED);
 
+  const refresh = useCallback(async (isCurrent: () => boolean = () => true) => {
+    try {
+      const r = await fetch(`/api/index/status${workspaceRoot ? `?workspaceRoot=${encodeURIComponent(workspaceRoot)}` : ""}`);
+      if (!r.ok) return;
+      const s = await r.json();
+      if (isCurrent()) setIndexStatus({ running: !!s.running, stats: s.stats ?? null, progress: s.progress ?? null, lastError: s.lastError ?? null });
+    } catch {
+      /* the next poll tries again */
+    }
+  }, [workspaceRoot]);
+
+  // The indexer runs in the Next.js server (not Electron main), so its status
+  // is asked for every 2s while Settings is open.
   useEffect(() => {
-    if (!electron) return;
-    // Codebase indexing status — poll /api/index/status every 2s while the
-    // modal is open. The indexer runs in the Next.js server (not Electron
-    // main), so we just hit the route directly.
     let cancelled = false;
-    const refreshIndex = async () => {
-      try {
-        const qs = workspaceRoot
-          ? `?workspaceRoot=${encodeURIComponent(workspaceRoot)}`
-          : "";
-        const r = await fetch(`/api/index/status${qs}`);
-        if (!r.ok) return;
-        const s = await r.json();
-        if (cancelled) return;
-        setIndexStatus({ running: !!s.running, stats: s.stats ?? null });
-      } catch {
-        /* ignore */
-      }
-    };
-    refreshIndex();
-    const idxTimer = setInterval(refreshIndex, 2000);
+    const poll = () => void refresh(() => !cancelled);
+    setIndexStatus(NOT_INDEXED);
+    poll();
+    const timer = setInterval(poll, 2000);
     return () => {
       cancelled = true;
-      clearInterval(idxTimer);
+      clearInterval(timer);
     };
-  }, [workspaceRoot]);
+  }, [refresh]);
 
   function applySettings(s: StoredSettings) {
     if (typeof s.indexExcludePatterns === "string") {
@@ -73,7 +78,7 @@ export function useIndexingSettings({ electron, workspaceRoot, saveBackendSettin
     indexExcludePatterns,
     setIndexExcludePatterns,
     indexStatus,
-    setIndexStatus,
+    refresh,
   };
 }
 
@@ -90,8 +95,35 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
     indexExcludePatterns,
     setIndexExcludePatterns,
     indexStatus,
-    setIndexStatus,
+    refresh,
   } = settings;
+  const { running, stats, progress, lastError } = indexStatus;
+  // Between the click and the first status that shows the run.
+  const [starting, setStarting] = useState(false);
+  const [notStarted, setNotStarted] = useState(false);
+  // Exclusions still being saved: a run started now must already use them.
+  const savingExclusions = useRef<Promise<unknown>>(Promise.resolve());
+
+  async function reindex() {
+    if (!workspaceRoot) return;
+    setStarting(true);
+    setNotStarted(false);
+    await savingExclusions.current.catch(() => {});
+    const started = await startIndexing(workspaceRoot).catch(() => false);
+    setNotStarted(!started);
+    await refresh();
+    setStarting(false);
+  }
+
+  async function saveExclusions() {
+    const patterns = indexExcludePatterns.split(/\r?\n/).map((p) => p.trim()).filter(Boolean);
+    await saveBackendSettings({ indexExcludePatterns: patterns.join("\n") });
+    await fetch("/api/index/set-options", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ excludePatterns: patterns }),
+    }).catch(() => {});
+  }
 
   return (
     <div
@@ -146,23 +178,35 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
         </button>
       </div>
       <div className="mt-3 text-[12px] text-[var(--m-text-faint)]">
-        {tr("settings.general.indexStatus")}{" "}
-        {indexStatus.running
-          ? tr("settings.general.indexRunning")
-          : indexStatus.stats
-            ? tr("settings.general.indexReady")
-            : tr("settings.general.indexIdle")}
-        {indexStatus.stats && (
+        {!workspaceRoot ? tr("settings.general.indexNoFolder") : (
           <>
+            <span title={workspaceRoot}>{tr("settings.general.indexFolder", { name: workspaceRoot.split(/[\\/]/).filter(Boolean).pop() ?? workspaceRoot })}</span>
             {" · "}
-            {tr("settings.general.indexStats", {
-              files: indexStatus.stats.fileCount,
-              chunks: indexStatus.stats.chunkCount,
-              mb: (indexStatus.stats.dbSizeBytes / 1_000_000).toFixed(1),
-            })}
+            {starting || running
+              ? progress?.filesTotal
+                ? tr("settings.general.indexProgress", { done: progress.filesDone, total: progress.filesTotal })
+                : tr("settings.general.indexRunning")
+              : stats?.fileCount
+                ? tr("settings.general.indexReady")
+                : tr("settings.general.indexNone")}
+            {!!stats?.fileCount && (
+              <>
+                {" · "}
+                {tr("settings.general.indexStats", {
+                  files: stats.fileCount,
+                  chunks: stats.chunkCount,
+                  mb: (stats.dbSizeBytes / 1_000_000).toFixed(1),
+                })}
+              </>
+            )}
           </>
         )}
       </div>
+      {!starting && !running && (notStarted || lastError) && (
+        <p role="alert" className="mt-1 text-[12px] text-[var(--m-danger)]">
+          {lastError ? tr("settings.general.indexFailed", { reason: lastError }) : tr("settings.general.indexNotStarted")}
+        </p>
+      )}
       <div className="mt-3">
         <label className="mb-1 block text-[12px] text-[var(--m-text-muted)]" htmlFor="index-exclude-patterns">
           {tr("settings.general.exclusions")}
@@ -171,15 +215,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
           id="index-exclude-patterns"
           value={indexExcludePatterns}
           onChange={(e) => setIndexExcludePatterns(e.target.value)}
-          onBlur={async () => {
-            const patterns = indexExcludePatterns.split(/\r?\n/).map((p) => p.trim()).filter(Boolean);
-            await saveBackendSettings({ indexExcludePatterns: patterns.join("\n") });
-            await fetch("/api/index/set-options", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ excludePatterns: patterns }),
-            }).catch(() => {});
-          }}
+          onBlur={() => { savingExclusions.current = saveExclusions(); }}
           rows={3}
           placeholder={"coverage/\n*.generated.*\nlocal-notes/"}
           className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
@@ -190,15 +226,8 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
         <button
           type="button"
           className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
-          disabled={!workspaceRoot}
-          onClick={() => {
-            if (!workspaceRoot) return;
-            fetch("/api/index/run-full", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ workspaceRoot, stream: false }),
-            }).catch(() => {});
-          }}
+          disabled={!workspaceRoot || !codebaseIndexEnabled || starting || running}
+          onClick={() => void reindex()}
         >
           {tr("settings.general.reindex")}
         </button>
@@ -213,14 +242,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ workspaceRoot }),
             });
-            const r = await fetch(
-              `/api/index/status?workspaceRoot=${encodeURIComponent(workspaceRoot)}`,
-            );
-            const s = r.ok ? await r.json() : null;
-            setIndexStatus({
-              running: !!s?.running,
-              stats: s?.stats ?? null,
-            });
+            await refresh();
           }}
         >
           {tr("settings.general.clearIndex")}

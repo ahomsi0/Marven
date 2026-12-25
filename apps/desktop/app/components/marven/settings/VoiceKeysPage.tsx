@@ -10,14 +10,16 @@ interface VoiceKeysPageProps {
   elevenLabsKey: string;
   setElevenLabsKey: (value: string) => void;
   keysSaved: boolean;
+  /** The focus left the field: keep what was typed. */
+  onAutoSave: () => void;
   onSave: () => void;
 }
 
-export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, keysSaved, onSave }: VoiceKeysPageProps) {
+export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, keysSaved, onAutoSave, onSave }: VoiceKeysPageProps) {
   const { t: tr } = useT();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" onBlur={onAutoSave}>
       {!hasElectron && (
         <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-4 py-3">
           <p className="text-[12px] text-[var(--m-text-muted)]">
@@ -78,6 +80,7 @@ export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, ke
           tr("settings.keys.saveCredentials")
         )}
       </button>
+      <p role="status" className="sr-only">{keysSaved ? tr("settings.saved") : ""}</p>
     </div>
   );
 }

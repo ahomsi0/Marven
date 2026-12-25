@@ -31,6 +31,22 @@ describe("runGit", () => {
     expect(out).toMatch(/not a git repository/i);
   });
 
+  it("keeps the space a status line can start with", async () => {
+    vi.mocked(execFile).mockImplementation((cmd, args, opts, cb) => {
+      (cb as any)(null, " M a.txt\n", "");
+      return {} as any;
+    });
+    expect(await runGit(["status"], "/tmp/repo")).toBe(" M a.txt");
+  });
+
+  it("says so when git was stopped for taking too long", async () => {
+    vi.mocked(execFile).mockImplementation((cmd, args, opts, cb) => {
+      (cb as any)(Object.assign(new Error("Command failed"), { killed: true, code: null }), "", "");
+      return {} as any;
+    });
+    expect(await runGit(["push"], "/tmp/repo", 2000)).toBe("Git error: stopped after 2 seconds without finishing.");
+  });
+
   it("returns ENOENT message when git is not installed", async () => {
     vi.mocked(execFile).mockImplementation((cmd, args, opts, cb) => {
       const err: any = new Error("spawn git ENOENT");

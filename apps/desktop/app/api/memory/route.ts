@@ -9,12 +9,15 @@ import {
   editScopedMemoryEntry,
   readAllMemoryEntries,
   readAllMemoryScopes,
+  resolveMemoryPath,
+  restoreMemory,
   type MemoryContext,
   type MemoryScope,
 } from "@/lib/memoryClient";
 
 // GET     ?workspaceRoot&conversationId  → { scopes, entries, combined }
 // POST    { content, scope?, ... }        → append; returns the new `entry`
+// POST    { restore: [{ timestamp, text, at }], scope, ... } → undo a delete
 // PATCH   { scope, id, text, ... }        → edit one entry's text
 // DELETE  { scope, id, ... }              → delete one entry
 // DELETE  { scope? , ... }                → clear a whole scope (or all scopes)
@@ -55,6 +58,13 @@ function isContextError(err: unknown): boolean {
   return err instanceof Error && /is required|Invalid conversationId/.test(err.message);
 }
 
+function isRestorable(value: unknown): value is Array<{ timestamp: string | null; text: string; at: number }> {
+  return Array.isArray(value) && value.length > 0 && value.every((e) =>
+    !!e && typeof e.text === "string" && !!e.text.trim() &&
+    Number.isInteger(e.at) && e.at >= 0 &&
+    (e.timestamp === null || (typeof e.timestamp === "string" && /^[^\]\r\n]{1,64}$/.test(e.timestamp))));
+}
+
 function snapshot(context: MemoryContext) {
   const scopes = readAllMemoryScopes(context);
   return { scopes, entries: readAllMemoryEntries(context), combined: buildScopedMemoryBlock(scopes) };
@@ -90,6 +100,18 @@ export async function POST(req: NextRequest) {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (body.restore !== undefined) {
+    const scope = getScope(body);
+    if (!scope || !isRestorable(body.restore)) return NextResponse.json({ error: "scope and entries are required" }, { status: 400 });
+    const context = getContext(req, body);
+    try {
+      restoreMemory(body.restore, resolveMemoryPath(scope, context));
+      return NextResponse.json({ ok: true, scope, ...snapshot(context) });
+    } catch (err) {
+      return failure(err, "Restore failed");
+    }
   }
 
   const content = typeof body.content === "string" ? body.content.trim() : "";

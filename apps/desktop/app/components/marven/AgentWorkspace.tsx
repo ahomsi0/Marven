@@ -29,6 +29,10 @@ import { SymbolOutline } from "./SymbolOutline";
 import { CHAT_MAX, CHAT_MIN, EDITOR_MIN, FILES_MAX, FILES_MIN, chatFitsBeside, fitPanes } from "@/lib/paneSizes";
 import { lspClient } from "@/lib/editor/lspClient";
 import { absolutePathToFileUrl } from "@/lib/fileUrl";
+import { forgetWithUndo } from "@/lib/memoryApi";
+import { MEMORY_CHANGED_EVENT } from "@/lib/memoryEvents";
+import { showNotice } from "@/lib/notices";
+import type { Change } from "@/app/page/useLibrarySettings";
 
 /** Map LSP file:// URI to workspace-relative posix path. */
 function uriToWorkspaceRel(uri: string, workspaceRoot: string): string | null {
@@ -327,9 +331,9 @@ interface AgentWorkspaceProps {
   shortcuts: CustomShortcut[];
   promptTemplates: PromptTemplate[];
   mcpServers: MCPServer[];
-  onSaveShortcuts: (shortcuts: CustomShortcut[]) => void;
-  onSaveTemplates: (templates: PromptTemplate[]) => void;
-  onSaveMCPServers: (servers: MCPServer[]) => void;
+  onSaveShortcuts: (change: Change<CustomShortcut>) => void;
+  onSaveTemplates: (change: Change<PromptTemplate>) => void;
+  onSaveMCPServers: (change: Change<MCPServer>) => void;
   attachments?: ImageAttachment[];
   onAttachmentsChange?: (attachments: ImageAttachment[]) => void;
   onAgentVoiceClick?: () => void;
@@ -686,6 +690,8 @@ export function AgentWorkspace({
 
   useEffect(() => {
     refreshMemory();
+    window.addEventListener(MEMORY_CHANGED_EVENT, refreshMemory);
+    return () => window.removeEventListener(MEMORY_CHANGED_EVENT, refreshMemory);
   }, [workspaceRoot, conversationId]);
 
   const hasMounted = useRef(false);
@@ -1055,6 +1061,7 @@ export function AgentWorkspace({
                 />
               ) : showGitPanel && workspaceRoot ? (
                 <GitPanel
+                  key={workspaceRoot}
                   workspaceRoot={workspaceRoot}
                   provider={provider as AIProvider}
                   model={model}
@@ -1322,17 +1329,9 @@ export function AgentWorkspace({
                 anchor={memoryRef.current}
                 scopes={memoryScopes}
                 onClear={async (scope) => {
-                  await fetch("/api/memory", {
-                    method: "DELETE",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ scope, workspaceRoot, conversationId }),
-                  });
-                  if (scope) {
-                    setMemoryScopes((prev) => ({ ...prev, [scope]: [] }));
-                  } else {
-                    setMemoryScopes({ global: [], project: [], conversation: [] });
-                  }
                   setMemoryOpen(false);
+                  await forgetWithUndo(scope ? [scope] : ["global", "project", "conversation"], null, { workspaceRoot, conversationId })
+                    .catch(() => showNotice({ tone: "error", text: t("undo.notDeleted") }));
                 }}
               />
             )}

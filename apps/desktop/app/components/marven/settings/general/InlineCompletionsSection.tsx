@@ -64,6 +64,11 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
     setInlineStatsTick,
   } = settings;
 
+  async function saveDelay() {
+    await saveBackendSettings({ inlineCompletionDebounceMs });
+    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+  }
+
   return (
     <div
       className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4"
@@ -165,14 +170,9 @@ export function InlineCompletionsSection({ settings }: { settings: InlineComplet
               step={50}
               value={inlineCompletionDebounceMs}
               onChange={(e) => setInlineCompletionDebounceMs(Number(e.target.value))}
-              onMouseUp={async () => {
-                await saveBackendSettings({ inlineCompletionDebounceMs });
-                window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-              }}
-              onTouchEnd={async () => {
-                await saveBackendSettings({ inlineCompletionDebounceMs });
-                window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-              }}
+              onMouseUp={saveDelay}
+              onTouchEnd={saveDelay}
+              onKeyUp={saveDelay}
               className="mt-1 w-full"
             />
           </div>

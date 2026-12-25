@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { WorkspaceFile } from "@/types";
+import i18n from "@/lib/i18n";
+import { showNotice, showUndo } from "@/lib/notices";
 import { FileIcon as FileGlyph, FolderIcon as FolderGlyph } from "./Icons";
 
 interface ContextMenuState {
@@ -232,10 +234,14 @@ export function FileExplorer({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [contextMenu]);
 
+  // Undo may be pressed after the list has rendered again for another folder.
+  const refreshRef = useRef(onRefreshFiles);
+  refreshRef.current = onRefreshFiles;
+
   async function handleDelete(node: TreeNode) {
     setContextMenu(null);
-    const label = node.type === "folder" ? `folder "${node.name}" and all its contents` : `file "${node.name}"`;
-    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+    const { name } = node;
+    if (!window.confirm(i18n.t(node.type === "folder" ? "undo.confirmFolder" : "undo.confirmFile", { name }))) return;
     try {
       const res = await fetch("/api/workspace/file-ops", {
         method: "DELETE",
@@ -247,7 +253,18 @@ export function FileExplorer({
         alert(d.error ?? "Delete failed");
         return;
       }
+      const { undo } = await res.json();
       onRefreshFiles();
+      showUndo(i18n.t("undo.deleted", { name }), async () => {
+        const back = await fetch("/api/workspace/file-ops", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ undo }),
+        });
+        if (back.status === 409) showNotice({ tone: "error", text: i18n.t("undo.nameTaken", { name }) });
+        else if (!back.ok) throw new Error("restore failed");
+        refreshRef.current();
+      });
     } catch {
       alert("Delete failed");
     }

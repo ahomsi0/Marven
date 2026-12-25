@@ -8,6 +8,7 @@ import {
 } from "@/lib/workspaceState";
 import { crossOriginRejection } from "@/lib/apiGuards";
 import { assertRealpathInsideWorkspace } from "@/lib/workspacePaths";
+import { findDeleted, holdDeleted, restoreDeleted, sweepDeleted } from "@/lib/deletedFiles";
 
 function getRoot(bodyRoot?: string): string {
   const root = resolveRequestRoot(bodyRoot);
@@ -64,7 +65,7 @@ function deriveCopyPath(rel: string): string {
   return `${prefix}${base} copy${ext}`;
 }
 
-// DELETE — delete a file or folder recursively
+// DELETE — delete a file or folder; the `undo` id returned brings it back (PUT)
 export async function DELETE(req: NextRequest) {
   try {
     const rejection = crossOriginRejection(req);
@@ -79,17 +80,36 @@ export async function DELETE(req: NextRequest) {
     const abs = safePath(root, targetPath);
     assertDeletable(abs, root);
 
-    const stat = await fs.stat(abs).catch(() => null);
+    const stat = await fs.lstat(abs).catch(() => null);
     if (!stat) return NextResponse.json({ error: "Path not found" }, { status: 404 });
 
-    if (stat.isDirectory()) {
-      await fs.rm(abs, { recursive: true, force: true });
-    } else {
-      await fs.unlink(abs);
-    }
-    return NextResponse.json({ ok: true });
+    await sweepDeleted();
+    const undo = await holdDeleted(abs, root);
+    return NextResponse.json({ ok: true, undo });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not delete.";
+    return NextResponse.json({ error: message }, { status: workspaceErrorStatus(message) });
+  }
+}
+
+// PUT — bring back something deleted, unless its name is taken again (409)
+export async function PUT(req: NextRequest) {
+  try {
+    const rejection = crossOriginRejection(req);
+    if (rejection) return NextResponse.json({ error: rejection }, { status: 403 });
+
+    const { undo } = await req.json();
+    const item = await findDeleted(undo);
+    if (!item) return NextResponse.json({ error: "Nothing to restore" }, { status: 404 });
+
+    const abs = safePath(getRoot(item.root), item.path);
+    if (await fs.lstat(abs).catch(() => null)) {
+      return NextResponse.json({ error: "A file with that name exists again" }, { status: 409 });
+    }
+    await restoreDeleted(undo, abs);
+    return NextResponse.json({ ok: true, path: item.path });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not restore.";
     return NextResponse.json({ error: message }, { status: workspaceErrorStatus(message) });
   }
 }

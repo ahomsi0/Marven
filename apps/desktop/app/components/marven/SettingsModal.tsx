@@ -3,8 +3,10 @@
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { CustomShortcut, MCPServer, PromptTemplate } from "@/types";
+import type { Change } from "@/app/page/useLibrarySettings";
 import { useT } from "@/lib/i18n";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
+import { useSavedFields } from "@/hooks/useSavedFields";
 import { useOverlayGuard } from "@/lib/overlays";
 import { MemoryManager } from "./MemoryManager";
 import {
@@ -20,7 +22,7 @@ import { TerminalSettingsPage } from "@/app/components/marven/TerminalSettingsPa
 import { ProfileSettingsPage } from "@/app/components/marven/ProfileSettingsPage";
 import type { ProviderId, VoiceDiagnostics } from "./settings/types";
 import { AiBackendsPage } from "./settings/AiBackendsPage";
-import { ApiKeysPage, type AiProviderKeys } from "./settings/ApiKeysPage";
+import { ApiKeysPage } from "./settings/ApiKeysPage";
 import { VoiceKeysPage } from "./settings/VoiceKeysPage";
 import { ConnectorsPage } from "./settings/ConnectorsPage";
 import { BrowserPage } from "./settings/BrowserPage";
@@ -36,12 +38,12 @@ const MiniMeSettingsPage = dynamic(() => import("./minime/MiniMeSettingsPage").t
 
 interface SettingsModalProps {
   shortcuts: CustomShortcut[];
-  onSave: (shortcuts: CustomShortcut[]) => void;
+  onSave: (change: Change<CustomShortcut>) => void;
   onClose: () => void;
   promptTemplates: PromptTemplate[];
   mcpServers: MCPServer[];
-  onSaveTemplates: (templates: PromptTemplate[]) => void;
-  onSaveMCPServers: (servers: MCPServer[]) => void;
+  onSaveTemplates: (change: Change<PromptTemplate>) => void;
+  onSaveMCPServers: (change: Change<MCPServer>) => void;
   inline?: boolean;
   // Currently-open workspace root, if any. The codebase-indexing controls
   // (Reindex now / Clear index) require this to talk to /api/index/*.
@@ -79,7 +81,12 @@ export function SettingsModal({
   // The full-window overlay hides the in-app browser's native view while open.
   useOverlayGuard(!inline);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const onDialogKey = useDialogFocus(dialogRef, onClose, !inline);
+  // Leaving a field saves it, and closing with the keyboard leaves it too.
+  const close = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    onClose();
+  };
+  const onDialogKey = useDialogFocus(dialogRef, close, !inline);
   // `tr`, not `t`: several loops in this file already use `t` as a variable.
   const { t: tr } = useT();
   const [activePage, setActivePage] = useState<SettingsPage>("general");
@@ -111,18 +118,8 @@ export function SettingsModal({
       window.removeEventListener(OPEN_SETTINGS_EVENT, onRequest);
     };
   }, []);
-  const [items, setItems] = useState<CustomShortcut[]>(
-    shortcuts.map((s) => ({ ...s }))
-  );
 
   // API Keys state
-  const [groqKey, setGroqKey] = useState("");
-  const [elevenLabsKey, setElevenLabsKey] = useState("");
-  const [nimKey, setNimKey] = useState("");
-  const [openrouterKey, setOpenrouterKey] = useState("");
-  const [openaiKey, setOpenaiKey] = useState("");
-  const [anthropicKey, setAnthropicKey] = useState("");
-  const [ollamaUrl, setOllamaUrl] = useState("http://localhost:11434");
   const [keysSaved, setKeysSaved] = useState(false);
   const [preferredBrowser, setPreferredBrowser] = useState<string>("default");
 
@@ -147,16 +144,30 @@ export function SettingsModal({
   const electron =
     typeof window !== "undefined" ? (window as any).marvenElectron : null;
 
+  const keys = useSavedFields(
+    { groqApiKey: "", elevenLabsApiKey: "", nimApiKey: "", openrouterApiKey: "", openaiApiKey: "", anthropicApiKey: "", ollamaUrl: "http://localhost:11434" },
+    {
+      secrets: ["groqApiKey", "elevenLabsApiKey", "nimApiKey", "openrouterApiKey", "openaiApiKey", "anthropicApiKey"],
+      save: async (patch) => {
+        if (!electron) return;
+        await electron.saveSettings(patch.ollamaUrl === undefined ? patch : { ...patch, ollamaUrl: patch.ollamaUrl.trim() });
+        window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+      },
+    },
+  );
+
   useEffect(() => {
     if (!electron) return;
     electron.getSettings().then((s: any) => {
-      if (s.groqApiKey) setGroqKey(s.groqApiKey);
-      if (s.elevenLabsApiKey) setElevenLabsKey(s.elevenLabsApiKey);
-      if (s.nimApiKey) setNimKey(s.nimApiKey);
-      if (s.openrouterApiKey) setOpenrouterKey(s.openrouterApiKey);
-      if (s.openaiApiKey) setOpenaiKey(s.openaiApiKey);
-      if (s.anthropicApiKey) setAnthropicKey(s.anthropicApiKey);
-      if (s.ollamaUrl) setOllamaUrl(s.ollamaUrl);
+      keys.load({
+        groqApiKey: s.groqApiKey ?? "",
+        elevenLabsApiKey: s.elevenLabsApiKey ?? "",
+        nimApiKey: s.nimApiKey ?? "",
+        openrouterApiKey: s.openrouterApiKey ?? "",
+        openaiApiKey: s.openaiApiKey ?? "",
+        anthropicApiKey: s.anthropicApiKey ?? "",
+        ...(s.ollamaUrl && { ollamaUrl: s.ollamaUrl }),
+      });
       if (s.preferredBrowser) setPreferredBrowser(s.preferredBrowser);
       if (s.enabledProviders) setEnabledProviders((prev) => ({ ...prev, ...(s.enabledProviders as Record<string, boolean>) }));
       if (s.lmStudioUrl) {
@@ -180,16 +191,6 @@ export function SettingsModal({
     };
   }, [workspaceRoot]);
 
-  // Templates state
-  const [templates, setTemplates] = useState<PromptTemplate[]>(
-    promptTemplates.map((t) => ({ ...t }))
-  );
-
-  // Connectors (MCP) state
-  const [mcpList, setMcpList] = useState<MCPServer[]>(
-    mcpServers.map((s) => ({ ...s }))
-  );
-
   // AI Backends state
   const [enabledProviders, setEnabledProviders] = useState<Record<ProviderId, boolean>>({
     groq: true, openai: true, ollama: true,
@@ -210,35 +211,22 @@ export function SettingsModal({
   }
 
   // General page state; kept here so it survives switching pages.
-  const general = useGeneralSettings({ electron, workspaceRoot, saveBackendSettings, elevenLabsKey, setKeysSaved });
+  const general = useGeneralSettings({ electron, workspaceRoot, saveBackendSettings });
 
-  async function handleSaveKeys() {
-    if (!electron) return;
-    // Send only these keys: the main process merges them into the stored
-    // settings, so unrelated keys (voiceSttProvider, shortcuts…) are kept.
-    await electron.saveSettings({
-      groqApiKey: groqKey.trim(),
-      elevenLabsApiKey: elevenLabsKey.trim(),
-      nimApiKey: nimKey.trim(),
-      openrouterApiKey: openrouterKey.trim(),
-      openaiApiKey: openaiKey.trim(),
-      anthropicApiKey: anthropicKey.trim(),
-      ollamaUrl: ollamaUrl.trim(),
-      preferredBrowser,
-    });
-    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+  function showKeysSaved() {
     setKeysSaved(true);
     setTimeout(() => setKeysSaved(false), 2500);
   }
 
-  const aiProviderKeySetters: Record<keyof AiProviderKeys, (value: string) => void> = {
-    groqKey: setGroqKey,
-    nimKey: setNimKey,
-    openrouterKey: setOpenrouterKey,
-    openaiKey: setOpenaiKey,
-    anthropicKey: setAnthropicKey,
-    ollamaUrl: setOllamaUrl,
-  };
+  async function handleAutoSaveKeys() {
+    if (await keys.autoSave()) showKeysSaved();
+  }
+
+  async function handleSaveKeys() {
+    if (!electron) return;
+    await keys.saveAll();
+    showKeysSaved();
+  }
 
   async function handleSaveBrowser(choice: string) {
     setPreferredBrowser(choice);
@@ -251,21 +239,6 @@ export function SettingsModal({
     setUpdateStatus("checking");
     setUpdateInfo(null);
     await electron.checkForUpdates();
-  }
-
-  function saveItems(next: CustomShortcut[]) {
-    setItems(next);
-    onSave(next);
-  }
-
-  function saveTemplates(next: PromptTemplate[]) {
-    setTemplates(next);
-    onSaveTemplates(next);
-  }
-
-  function saveMcpList(next: MCPServer[]) {
-    setMcpList(next);
-    onSaveMCPServers(next);
   }
 
   // ─── Page content renderer ───────────────────────────────────────────────
@@ -305,9 +278,10 @@ export function SettingsModal({
         {activePage === "keys-ai" && (
           <ApiKeysPage
             hasElectron={!!electron}
-            keys={{ groqKey, nimKey, openrouterKey, openaiKey, anthropicKey, ollamaUrl }}
-            setKey={(key, value) => aiProviderKeySetters[key](value)}
+            keys={keys.fields}
+            setKey={keys.set}
             keysSaved={keysSaved}
+            onAutoSave={() => void handleAutoSaveKeys()}
             onSave={handleSaveKeys}
           />
         )}
@@ -316,15 +290,16 @@ export function SettingsModal({
         {activePage === "keys-voice" && (
           <VoiceKeysPage
             hasElectron={!!electron}
-            elevenLabsKey={elevenLabsKey}
-            setElevenLabsKey={setElevenLabsKey}
+            elevenLabsKey={keys.fields.elevenLabsApiKey}
+            setElevenLabsKey={(value) => keys.set("elevenLabsApiKey", value)}
             keysSaved={keysSaved}
+            onAutoSave={() => void handleAutoSaveKeys()}
             onSave={handleSaveKeys}
           />
         )}
 
         {/* ── Connectors (MCP) ── */}
-        {activePage === "connectors" && <ConnectorsPage mcpList={mcpList} onMcpListChange={saveMcpList} />}
+        {activePage === "connectors" && <ConnectorsPage mcpList={mcpServers} onMcpListChange={onSaveMCPServers} />}
 
         {/* ── Browser ── */}
         {activePage === "browser" && (
@@ -332,7 +307,7 @@ export function SettingsModal({
         )}
 
         {/* ── Shortcuts ── */}
-        {activePage === "shortcuts" && <ShortcutsPage items={items} onItemsChange={saveItems} />}
+        {activePage === "shortcuts" && <ShortcutsPage items={shortcuts} onItemsChange={onSave} />}
 
         {/* ── Profile ── */}
         {activePage === "profile" && <ProfileSettingsPage />}
@@ -347,7 +322,7 @@ export function SettingsModal({
         {activePage === "keyboard" && <KeyboardPage />}
 
         {/* ── Templates ── */}
-        {activePage === "templates" && <TemplatesPage templates={templates} onTemplatesChange={saveTemplates} />}
+        {activePage === "templates" && <TemplatesPage templates={promptTemplates} onTemplatesChange={onSaveTemplates} />}
 
         {/* ── Commands ── */}
         {activePage === "commands" && <CommandsPage />}
@@ -470,12 +445,12 @@ export function SettingsModal({
       className="fixed inset-0 z-50 flex"
       onKeyDown={onDialogKey}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) close();
       }}
     >
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={close}
       />
       <div
         ref={dialogRef}
@@ -488,7 +463,7 @@ export function SettingsModal({
         <div className="flex shrink-0 items-center gap-3 border-b border-[var(--m-border-subtle)] px-6 py-4">
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label={tr("settings.close")}
             className="text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)]"
           >

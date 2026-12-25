@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useState } from "react";
 import { PUSH_TO_TALK_KEYS, parsePushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { getLocalSttPipeline, setLocalSttModel, isNativeSttModel, parseLocalSttModel, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel, type LocalSttProgress } from "@/lib/localStt";
 import { useT } from "@/lib/i18n";
+import { useSavedFields } from "@/hooks/useSavedFields";
 import { CheckIcon } from "../../Icons";
 import { LocalSttModelPicker } from "../../LocalSttModelPicker";
 import { VoiceDiagnosticsCard } from "../VoiceDiagnosticsCard";
@@ -17,28 +18,36 @@ const TTS_PROVIDER_OPTIONS = [
   { id: "elevenlabs", labelKey: null, hintKey: "elevenLabsHint" },
 ] as const satisfies ReadonlyArray<{ id: TtsProviderId; labelKey: string | null; hintKey: string }>;
 
-interface UseVoiceSettingsOptions {
-  electron: SettingsElectron | null;
-  // The ElevenLabs key from Settings → Speech APIs, sent along with a voice test.
-  elevenLabsKey: string;
-  // Saving the ElevenLabs voice flashes the shared "keys saved" state.
-  setKeysSaved: Dispatch<SetStateAction<boolean>>;
-}
+const DEFAULT_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
+const DEFAULT_VOICE_MODEL = "eleven_flash_v2_5";
 
 // Called by SettingsModal, which fills it from the stored settings (see
 // applySettings) and keeps it while other pages are shown.
-export function useVoiceSettings({ electron, elevenLabsKey, setKeysSaved }: UseVoiceSettingsOptions) {
+export function useVoiceSettings(electron: SettingsElectron | null) {
   const { t: tr } = useT();
   // STT provider preference + model status — surfaced under General → Voice.
   // Default to "local" so first-time users get an offline-capable experience
   // without needing to plug in a Groq API key first.
   const [sttProvider, setSttProvider] = useState<SttProviderId>("local");
   const [ttsProvider, setTtsProvider] = useState<TtsProviderId>("system");
-  const [elevenLabsVoiceId, setElevenLabsVoiceId] = useState("JBFqnCBsd6RMkjVDRZzb");
-  const [elevenLabsModel, setElevenLabsModel] = useState("eleven_flash_v2_5");
+  const typed = useSavedFields(
+    { elevenLabsVoiceId: DEFAULT_VOICE_ID, elevenLabsModel: DEFAULT_VOICE_MODEL, customWakeWord: "" },
+    {
+      save: async (patch) => {
+        if (!electron) return;
+        await electron.saveSettings({
+          ...(patch.elevenLabsVoiceId !== undefined && { elevenLabsVoiceId: patch.elevenLabsVoiceId.trim() || DEFAULT_VOICE_ID }),
+          ...(patch.elevenLabsModel !== undefined && { elevenLabsModel: patch.elevenLabsModel.trim() || DEFAULT_VOICE_MODEL }),
+          ...(patch.customWakeWord !== undefined && { customWakeWord: patch.customWakeWord.trim() }),
+        });
+        window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+      },
+    },
+  );
+  const { elevenLabsVoiceId, elevenLabsModel, customWakeWord } = typed.fields;
+  // Which group of fields was just saved, for its button to say so.
+  const [justSaved, setJustSaved] = useState<"voice" | "wakeWord" | null>(null);
   const [voiceTestStatus, setVoiceTestStatus] = useState<string | null>(null);
-  const [customWakeWord, setCustomWakeWord] = useState<string>("");
-  const [customWakeWordSaved, setCustomWakeWordSaved] = useState(false);
   const [pushToTalkKey, setPushToTalkKey] = useState<PushToTalkKey>("off");
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("en");
   const [localModel, setLocalModel] = useState<LocalModelId>(DEFAULT_LOCAL_STT_MODEL);
@@ -49,10 +58,12 @@ export function useVoiceSettings({ electron, elevenLabsKey, setKeysSaved }: UseV
     if (s.voiceSttProvider === "groq") setSttProvider("groq");
     else setSttProvider("local");
     setTtsProvider(s.voiceTtsProvider === "elevenlabs" ? "elevenlabs" : "system");
-    setElevenLabsVoiceId(s.elevenLabsVoiceId || "JBFqnCBsd6RMkjVDRZzb");
-    setElevenLabsModel(s.elevenLabsModel || "eleven_flash_v2_5");
+    typed.load({
+      elevenLabsVoiceId: s.elevenLabsVoiceId || DEFAULT_VOICE_ID,
+      elevenLabsModel: s.elevenLabsModel || DEFAULT_VOICE_MODEL,
+      customWakeWord: s.customWakeWord ?? "",
+    });
     setLocalModel(parseLocalSttModel(s.voiceLocalModel));
-    setCustomWakeWord(s.customWakeWord ?? "");
     setPushToTalkKey(parsePushToTalkKey(s.pushToTalkKey));
     setVoiceLanguage(parseVoiceLanguage(s.voiceLanguage));
   }
@@ -76,28 +87,20 @@ export function useVoiceSettings({ electron, elevenLabsKey, setKeysSaved }: UseV
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
-  async function handleSaveElevenLabsVoice() {
+  /** Saves the typed fields; `button` says "Saved" even when leaving the field had saved them already. */
+  async function saveTyped(group: "voice" | "wakeWord", button = false) {
     if (!electron) return;
-    await electron.saveSettings({
-      elevenLabsVoiceId: elevenLabsVoiceId.trim() || "JBFqnCBsd6RMkjVDRZzb",
-      elevenLabsModel: elevenLabsModel.trim() || "eleven_flash_v2_5",
-    });
-    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-    setKeysSaved(true);
-    setTimeout(() => setKeysSaved(false), 2000);
+    if (!(await typed.saveAll()) && !button) return;
+    setJustSaved(group);
+    setTimeout(() => setJustSaved((now) => (now === group ? null : now)), 2000);
   }
 
   async function handleTestVoice() {
     if (!electron) return;
     setVoiceTestStatus(tr("settings.status.preparingSample"));
     try {
-      await electron.saveSettings({
-        voiceTtsProvider: ttsProvider,
-        elevenLabsApiKey: elevenLabsKey.trim(),
-        elevenLabsVoiceId: elevenLabsVoiceId.trim() || "JBFqnCBsd6RMkjVDRZzb",
-        elevenLabsModel: elevenLabsModel.trim() || "eleven_flash_v2_5",
-      });
-      window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+      await electron.saveSettings({ voiceTtsProvider: ttsProvider });
+      await typed.saveAll();
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -146,14 +149,6 @@ export function useVoiceSettings({ electron, elevenLabsKey, setKeysSaved }: UseV
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
-  async function handleSaveCustomWakeWord() {
-    if (!electron) return;
-    await electron.saveSettings({ customWakeWord: customWakeWord.trim() });
-    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-    setCustomWakeWordSaved(true);
-    setTimeout(() => setCustomWakeWordSaved(false), 2000);
-  }
-
   async function handlePreloadModel() {
     if (modelLoading) return;
     setModelLoading(true);
@@ -189,14 +184,11 @@ export function useVoiceSettings({ electron, elevenLabsKey, setKeysSaved }: UseV
     sttProvider,
     ttsProvider,
     elevenLabsVoiceId,
-    setElevenLabsVoiceId,
     elevenLabsModel,
-    setElevenLabsModel,
+    setTyped: typed.set,
     voiceTestStatus,
     customWakeWord,
-    setCustomWakeWord,
-    customWakeWordSaved,
-    setCustomWakeWordSaved,
+    justSaved,
     pushToTalkKey,
     voiceLanguage,
     localModel,
@@ -204,12 +196,11 @@ export function useVoiceSettings({ electron, elevenLabsKey, setKeysSaved }: UseV
     modelLoading,
     handleSttProviderChange,
     handleTtsProviderChange,
-    handleSaveElevenLabsVoice,
+    saveTyped,
     handleTestVoice,
     handleLocalModelChange,
     handlePushToTalkKeyChange,
     handleVoiceLanguageChange,
-    handleSaveCustomWakeWord,
     handlePreloadModel,
   };
 }
@@ -228,14 +219,11 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
     sttProvider,
     ttsProvider,
     elevenLabsVoiceId,
-    setElevenLabsVoiceId,
     elevenLabsModel,
-    setElevenLabsModel,
+    setTyped,
     voiceTestStatus,
     customWakeWord,
-    setCustomWakeWord,
-    customWakeWordSaved,
-    setCustomWakeWordSaved,
+    justSaved,
     pushToTalkKey,
     voiceLanguage,
     localModel,
@@ -243,12 +231,11 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
     modelLoading,
     handleSttProviderChange,
     handleTtsProviderChange,
-    handleSaveElevenLabsVoice,
+    saveTyped,
     handleTestVoice,
     handleLocalModelChange,
     handlePushToTalkKeyChange,
     handleVoiceLanguageChange,
-    handleSaveCustomWakeWord,
     handlePreloadModel,
   } = settings;
 
@@ -291,7 +278,8 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
               <input
                 type="text"
                 value={elevenLabsVoiceId}
-                onChange={(e) => setElevenLabsVoiceId(e.target.value)}
+                onChange={(e) => setTyped("elevenLabsVoiceId", e.target.value)}
+                onBlur={() => void saveTyped("voice")}
                 placeholder="JBFqnCBsd6RMkjVDRZzb"
                 disabled={!hasElectron}
                 className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
@@ -305,7 +293,8 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 <input
                   type="text"
                   value={elevenLabsModel}
-                  onChange={(e) => setElevenLabsModel(e.target.value)}
+                  onChange={(e) => setTyped("elevenLabsModel", e.target.value)}
+                  onBlur={() => void saveTyped("voice")}
                   placeholder="eleven_flash_v2_5"
                   disabled={!hasElectron}
                   className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
@@ -314,11 +303,11 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={handleSaveElevenLabsVoice}
+                  onClick={() => void saveTyped("voice", true)}
                   disabled={!hasElectron}
                   className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {tr("settings.general.saveVoice")}
+                  {justSaved === "voice" ? <span className="inline-flex items-center gap-1">{tr("settings.saved")} <CheckIcon className="h-3 w-3" /></span> : tr("settings.general.saveVoice")}
                 </button>
                 <button
                   type="button"
@@ -430,21 +419,22 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
             <input
               type="text"
               value={customWakeWord}
-              onChange={(e) => { setCustomWakeWord(e.target.value); setCustomWakeWordSaved(false); }}
-              onKeyDown={(e) => { if (e.key === "Enter") handleSaveCustomWakeWord(); }}
+              onChange={(e) => setTyped("customWakeWord", e.target.value)}
+              onBlur={() => void saveTyped("wakeWord")}
+              onKeyDown={(e) => { if (e.key === "Enter") void saveTyped("wakeWord", true); }}
               placeholder={tr("settings.general.customWakeWordPlaceholder")}
               className="w-36 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
             />
             <button
               type="button"
-              onClick={handleSaveCustomWakeWord}
+              onClick={() => void saveTyped("wakeWord", true)}
               className={`shrink-0 rounded-md px-2 py-1 text-[12px] font-medium transition-all ${
-                customWakeWordSaved
+                justSaved === "wakeWord"
                   ? "bg-[var(--m-success)]/20 text-[var(--m-success)]"
                   : "bg-[var(--m-accent-soft)] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
               }`}
             >
-              {customWakeWordSaved ? <span className="inline-flex items-center gap-1">{tr("settings.saved")} <CheckIcon className="h-3 w-3" /></span> : tr("settings.save")}
+              {justSaved === "wakeWord" ? <span className="inline-flex items-center gap-1">{tr("settings.saved")} <CheckIcon className="h-3 w-3" /></span> : tr("settings.save")}
             </button>
           </div>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { useMemo } from "react";
 import packageJson from "@/package.json";
 import { useTheme } from "@/lib/theme";
 import { useT } from "@/lib/i18n";
@@ -21,8 +21,6 @@ interface UseGeneralSettingsOptions {
   electron: SettingsElectron | null;
   workspaceRoot: string | null;
   saveBackendSettings: (patch: Record<string, unknown>) => Promise<void>;
-  elevenLabsKey: string;
-  setKeysSaved: Dispatch<SetStateAction<boolean>>;
 }
 
 // The state of the preference pages below. SettingsModal calls this rather than the page
@@ -32,14 +30,12 @@ export function useGeneralSettings({
   electron,
   workspaceRoot,
   saveBackendSettings,
-  elevenLabsKey,
-  setKeysSaved,
 }: UseGeneralSettingsOptions) {
   const { choice: theme, setTheme } = useTheme();
   const browserBridge = useMemo(getBrowserBridge, []);
   const systemPrompt = useSystemPromptSettings();
   const browsingData = useBrowsingDataSettings();
-  const voice = useVoiceSettings({ electron, elevenLabsKey, setKeysSaved });
+  const voice = useVoiceSettings(electron);
   const editor = useEditorSettings();
   const agent = useAgentSettings(saveBackendSettings);
   const indexing = useIndexingSettings({ electron, workspaceRoot, saveBackendSettings });

@@ -24,10 +24,6 @@ import { WhatsNewCard } from "@/app/components/marven/WhatsNewCard";
 import { GlobalPanels } from "@/app/components/marven/GlobalPanels";
 import { StorageWarningBanner } from "@/app/components/marven/StorageWarningBanner";
 import { FolderPathDialog } from "@/app/components/marven/FolderPathDialog";
-import {
-  saveConversations,
-  deleteConversation, nextConversationAfterDelete,
-} from "@/lib/storage";
 import { saveProfile, type UserProfile } from "@/lib/userProfile";
 import { listUnsavedFiles } from "@/lib/unsavedFiles";
 import { getSystemPrompt } from "@/lib/systemPrompt";
@@ -38,7 +34,6 @@ import { showNotice } from "@/lib/notices";
 import {
   loadAgentSessionsFile,
   saveAgentSessionsFile,
-  removePersistedSession,
   upsertPersistedSession,
 } from "@/lib/agentSession";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
@@ -61,6 +56,7 @@ import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
 import { useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
 import { useChatSend } from "@/app/page/useChatSend";
 import { draftIsEmpty, joinDrafts, useDrafts, type Draft } from "@/app/page/useDrafts";
+import { useDeleteConversation } from "@/app/page/useDeleteConversation";
 import { useMessageQueue, type QueuedMessage } from "@/app/page/useMessageQueue";
 import { useSlashCommands } from "@/app/page/useSlashCommands";
 import { PushToTalkContext } from "@/hooks/useHoldToTalk";
@@ -85,6 +81,8 @@ export default function Home() {
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
   const [folders, setFolders] = useState<ConversationFolder[]>([]);
+  const foldersRef = useRef(folders);
+  foldersRef.current = folders;
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
 
   const activeConversationIdRef = useRef(activeConversationId);
@@ -96,7 +94,7 @@ export default function Home() {
   const isLoading = activeConversationId !== null && loadingConvIds.has(activeConversationId);
 
   // What's in the message box: text and files, kept for each conversation.
-  const { draft, setText, setAttachments, setDocs, updateDraft, dropDraft } = useDrafts(activeConversationId);
+  const { drafts, draft, setText, setAttachments, setDocs, updateDraft, dropDraft } = useDrafts(activeConversationId);
 
   // ─── Models (chat and agent each keep their own pick) ──────────────────────
   const {
@@ -136,6 +134,8 @@ export default function Home() {
     handleSwitchVersion,
     handleBranchFromMessage,
   } = useConversationActions({
+    conversations,
+    folders,
     setConversations,
     activeConversationId,
     setActiveConversationId,
@@ -763,34 +763,13 @@ export default function Home() {
     }
   }
 
-  function handleDeleteConversation(id: string) {
-    removeQueued(id);
-    dropDraft(id);
-    chatSendsRef.current.get(id)?.abort();
-    // If the agent stream's thread belongs to this conversation, stop it and
-    // drop ownership so the owner-keyed save/persist effects can't write the
-    // deleted conversation back.
-    if (lastAgentConvIdRef.current === id) {
-      agentStreamStop();
-      lastAgentConvIdRef.current = null;
-      if (persistAgentTimerRef.current) {
-        clearTimeout(persistAgentTimerRef.current);
-        persistAgentTimerRef.current = null;
-      }
-      persistAgentWriteRef.current = null;
-    }
-    agentMessagesByConvRef.current.delete(id);
-    agentEditorByConvRef.current.delete(id);
-    saveAgentSessionsFile(removePersistedSession(loadAgentSessionsFile(), id));
-    setConversations((prev) => {
-      const updated = deleteConversation(prev, id);
-      saveConversations(updated);
-      return updated;
-    });
-    if (activeConversationId === id) {
-      setActiveConversationId(nextConversationAfterDelete(conversations, id));
-    }
-  }
+  const handleDeleteConversation = useDeleteConversation({
+    conversations, setConversations, foldersRef,
+    activeConversationId, activeConversationIdRef, setActiveConversationId,
+    chatSendsRef, queues, removeQueued, drafts, dropDraft, updateDraft,
+    cache: agentSessionCache, agentStreamMessages, agentStreamStop,
+    openTabs, activeTabIndex, fileBuffers,
+  });
 
   async function handleEditAgentUserMessage(messageId: string, newContent: string) {
     if (!activeConversationId || agentStreamIsRunning) return;

@@ -1,62 +1,108 @@
-import { describe, it, expect } from "vitest";
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parsePorcelain } from "@/lib/gitUtils";
+import { GitPanel } from "./GitPanel";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("parsePorcelain", () => {
-  it("parses a staged modified file (M in index)", () => {
-    const { staged, unstaged, untracked } = parsePorcelain("M  src/foo.ts\n");
-    expect(staged).toEqual([{ path: "src/foo.ts", statusCode: "M" }]);
-    expect(unstaged).toHaveLength(0);
-    expect(untracked).toHaveLength(0);
+  const z = (...entries: string[]) => entries.map((e) => `${e}\0`).join("");
+
+  it("sorts files into staged, unstaged and untracked", () => {
+    expect(parsePorcelain(z(" M a.txt", "M  b.txt", "MM c.txt", "A  d.txt", "?? new file.txt"))).toEqual({
+      staged: [{ path: "b.txt", statusCode: "M" }, { path: "c.txt", statusCode: "M" }, { path: "d.txt", statusCode: "A" }],
+      unstaged: [{ path: "a.txt", statusCode: "M" }, { path: "c.txt", statusCode: "M" }],
+      untracked: [{ path: "new file.txt", statusCode: "?" }],
+    });
   });
 
-  it("parses an unstaged modified file (M in worktree)", () => {
-    const { staged, unstaged, untracked } = parsePorcelain(" M src/baz.ts\n");
-    expect(staged).toHaveLength(0);
-    expect(unstaged).toEqual([{ path: "src/baz.ts", statusCode: "M" }]);
-    expect(untracked).toHaveLength(0);
+  it("gives a renamed file its new name and remembers the old one", () => {
+    expect(parsePorcelain(z("R  new.ts", "old.ts", " M a.txt"))).toEqual({
+      staged: [{ path: "new.ts", statusCode: "R", from: "old.ts" }],
+      unstaged: [{ path: "a.txt", statusCode: "M" }],
+      untracked: [],
+    });
   });
 
-  it("parses an untracked file (??)", () => {
-    const { staged, unstaged, untracked } = parsePorcelain("?? new-file.ts\n");
-    expect(staged).toHaveLength(0);
-    expect(unstaged).toHaveLength(0);
-    expect(untracked).toEqual([{ path: "new-file.ts", statusCode: "?" }]);
+  it("finds nothing in nothing", () => {
+    expect(parsePorcelain("")).toEqual({ staged: [], unstaged: [], untracked: [] });
+  });
+});
+
+describe("GitPanel", () => {
+  let box: HTMLDivElement;
+  let root: Root;
+  let answers: Record<string, { status: number; body: object }>;
+  const close = vi.fn();
+
+  const open = async (workspaceRoot = "/shop") => {
+    root = createRoot(box);
+    await act(async () => root.render(createElement(GitPanel, { key: workspaceRoot, workspaceRoot, onClose: close, provider: "groq", model: "m" })));
+  };
+  const button = (text: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === text)!;
+  const area = () => box.querySelector("textarea")!;
+  const write = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
+    area().dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-  it("parses a renamed file (R in index)", () => {
-    const { staged, unstaged, untracked } = parsePorcelain("R  new-name.ts -> old-name.ts\n");
-    // takes the left side of " -> "
-    expect(staged).toEqual([{ path: "new-name.ts", statusCode: "R" }]);
-    expect(unstaged).toHaveLength(0);
-    expect(untracked).toHaveLength(0);
+  beforeEach(async () => {
+    close.mockClear();
+    answers = {
+      status: { status: 200, body: { branch: "main", staged: [{ path: "a.txt", statusCode: "M" }], unstaged: [], untracked: [] } },
+      commit: { status: 409, body: { error: "lint: 2 problems" } },
+      push: { status: 200, body: { ok: true, upToDate: false } },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
+      const { status, body } = answers[JSON.parse(init.body).action];
+      return { ok: status === 200, json: async () => body };
+    }));
+    box = document.body.appendChild(document.createElement("div"));
+    await open();
+  });
+  afterEach(async () => {
+    write("");
+    await act(async () => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
   });
 
-  it("parses a file that is both staged AND unstaged (MM)", () => {
-    const { staged, unstaged, untracked } = parsePorcelain("MM src/both.ts\n");
-    expect(staged).toEqual([{ path: "src/both.ts", statusCode: "M" }]);
-    expect(unstaged).toEqual([{ path: "src/both.ts", statusCode: "M" }]);
-    expect(untracked).toHaveLength(0);
+  it("keeps the message and says why when a commit fails, and clears it when one works", async () => {
+    write("Fix the cart");
+    await act(async () => button("Commit staged").click());
+    expect(area().value).toBe("Fix the cart");
+    expect(box.querySelector('[role="alert"]')?.textContent).toContain("lint: 2 problems");
+
+    answers.commit = { status: 200, body: { ok: true } };
+    await act(async () => button("Commit staged").click());
+    expect(area().value).toBe("");
+    expect(box.querySelector('[role="alert"]')).toBeNull();
+    expect(box.querySelector('[role="status"]')?.textContent).toBe("Committed.");
   });
 
-  it("parses a staged new file (A in index)", () => {
-    const { staged, unstaged, untracked } = parsePorcelain("A  src/bar.ts\n");
-    expect(staged).toEqual([{ path: "src/bar.ts", statusCode: "A" }]);
-    expect(unstaged).toHaveLength(0);
-    expect(untracked).toHaveLength(0);
+  it("never calls a refused push a success", async () => {
+    answers.push = { status: 409, body: { error: "no upstream branch" } };
+    await act(async () => button("Push").click());
+    expect(box.querySelector('[role="alert"]')?.textContent).toContain("no upstream branch");
+    expect(box.querySelector('[role="status"]')?.textContent).toBe("");
   });
 
-  it("parses multiple lines at once", () => {
-    const input = "M  src/foo.ts\n M src/baz.ts\n?? new.ts\n";
-    const { staged, unstaged, untracked } = parsePorcelain(input);
-    expect(staged).toHaveLength(1);
-    expect(unstaged).toHaveLength(1);
-    expect(untracked).toHaveLength(1);
+  it("keeps a message for its own folder while the panel is closed", async () => {
+    write("Half a message");
+    await act(async () => root.unmount());
+    await open("/other");
+    expect(area().value).toBe("");
+    await act(async () => root.unmount());
+    await open();
+    expect(area().value).toBe("Half a message");
   });
 
-  it("ignores empty lines", () => {
-    const { staged, unstaged, untracked } = parsePorcelain("\n\n");
-    expect(staged).toHaveLength(0);
-    expect(unstaged).toHaveLength(0);
-    expect(untracked).toHaveLength(0);
+  it("closes with Escape only from inside", async () => {
+    act(() => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(close).not.toHaveBeenCalled();
+    act(() => void area().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(close).toHaveBeenCalledOnce();
   });
 });
