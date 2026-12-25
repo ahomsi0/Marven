@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.31.0",
+    items: [
+      { tag: "imp", label: "The agent waits for your approval for as long as you need, and tells you when it's waiting" },
+      { tag: "new", label: "Choose what the agent may do in each folder, beside the message box: Read only, Ask before changes or Full access" },
+      { tag: "imp", label: "When a read-only folder stops a request, Marven says so and can allow edits and carry on" },
+      { tag: "new", label: "Add an API key during setup. Marven checks that it works before saving it" },
+      { tag: "fix", label: "Setup finds LM Studio, and Marven starts with the AI you set up" },
+      { tag: "fix", label: "Setup and the About page say exactly where your messages go" },
+    ],
+  },
+  {
     version: "2.30.0",
     items: [
       { tag: "fix", label: "The light theme is readable: code, links, tables, added lines and buttons, and faint text is stronger in every theme" },
