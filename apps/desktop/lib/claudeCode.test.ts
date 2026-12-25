@@ -61,7 +61,7 @@ describe("parseClaudeCodeLine", () => {
   it("ignores thinking deltas and other events", () => {
     const thinking = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "…" } } });
     expect(parseClaudeCodeLine(thinking).kind).toBe("other");
-    expect(parseClaudeCodeLine(JSON.stringify({ type: "system", subtype: "init" })).kind).toBe("other");
+    expect(parseClaudeCodeLine(JSON.stringify({ type: "system", subtype: "status" })).kind).toBe("other");
     expect(parseClaudeCodeLine("not json").kind).toBe("other");
   });
 
