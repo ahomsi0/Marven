@@ -643,6 +643,7 @@ export function ChatLayout({
           onDeleteFolder={onDeleteFolder}
           onMoveConversation={onMoveConversation}
           onCloseSidebar={() => setSidebarOpen(false)}
+          agentWaiting={!!waitingApproval}
         />
 
         {/* Main panel */}
