@@ -4,29 +4,26 @@ import { CheckIcon } from "../Icons";
 import { useT } from "@/lib/i18n";
 import { inputClass } from "./styles";
 
-export interface AiProviderKeys {
-  groqKey: string;
-  nimKey: string;
-  openrouterKey: string;
-  openaiKey: string;
-  anthropicKey: string;
-  ollamaUrl: string;
-}
+export type AiProviderKeys = Record<
+  "groqApiKey" | "nimApiKey" | "openrouterApiKey" | "openaiApiKey" | "anthropicApiKey" | "ollamaUrl",
+  string
+>;
 
 interface ApiKeysPageProps {
   hasElectron: boolean;
   keys: AiProviderKeys;
   setKey: (key: keyof AiProviderKeys, value: string) => void;
   keysSaved: boolean;
+  /** The focus left a field: keep what was typed. */
+  onAutoSave: () => void;
   onSave: () => void;
 }
 
-export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: ApiKeysPageProps) {
+export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, onSave }: ApiKeysPageProps) {
   const { t: tr } = useT();
-  const { groqKey, nimKey, openrouterKey, openaiKey, anthropicKey, ollamaUrl } = keys;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" onBlur={onAutoSave}>
       {!hasElectron && (
         <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-4 py-3">
           <p className="text-[12px] text-[var(--m-text-muted)]">
@@ -51,8 +48,8 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           <input
             id="key-groq"
             type="password"
-            value={groqKey}
-            onChange={(e) => setKey("groqKey", e.target.value)}
+            value={keys.groqApiKey}
+            onChange={(e) => setKey("groqApiKey", e.target.value)}
             placeholder="gsk_..."
             disabled={!hasElectron}
             className={inputClass}
@@ -75,8 +72,8 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           <input
             id="key-nim"
             type="password"
-            value={nimKey}
-            onChange={(e) => setKey("nimKey", e.target.value)}
+            value={keys.nimApiKey}
+            onChange={(e) => setKey("nimApiKey", e.target.value)}
             placeholder="nvapi-..."
             disabled={!hasElectron}
             className={inputClass}
@@ -91,8 +88,8 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           <input
             id="key-openrouter"
             type="password"
-            value={openrouterKey}
-            onChange={(e) => setKey("openrouterKey", e.target.value)}
+            value={keys.openrouterApiKey}
+            onChange={(e) => setKey("openrouterApiKey", e.target.value)}
             placeholder="sk-or-..."
             disabled={!hasElectron}
             className={inputClass}
@@ -107,8 +104,8 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           <input
             id="key-openai"
             type="password"
-            value={openaiKey}
-            onChange={(e) => setKey("openaiKey", e.target.value)}
+            value={keys.openaiApiKey}
+            onChange={(e) => setKey("openaiApiKey", e.target.value)}
             placeholder="sk-..."
             disabled={!hasElectron}
             className={inputClass}
@@ -123,8 +120,8 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           <input
             id="key-anthropic"
             type="password"
-            value={anthropicKey}
-            onChange={(e) => setKey("anthropicKey", e.target.value)}
+            value={keys.anthropicApiKey}
+            onChange={(e) => setKey("anthropicApiKey", e.target.value)}
             placeholder="sk-ant-..."
             disabled={!hasElectron}
             className={inputClass}
@@ -139,7 +136,7 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           <input
             id="key-ollama-url"
             type="text"
-            value={ollamaUrl}
+            value={keys.ollamaUrl}
             onChange={(e) => setKey("ollamaUrl", e.target.value)}
             placeholder="http://localhost:11434"
             disabled={!hasElectron}
@@ -163,6 +160,7 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onSave }: Ap
           tr("settings.keys.saveCredentials")
         )}
       </button>
+      <p role="status" className="sr-only">{keysSaved ? tr("settings.saved") : ""}</p>
     </div>
   );
 }

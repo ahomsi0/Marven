@@ -1,29 +1,39 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType, type Ref, type RefObject } from "react";
 import type { Mention } from "@/types";
+import { useT } from "@/lib/i18n";
 import { FileIcon, FolderIcon, SearchIcon, GlobeIcon } from "./Icons";
 
-type Mode = "category" | "file" | "folder" | "codebase" | "web";
+type Category = "file" | "folder" | "codebase" | "web";
+type Mode = "all" | Category;
 
-const CATEGORIES: Array<{
-  id: Exclude<Mode, "category">;
-  label: string;
-  Icon: ComponentType<{ className?: string }>;
-  hint: string;
-}> = [
-  { id: "file",     label: "File",     Icon: FileIcon,   hint: "Add a file" },
-  { id: "folder",   label: "Folder",   Icon: FolderIcon, hint: "Add a folder" },
-  { id: "codebase", label: "Codebase", Icon: SearchIcon, hint: "Semantic search" },
-  { id: "web",      label: "Web",      Icon: GlobeIcon,  hint: "Fetch a URL" },
+const CATEGORIES: { id: Category; Icon: ComponentType<{ className?: string }> }[] = [
+  { id: "file", Icon: FileIcon },
+  { id: "folder", Icon: FolderIcon },
+  { id: "codebase", Icon: SearchIcon },
+  { id: "web", Icon: GlobeIcon },
 ];
 
+type Row = { kind: "category"; id: Category } | { kind: "file" | "folder"; path: string };
+
+export interface MentionPopupHandle {
+  /** Offers a key pressed in the message box to the menu; true when the menu used it. */
+  handleKey: (e: { key: string; shiftKey: boolean }) => boolean;
+}
+
 interface MentionPopupProps {
-  /** Anchor position (caret coords relative to viewport). */
+  ref?: Ref<MentionPopupHandle>;
+  /** Anchor position (viewport coordinates): the menu opens above it. */
   anchor: { x: number; y: number };
+  /** The text after "@". */
   query: string;
   workspaceFiles: string[];
+  /** The message box: focus moves between it and the menu without closing the menu. */
+  boxRef: RefObject<HTMLTextAreaElement | null>;
   onPick: (mention: Mention) => void;
+  /** A category was chosen, so the text after "@" has done its job. */
+  onClearQuery: () => void;
   onClose: () => void;
 }
 
@@ -31,246 +41,162 @@ function deriveFolders(files: string[]): string[] {
   const set = new Set<string>();
   for (const p of files) {
     const segs = p.split("/");
-    for (let i = 1; i < segs.length; i++) {
-      set.add(segs.slice(0, i).join("/"));
-    }
+    for (let i = 1; i < segs.length; i++) set.add(segs.slice(0, i).join("/"));
   }
   return Array.from(set).sort();
 }
 
-function fuzzyMatch(items: string[], q: string, limit = 50): string[] {
-  if (!q) return items.slice(0, limit);
+function matching(items: string[], q: string, limit = 50): string[] {
   const lq = q.toLowerCase();
   return items.filter((i) => i.toLowerCase().includes(lq)).slice(0, limit);
 }
 
-export function MentionPopup({
-  anchor,
-  query,
-  workspaceFiles,
-  onPick,
-  onClose,
-}: MentionPopupProps) {
-  const [mode, setMode] = useState<Mode>("category");
+export function MentionPopup({ ref, anchor, query, workspaceFiles, boxRef, onPick, onClearQuery, onClose }: MentionPopupProps) {
+  const { t } = useT();
+  const [mode, setMode] = useState<Mode>("all");
   const [highlighted, setHighlighted] = useState(0);
   const [textInput, setTextInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const folders = useMemo(() => deriveFolders(workspaceFiles), [workspaceFiles]);
+  const asksForText = mode === "codebase" || mode === "web";
 
-  const visibleCategories = useMemo(
-    () =>
-      query
-        ? CATEGORIES.filter((c) => c.label.toLowerCase().includes(query.toLowerCase()))
-        : CATEGORIES,
-    [query],
-  );
+  const rows = useMemo<Row[]>(() => {
+    const files = (): Row[] => matching(workspaceFiles, query).map((path) => ({ kind: "file", path }));
+    const dirs = (): Row[] => matching(folders, query).map((path) => ({ kind: "folder", path }));
+    if (mode === "file") return files();
+    if (mode === "folder") return dirs();
+    if (mode !== "all") return [];
+    const q = query.toLowerCase();
+    const categories = CATEGORIES.filter(({ id }) => id.startsWith(q) || t(`agent.mention.${id}`).toLowerCase().startsWith(q));
+    // Typing after "@" looks through the files right away, without choosing "File" first.
+    return [...categories.map(({ id }): Row => ({ kind: "category", id })), ...(q ? [...files(), ...dirs()] : [])];
+  }, [mode, query, workspaceFiles, folders, t]);
 
-  const fileMatches = useMemo(
-    () => fuzzyMatch(workspaceFiles, query),
-    [workspaceFiles, query],
-  );
-
-  const folderMatches = useMemo(
-    () => fuzzyMatch(folders, query),
-    [folders, query],
-  );
-
-  // Reset highlighted when mode/query changes so it never points off the end.
   useEffect(() => { setHighlighted(0); }, [mode, query]);
-
-  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (asksForText) inputRef.current?.focus(); }, [asksForText]);
   useEffect(() => {
-    if (mode === "codebase" || mode === "web") {
-      inputRef.current?.focus();
-    }
-  }, [mode]);
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
 
-  // ── keyboard handling ───────────────────────────────────────────────────
-  useEffect(() => {
-    function handler(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        if (mode !== "category") {
-          setMode("category");
-          setTextInput("");
-          setError(null);
-        } else {
-          onClose();
-        }
-        return;
-      }
-      if (mode === "codebase" || mode === "web") return; // input handles keys
-      const items =
-        mode === "category" ? visibleCategories.map((c) => c.id) :
-        mode === "file"     ? fileMatches :
-        mode === "folder"   ? folderMatches : [];
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setHighlighted((i) => Math.min(items.length - 1, i + 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setHighlighted((i) => Math.max(0, i - 1));
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        commitHighlight();
-      }
-    }
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, highlighted, visibleCategories, fileMatches, folderMatches]);
-
-  function commitHighlight() {
-    if (mode === "category") {
-      const cat = visibleCategories[highlighted];
-      if (cat) setMode(cat.id);
-    } else if (mode === "file") {
-      const p = fileMatches[highlighted];
-      if (p) onPick({ kind: "file", path: p });
-    } else if (mode === "folder") {
-      const p = folderMatches[highlighted];
-      if (p) onPick({ kind: "folder", path: p });
-    }
+  function choose(row: Row) {
+    if (row.kind !== "category") return onPick({ kind: row.kind, path: row.path });
+    onClearQuery();
+    setMode(row.id);
   }
+
+  function back() {
+    boxRef.current?.focus();
+    setMode("all");
+    setTextInput("");
+    setError(null);
+  }
+
+  useImperativeHandle(ref, () => ({
+    handleKey(e) {
+      if (e.key === "Escape") {
+        if (mode === "all") onClose();
+        else back();
+        return true;
+      }
+      // Nothing to choose from: the key keeps its usual meaning, so Enter sends.
+      if (rows.length === 0) return false;
+      if (e.key === "ArrowDown") setHighlighted((i) => Math.min(rows.length - 1, i + 1));
+      else if (e.key === "ArrowUp") setHighlighted((i) => Math.max(0, i - 1));
+      else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) choose(rows[Math.min(highlighted, rows.length - 1)]);
+      else return false;
+      return true;
+    },
+  }));
 
   function commitText() {
     const v = textInput.trim();
     if (mode === "codebase") {
-      if (!v) { setError("Search query required."); return; }
+      if (!v) return setError(t("agent.mention.queryRequired"));
       onPick({ kind: "codebase", query: v });
-    } else if (mode === "web") {
-      if (!/^https?:\/\//i.test(v)) { setError("Invalid URL."); return; }
+    } else {
+      if (!/^https?:\/\/\S+$/i.test(v)) return setError(t("agent.mention.badUrl"));
       onPick({ kind: "web", url: v });
     }
   }
 
-  // ── render ──────────────────────────────────────────────────────────────
-  const baseStyle: React.CSSProperties = {
-    position: "fixed",
-    left: Math.max(8, Math.min(anchor.x, (typeof window !== "undefined" ? window.innerWidth : 800) - 320)),
-    top: Math.max(8, anchor.y - 8),
-    transform: "translateY(-100%)",
-    width: 320,
-    maxHeight: 320,
-    overflowY: "auto",
-    background: "var(--m-surface, #fff)",
-    border: "1px solid var(--m-border, rgba(127,127,127,0.3))",
-    borderRadius: 6,
-    boxShadow: "0 4px 16px rgba(0,0,0,0.2)",
-    fontSize: 13,
-    zIndex: 1000,
-    padding: 6,
-  };
+  if (mode === "all" && rows.length === 0) return null;
 
-  const rowStyle = (active: boolean): React.CSSProperties => ({
-    padding: "6px 10px",
-    borderRadius: 3,
-    cursor: "pointer",
-    background: active ? "var(--m-accent-bg, rgba(99,102,241,0.15))" : "transparent",
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-  });
+  const heading = mode === "file" || mode === "folder" ? t(`agent.mention.${mode}Filter`) : t("agent.mention.title");
 
   return (
-    <div role="dialog" aria-label="Mention picker" style={baseStyle}>
-      {mode === "category" && (
-        <>
-          <div style={{ fontSize: 11, opacity: 0.6, padding: "4px 8px" }}>Mention type</div>
-          {visibleCategories.length === 0 && (
-            <div style={{ padding: 8, opacity: 0.6 }}>No matches</div>
-          )}
-          {visibleCategories.map((c, i) => (
-            <div
-              key={c.id}
-              role="option"
-              aria-selected={i === highlighted}
-              onMouseEnter={() => setHighlighted(i)}
-              onClick={() => setMode(c.id)}
-              style={rowStyle(i === highlighted)}
-            >
-              <span style={{ display: "inline-flex", width: 12 }}><c.Icon /></span>
-              <strong style={{ minWidth: 70 }}>{c.label}</strong>
-              <span style={{ opacity: 0.6 }}>{c.hint}</span>
-            </div>
-          ))}
-        </>
-      )}
-
-      {mode === "file" && (
-        <>
-          <div style={{ fontSize: 11, opacity: 0.6, padding: "4px 8px" }}>File · type to filter</div>
-          {fileMatches.length === 0 && (
-            <div style={{ padding: 8, opacity: 0.6 }}>No matching files</div>
-          )}
-          {fileMatches.map((p, i) => (
-            <div
-              key={p}
-              onMouseEnter={() => setHighlighted(i)}
-              onClick={() => onPick({ kind: "file", path: p })}
-              style={rowStyle(i === highlighted)}
-            >
-              <span style={{ display: "inline-flex", width: 12 }}><FileIcon /></span> {p}
-            </div>
-          ))}
-        </>
-      )}
-
-      {mode === "folder" && (
-        <>
-          <div style={{ fontSize: 11, opacity: 0.6, padding: "4px 8px" }}>Folder · type to filter</div>
-          {folderMatches.length === 0 && (
-            <div style={{ padding: 8, opacity: 0.6 }}>No matching folders</div>
-          )}
-          {folderMatches.map((p, i) => (
-            <div
-              key={p}
-              onMouseEnter={() => setHighlighted(i)}
-              onClick={() => onPick({ kind: "folder", path: p })}
-              style={rowStyle(i === highlighted)}
-            >
-              <span style={{ display: "inline-flex", width: 12 }}><FolderIcon /></span> {p}
-            </div>
-          ))}
-        </>
-      )}
-
-      {(mode === "codebase" || mode === "web") && (
-        <div style={{ padding: 8 }}>
-          <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 6 }}>
-            {mode === "codebase" ? "Search:" : "URL:"}
-          </div>
+    <div
+      role="dialog"
+      data-mention-menu=""
+      aria-label={t("agent.mention.title")}
+      // A click must not take the focus from the message box: that closes the menu.
+      onMouseDown={(e) => { if (e.target !== inputRef.current) e.preventDefault(); }}
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (to !== boxRef.current && !e.currentTarget.contains(to)) onClose();
+      }}
+      style={{
+        left: Math.max(8, Math.min(anchor.x, window.innerWidth - 328)),
+        top: Math.max(8, anchor.y - 8),
+        maxHeight: Math.max(80, Math.min(320, anchor.y - 16)),
+      }}
+      className="fixed z-[1000] w-80 -translate-y-full overflow-y-auto rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-1.5 text-[13px] text-[var(--m-text)] shadow-lg"
+    >
+      {asksForText ? (
+        <div className="p-2">
+          <label htmlFor="mention-text" className="mb-1.5 block text-[12px] text-[var(--m-text-muted)]">
+            {t(`agent.mention.${mode}Label`)}
+          </label>
           <input
+            id="mention-text"
             ref={inputRef}
+            dir="auto"
             value={textInput}
             onChange={(e) => { setTextInput(e.target.value); setError(null); }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") { e.preventDefault(); commitText(); }
-              else if (e.key === "Escape") { e.preventDefault(); setMode("category"); setTextInput(""); setError(null); }
+              else if (e.key === "Escape") { e.preventDefault(); back(); }
             }}
-            placeholder={mode === "codebase" ? "e.g. jwt validation" : "https://…"}
-            style={{
-              width: "100%",
-              padding: "6px 8px",
-              borderRadius: 3,
-              border: "1px solid var(--m-border, rgba(127,127,127,0.3))",
-              background: "transparent",
-              color: "inherit",
-              fontSize: 13,
-              boxSizing: "border-box",
-            }}
+            placeholder={mode === "codebase" ? t("agent.mention.codebasePlaceholder") : "https://…"}
+            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1.5 outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
           />
-          {error && (
-            <div style={{ color: "var(--m-error, #c33)", marginTop: 6, fontSize: 12 }}>{error}</div>
-          )}
-          <div style={{ fontSize: 11, opacity: 0.5, marginTop: 6 }}>
-            Press Enter to add · Esc to go back
-          </div>
+          {error && <p role="alert" className="mt-1.5 text-[12px] text-[var(--m-danger)]">{error}</p>}
+          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">{t("agent.mention.textHint")}</p>
         </div>
+      ) : (
+        <>
+          <p className="px-2 py-1 text-[12px] text-[var(--m-text-muted)]">{heading}</p>
+          {rows.length === 0 && <p className="p-2 text-[var(--m-text-muted)]">{t(`agent.mention.${mode as "file" | "folder"}None`)}</p>}
+          <div ref={listRef} role="listbox" aria-label={heading}>
+            {rows.map((row, i) => {
+              const Icon = row.kind === "category" ? CATEGORIES.find((c) => c.id === row.id)!.Icon : row.kind === "file" ? FileIcon : FolderIcon;
+              return (
+                <div
+                  key={row.kind === "category" ? row.id : `${row.kind}:${row.path}`}
+                  role="option"
+                  aria-selected={i === highlighted}
+                  // Move, not enter: scrolling the list under a still pointer must not change the choice.
+                  onMouseMove={() => setHighlighted(i)}
+                  onClick={() => choose(row)}
+                  className={`flex cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 ${i === highlighted ? "bg-[var(--m-surface-3)]" : ""}`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--m-text-muted)]" />
+                  {row.kind === "category" ? (
+                    <>
+                      <span className="min-w-[70px] font-medium">{t(`agent.mention.${row.id}`)}</span>
+                      <span className="truncate text-[var(--m-text-muted)]">{t(`agent.mention.${row.id}Hint`)}</span>
+                    </>
+                  ) : (
+                    <span dir="ltr" title={row.path} className="truncate">{row.path}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );

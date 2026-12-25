@@ -1,25 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { getSystemPrompt, setSystemPrompt } from "@/lib/systemPrompt";
 import { useT } from "@/lib/i18n";
+import { useSavedFields } from "@/hooks/useSavedFields";
 
 // Called by SettingsModal so an unsaved draft survives switching pages.
 export function useSystemPromptSettings() {
-  // System prompt: edited as a draft, saved explicitly (button or ⌘↵).
-  const [systemPromptDraft, setSystemPromptDraft] = useState("");
-  const [savedSystemPrompt, setSavedSystemPrompt] = useState("");
-  const systemPromptDirty = systemPromptDraft !== savedSystemPrompt;
-  function saveSystemPrompt() {
-    setSystemPrompt(systemPromptDraft);
-    setSavedSystemPrompt(systemPromptDraft);
-  }
-  useEffect(() => {
-    const prompt = getSystemPrompt();
-    setSystemPromptDraft(prompt);
-    setSavedSystemPrompt(prompt);
-  }, []);
-  return { systemPromptDraft, setSystemPromptDraft, systemPromptDirty, saveSystemPrompt };
+  const { fields, saved, set, load, saveAll } = useSavedFields({ prompt: "" }, { save: ({ prompt = "" }) => setSystemPrompt(prompt) });
+  useEffect(() => load({ prompt: getSystemPrompt() }), [load]);
+  return {
+    systemPromptDraft: fields.prompt,
+    setSystemPromptDraft: (value: string) => set("prompt", value),
+    systemPromptDirty: fields.prompt !== saved.prompt,
+    saveSystemPrompt: () => void saveAll(),
+  };
 }
 
 export type SystemPromptSettings = ReturnType<typeof useSystemPromptSettings>;
@@ -38,6 +33,7 @@ export function SystemPromptSection({ settings }: { settings: SystemPromptSettin
         rows={4}
         value={systemPromptDraft}
         onChange={(e) => setSystemPromptDraft(e.target.value)}
+        onBlur={saveSystemPrompt}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();

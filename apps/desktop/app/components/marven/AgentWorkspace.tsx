@@ -1055,6 +1055,7 @@ export function AgentWorkspace({
                 />
               ) : showGitPanel && workspaceRoot ? (
                 <GitPanel
+                  key={workspaceRoot}
                   workspaceRoot={workspaceRoot}
                   provider={provider as AIProvider}
                   model={model}
