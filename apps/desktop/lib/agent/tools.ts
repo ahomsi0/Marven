@@ -13,6 +13,7 @@ import { sanitizedChildEnv } from "./sanitizedEnv";
 import { untrustedBlock } from "./untrusted";
 import { searchText } from "@/lib/textSearch";
 import { isLongRunningServerCommand, killProcessTree, registerAgentProcess } from "./agentProcesses";
+import { shellInvocation } from "@/lib/shellInvocation";
 import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch, unescapeModelString } from "./applyPatch";
 
 const GIT_MUTATION_TOOLS = new Set(["git_commit", "git_branch", "git_checkout"]);
@@ -511,17 +512,6 @@ async function snapshotOpenPorts(ports: number[]): Promise<Set<number>> {
   return new Set(results.filter((r) => r.open).map((r) => r.p));
 }
 
-// Pick an interpreter that exists on the host. On Unix we use `sh -c`, on
-// Windows we use `cmd.exe /d /s /c` — sh is not installed by default and the
-// previous hardcoded "sh" call simply failed silently on Windows, leaving
-// `npm start` and friends unable to launch from the agent.
-function shellInvocation(command: string): { shell: string; args: string[] } {
-  if (process.platform === "win32") {
-    return { shell: process.env.ComSpec || "cmd.exe", args: ["/d", "/s", "/c", command] };
-  }
-  return { shell: "sh", args: ["-c", command] };
-}
-
 const COMMAND_HEAD_LIMIT = 3000;
 const COMMAND_TAIL_LIMIT = 5000;
 // After the shell exits, wait this long for 'close' (pipes drained). If a
@@ -555,10 +545,11 @@ export async function streamShellCommand(
     let settled = false;
     let exitCode: number | null = null;
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
-    const { shell, args } = shellInvocation(command);
+    const { shell, args, options } = shellInvocation(command);
     // detached → own process group (Unix), so a timeout can kill the shell
     // AND everything it spawned. We still wait for it; it isn't unref'd.
     const child = spawn(shell, args, {
+      ...options,
       cwd,
       windowsHide: true,
       env: sanitizedChildEnv(),

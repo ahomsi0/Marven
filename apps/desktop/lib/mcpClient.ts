@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "child_process";
 import type { MCPServer, ToolDefinition, ToolPropertyDef } from "@/types";
+import { killProcessTree } from "./agent/agentProcesses";
+import { shellInvocation } from "./shellInvocation";
 import { sanitizedChildEnv } from "./agent/sanitizedEnv";
 
 interface MCPTool {
@@ -63,13 +65,14 @@ class MCPClient {
         clearTimeout(req.timer);
         req.reject(new Error("MCP server restarted"));
       }
-      existing.process.kill();
+      killProcessTree(existing.process, "SIGTERM");
       this.servers.delete(server.id);
     }
 
-    const shell = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "sh";
-    const shellArgs = process.platform === "win32" ? ["/d", "/s", "/c", server.command] : ["-c", server.command];
-    const proc = spawn(shell, shellArgs, {
+    const { shell, args, options } = shellInvocation(server.command);
+    const proc = spawn(shell, args, {
+      ...options,
+      windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
       env: sanitizedChildEnv(),
     });
@@ -134,7 +137,7 @@ class MCPClient {
         clientInfo: { name: "marven", version: "1.0.0" },
       });
     } catch (err) {
-      try { this.servers.get(server.id)?.process.kill(); } catch {}
+      killProcessTree(proc, "SIGTERM");
       this.servers.delete(server.id);
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(`MCP initialize failed: ${msg}${stderrOutput ? `\nServer stderr: ${stderrOutput.slice(0, 500)}` : ""}`);
@@ -158,7 +161,7 @@ class MCPClient {
         clearTimeout(req.timer);
         req.reject(new Error("The server was stopped."));
       }
-      entry.process.kill();
+      killProcessTree(entry.process, "SIGTERM");
     }
   }
 
