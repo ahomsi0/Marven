@@ -133,8 +133,46 @@ function recoverFailedGeneration(errorBody: string): ProviderStepResult | null {
     if (narrated) {
       return { type: "tool_call", callId: `groq-fallback-${Date.now()}`, tool: narrated.tool, args: narrated.args };
     }
+    // A tool that doesn't exist (gpt-oss makes some up, like
+    // "repo_browser.open_file"). Passed on, so the loop tells the model instead
+    // of the whole run ending. Tool names can't have dots in the next request.
+    const made = JSON.parse(raw) as { name?: unknown; arguments?: unknown } | null;
+    if (typeof made?.name === "string" && made.name) {
+      const args = made.arguments && typeof made.arguments === "object" && !Array.isArray(made.arguments) ? made.arguments as Record<string, unknown> : {};
+      return { type: "tool_call", callId: `groq-fallback-${Date.now()}`, tool: made.name.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64), args };
+    }
   } catch { /* not JSON */ }
   return null;
+}
+
+const DEFAULT_RATE_LIMIT_WAIT_MS = 6_000;
+/** Longer than this isn't a pause but a used-up allowance: say so instead of waiting. */
+const MAX_RATE_LIMIT_WAIT_MS = 90_000;
+
+/** What Groq says about a refused request: how long to wait, and which allowance ran out. */
+function readRateLimit(errorBody: string, retryAfter: string | null): { waitMs: number; limit: string } {
+  let message = "";
+  try {
+    message = String(JSON.parse(errorBody)?.error?.message ?? "");
+  } catch { /* not JSON */ }
+  // "Please try again in 14m24s", "in 7.66s", "in 1h2m3.5s", "in 430ms"
+  const units: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1_000, ms: 1 };
+  const wait = message.match(/try again in ((?:[\d.]+(?:ms|h|m|s))+)/i)?.[1] ?? "";
+  let waitMs = 0;
+  for (const [, amount, unit] of wait.matchAll(/([\d.]+)(ms|h|m|s)/gi)) waitMs += parseFloat(amount) * units[unit.toLowerCase()];
+  if (!waitMs && Number(retryAfter) > 0) waitMs = Number(retryAfter) * 1_000;
+  const limit = message.match(/\b(requests|tokens) per (minute|hour|day)\b[^:]*: Limit (\d+(?:,\d+)*)/i);
+  return {
+    waitMs: waitMs ? Math.ceil(waitMs) + 500 : DEFAULT_RATE_LIMIT_WAIT_MS,
+    limit: limit ? `${limit[3]} ${limit[1].toLowerCase()} per ${limit[2].toLowerCase()}` : "",
+  };
+}
+
+function rateLimitMessage(model: string, waitMs: number, limit: string): string {
+  const minutes = Math.ceil(waitMs / 60_000);
+  const when = waitMs <= MAX_RATE_LIMIT_WAIT_MS ? "in a moment" : minutes < 120 ? `in about ${minutes} minutes` : `in about ${Math.round(minutes / 60)} hours`;
+  const why = limit ? `your Groq plan allows ${limit} for ${model}, and they are used up` : `Groq isn't taking more requests for ${model} right now`;
+  return `Rate limit reached: ${why}. Try again ${when}, or choose another model.`;
 }
 
 export async function groqAgentStep(
@@ -172,19 +210,11 @@ export async function groqAgentStep(
   if (!res.ok) {
     const text = await res.text().catch(() => "");
 
-    if (res.status === 429 && _attempt < 3) {
-      let waitMs = 6_000;
-      try {
-        const parsed = JSON.parse(text);
-        const msg: string = parsed?.error?.message ?? "";
-        const match = msg.match(/try again in ([\d.]+)s/i);
-        if (match) waitMs = Math.ceil(parseFloat(match[1]) * 1000) + 500;
-      } catch { /* ignore */ }
+    if (res.status === 429) {
+      const { waitMs, limit } = readRateLimit(text, res.headers.get("retry-after"));
+      if (_attempt >= 3 || waitMs > MAX_RATE_LIMIT_WAIT_MS) throw new Error(rateLimitMessage(model, waitMs, limit));
       await sleep(waitMs, signal);
       return groqAgentStep(messages, tools, model, signal, onText, onUsage, _attempt + 1);
-    }
-    if (res.status === 429) {
-      throw new Error("Rate limit reached. Too many retries — try again in a moment.");
     }
 
     if (res.status === 400) {

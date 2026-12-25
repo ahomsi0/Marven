@@ -66,6 +66,11 @@ export function planApplyPatch(content: string, edits: PatchEdit[], displayPath:
             : `#${i + 1}: rewrote ${search.length} chars`,
     );
   }
+  // Some models send the current text as its own replacement. Told "ok", they
+  // think the edit is done and move on.
+  if (next === content) {
+    return { ok: false, error: `apply_patch changed nothing: 'replace' is the same as the text already in ${displayPath}. Put the NEW code in 'replace' and send it again.` };
+  }
   return { ok: true, content: next, summaries };
 }
 
