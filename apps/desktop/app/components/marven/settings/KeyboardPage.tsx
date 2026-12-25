@@ -7,6 +7,11 @@ import {
   loadKeybindings,
   saveKeybindings,
   resetKeybindings,
+  bindingUsing,
+  formatBinding,
+  isMacPlatform,
+  isUsableCombo,
+  parseCombo,
 } from "@/lib/keybindings";
 
 function formatKeyEvent(e: KeyboardEvent): string {
@@ -29,12 +34,15 @@ export function KeyboardPage() {
   // Keyboard bindings state
   const [kbOverrides, setKbOverrides] = useState<Record<string, string>>(loadKeybindings);
   const [capturingId, setCapturingId] = useState<string | null>(null);
+  // Why the last keys pressed weren't accepted.
+  const [problem, setProblem] = useState("");
 
   return (
     <div className="space-y-3">
+      <p role="alert" className="text-[12px] text-[var(--m-danger)] empty:hidden">{problem}</p>
       <div className="rounded-lg border border-[var(--m-border-subtle)] overflow-hidden">
         {DEFAULT_KEYBINDINGS.map((kb, i) => {
-          const current = kbOverrides[kb.id] ?? kb.defaultKey;
+          const current = formatBinding(kb.id, isMacPlatform(), kbOverrides);
           const isOverridden = Boolean(kbOverrides[kb.id]);
           const isCapturing = capturingId === kb.id;
 
@@ -57,6 +65,7 @@ export function KeyboardPage() {
                 type="button"
                 title={isCapturing ? tr("settings.keyboard.capturing") : tr("settings.keyboard.reassign")}
                 onClick={() => {
+                  setProblem("");
                   if (isCapturing) {
                     setCapturingId(null);
                     return;
@@ -78,6 +87,20 @@ export function KeyboardPage() {
                     return;
                   }
                   const combo = formatKeyEvent(e.nativeEvent);
+                  const parsed = parseCombo(combo, isMacPlatform());
+                  if (!parsed || !isUsableCombo(parsed)) {
+                    setProblem(tr("settings.keyboard.needsModifier"));
+                    return;
+                  }
+                  const taken = bindingUsing(parsed, kb.id, isMacPlatform(), kbOverrides);
+                  if (taken) {
+                    setProblem(tr("settings.keyboard.taken", {
+                      keys: combo,
+                      action: trAny(`settings.keyboard.actions.${taken.id}`, { defaultValue: taken.label }),
+                    }));
+                    return;
+                  }
+                  setProblem("");
                   const next = { ...kbOverrides, [kb.id]: combo };
                   setKbOverrides(next);
                   saveKeybindings(next);

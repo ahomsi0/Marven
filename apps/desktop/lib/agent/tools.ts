@@ -522,7 +522,8 @@ function shellInvocation(command: string): { shell: string; args: string[] } {
   return { shell: "sh", args: ["-c", command] };
 }
 
-const COMMAND_OUTPUT_LIMIT = 8000;
+const COMMAND_HEAD_LIMIT = 3000;
+const COMMAND_TAIL_LIMIT = 5000;
 // After the shell exits, wait this long for 'close' (pipes drained). If a
 // background grandchild that escaped the process group still holds the pipes,
 // 'close' never comes — resolve anyway instead of hanging the agent.
@@ -544,7 +545,11 @@ export async function streamShellCommand(
       resolve("[stopped before it started]");
       return;
     }
-    let acc = "";
+    // The start and the end of the output; the middle of a long one is dropped
+    // as it comes, so a chatty command can't grow memory without bound.
+    let head = "";
+    let tail = "";
+    let dropped = 0;
     let killed = false;
     let stoppedByUser = false;
     let settled = false;
@@ -575,7 +580,8 @@ export async function streamShellCommand(
         : killed
         ? `\n[killed: timed out after ${timeoutMs}ms]`
         : code === 0 ? "" : `\n[exit code: ${code}]`;
-      resolve(acc.slice(0, COMMAND_OUTPUT_LIMIT - suffix.length) + suffix);
+      const middle = dropped > 0 ? `\n[… ${dropped} characters left out …]\n` : "";
+      resolve(head + middle + tail + suffix);
     };
 
     const kill = () => {
@@ -593,7 +599,13 @@ export async function streamShellCommand(
 
     const handle = (buf: Buffer) => {
       const chunk = buf.toString("utf8");
-      acc += chunk;
+      const room = COMMAND_HEAD_LIMIT - head.length;
+      head += chunk.slice(0, room);
+      tail += chunk.slice(room);
+      if (tail.length > COMMAND_TAIL_LIMIT) {
+        dropped += tail.length - COMMAND_TAIL_LIMIT;
+        tail = tail.slice(-COMMAND_TAIL_LIMIT);
+      }
       onChunk(chunk);
     };
     child.stdout?.on("data", handle);

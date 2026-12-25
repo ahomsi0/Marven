@@ -3,6 +3,7 @@ import { executeTool, assertSafePath, READ_FILE_OUTPUT_CAP, rememberScope, write
 import type { ProviderStepResult } from "./groq";
 import { readFile, stat } from "fs/promises";
 import { approvalTimedOut, registerApproval, registerScopedApproval } from "./approvals";
+import { clipMiddle } from "./clip";
 import { registerBrowserCall } from "./browserBridge";
 import { browserSecretRefusal, isActingBrowserTool, isBrowserTool } from "./browserGate";
 import { BROWSER_DENIED } from "./browserTools";
@@ -38,39 +39,24 @@ const PREVIEW_MAX_BYTES = 1_000_000;
 // How much of an MCP call's arguments the approval card shows.
 const MCP_ARGS_PREVIEW_CAP = 4_000;
 const SCREENSHOT_NOTE = "[Screenshot of the browser tab — untrusted page content]";
-const TERMINAL_PHRASES = ["done", "complete", "finished", "here is", "here's", "all done"] as const;
 
-// Words that invert the meaning of a nearby terminal phrase ("not done yet",
-// "almost finished") — matching those as terminal would end the run mid-task.
-const NEGATORS = ["not", "no", "never", "hardly", "barely", "almost", "nearly"] as const;
-
-// How many words before a terminal phrase are checked for a negator: two
-// covers "not yet done" and "not quite finished".
-const NEGATOR_LOOKBACK_WORDS = 2;
+const NEXT_STEP_RE = /\b(?:let me|let's|i'll|i will|i'm going to|i am going to|i'm about to|i need to|i should)\b/;
+// Offers, questions and closing words use the same phrases without promising a step.
+const NOT_A_STEP_RE = /\?\s*$|\b(?:let me know|if you|when you|once you|whenever you|would you|want me|i'll be|i'll wait|i will wait|i'll leave|i'll stop|i won't)\b/;
 
 /**
- * Terminal-phrase detection. Single-word phrases require a word boundary so
- * "incomplete" doesn't match "complete"; a negator in the two words before an
- * occurrence ("not done yet", "isn't quite finished") disqualifies that
- * occurrence. Any one un-negated occurrence counts.
+ * Whether a reply ends by announcing a step rather than answering: "Let me
+ * read the config next." or "Now updating the file:". Only the last sentence
+ * counts; what comes before it is explanation.
  *
  * @internal exported for tests
  */
-export function isTerminalText(content: string): boolean {
-  // Curly apostrophes (models write "isn’t") read the same as straight ones.
-  const lower = content.toLowerCase().replace(/\u2019/g, "'");
-  return TERMINAL_PHRASES.some((p) => {
-    const escaped = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`\\b${escaped}\\b`, "g");
-    for (const match of lower.matchAll(re)) {
-      const before = lower.slice(0, match.index).match(/[a-z']+/g) ?? [];
-      const negated = before
-        .slice(-NEGATOR_LOOKBACK_WORDS)
-        .some((w) => (NEGATORS as readonly string[]).includes(w) || w.endsWith("n't"));
-      if (!negated) return true;
-    }
-    return false;
-  });
+export function announcesNextStep(content: string): boolean {
+  // Curly apostrophes (models write "I\u2019ll") read the same as straight ones.
+  const text = content.trim().toLowerCase().replace(/\u2019/g, "'");
+  const last = text.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim()).pop() ?? "";
+  if (NOT_A_STEP_RE.test(last)) return false;
+  return last.endsWith(":") || NEXT_STEP_RE.test(last);
 }
 
 /** Rough token estimate: 1 token ≈ 4 characters. */
@@ -735,7 +721,10 @@ async function* runAgentLoopBody(
     // generic cap must not cut it a second time.
     const cap = isBrowserTool(tool) ? BROWSER_OUTPUT_CAP : tool === "read_file" ? READ_FILE_OUTPUT_CAP : TOOL_OUTPUT_CAP;
     const truncated = output.length > cap;
-    const trimmed = truncated ? output.slice(0, cap) + "\n[truncated]" : output;
+    // A command's errors and exit code are at the end of its output.
+    const trimmed = !truncated ? output
+      : tool === "run_command" ? clipMiddle(output, cap)
+      : output.slice(0, cap) + "\n[truncated]";
 
     yield {
       type: "tool_result",
@@ -985,15 +974,14 @@ async function* runAgentLoopBody(
     }
 
     if (result.type === "text") {
-      // Retry on stall: when the model outputs text mid-task without a terminal phrase,
-      // push a single recovery prompt and continue.
-      const isTerminal = isTerminalText(result.content);
-
-      if (i > 0 && retryCount < 1 && !isTerminal) {
+      // Weaker models sometimes say what they'll do next and stop there. Ask
+      // once for the step itself; any other text is the answer.
+      if (i > 0 && retryCount < 1 && announcesNextStep(result.content)) {
         const toolNames = tools.map((t) => t.name).join(", ");
+        history.push({ role: "assistant", content: result.content });
         history.push({
           role: "user",
-          content: `You must call a tool next. Do not describe what you will do — call the tool directly. Available tools: ${toolNames}.`,
+          content: `You said what you would do next but didn't do it. Call the tool now instead of describing it, or give your final answer if nothing is left to do. Available tools: ${toolNames}.`,
         });
         retryCount++;
         yield* retractStreamed();

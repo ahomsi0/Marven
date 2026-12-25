@@ -430,6 +430,11 @@ export function useAgentStream({
           return;
         }
 
+        if (event.type === "notice") {
+          updateLastAssistant((msg) => ({ ...msg, content: `${msg.content}> ${event.message}\n\n` }));
+          return;
+        }
+
         if (event.type === "model_fallback") {
           const note = `\n\n> ⚡ ${event.from} was unavailable (${event.reason}) — continuing with **${event.to}**.\n`;
           completionChars += note.length;

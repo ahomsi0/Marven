@@ -83,6 +83,7 @@ const ar: Shape<typeof en> = {
     exportConversation: "تصدير المحادثة بصيغة Markdown",
   },
   chat: {
+    memoryNotSaved: "تعذّر حفظ ذلك في الذاكرة.",
     emptyTitle: "على ماذا نعمل اليوم؟",
     emptyHint: "اسأل، أو الصق، أو أرفق ملفًا، أو استخدم تعليمة محفوظة.",
     errorUnreachable:

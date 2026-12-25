@@ -278,7 +278,7 @@ export function useCompanionBrain(options: Options) {
         project: [],
         conversation: [],
         legacy: loadMemories(),
-      });
+      }, { actions: !custom && "mini-me" });
       const body: ChatRequest = {
         messages: [...historyRef.current, { role: "user", content: prompt }],
         model,

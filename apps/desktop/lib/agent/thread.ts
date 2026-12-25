@@ -1,7 +1,7 @@
 // lib/agent/thread.ts — pure helpers for the client-side agent message thread
 // (used by hooks/useAgentStream). No Node or React imports: runs in the browser.
 
-import type { AgentMessage, ImageAttachment } from "@/types";
+import type { AgentMessage, ImageAttachment, ToolCallState } from "@/types";
 
 export const SUMMARIZE_THRESHOLD = 30; // auto-summarize when thread exceeds this many messages
 export const KEEP_RECENT = 10; // always keep this many recent messages uncompressed
@@ -26,7 +26,7 @@ export function summarizeInput(oldMessages: AgentMessage[]): Array<{ role: "user
       role: m.role,
       content: m.isSummary
         ? `[Summary of the conversation before this point]\n${m.content}`
-        : m.content || (m.toolCalls?.length ? `[Used tools: ${m.toolCalls.map((tc) => tc.tool).join(", ")}]` : ""),
+        : withRecord(m, turnRecord(m.toolCalls)),
     }))
     .filter((m) => m.content);
 }
@@ -46,6 +46,53 @@ export function condenseWindow(
   };
 }
 
+/** Room for the record of one turn, and for all of them together. */
+const TURN_RECORD_CHARS = 4_000;
+const ALL_RECORDS_CHARS = 20_000;
+/** Text from a page or another service: untrusted, so it isn't carried into later turns. */
+const OUTSIDE_TEXT = /^(?:browser_|fetch_url$|web_search$)|__/;
+
+function callSubject(tc: ToolCallState): string {
+  const a = tc.args ?? {};
+  const value = a.path ?? a.command ?? a.query ?? a.url ?? a.message;
+  const text = typeof value === "string" ? value : Object.keys(a).length ? JSON.stringify(a) : "";
+  return text.replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+function callOutcome(tc: ToolCallState): string {
+  if (tc.status === "rejected") return "the user said no";
+  const output = (tc.output ?? "").trim();
+  const commandFailed = tc.tool === "run_command" && /\[(?:exit code|killed):/.test(output.slice(-80));
+  const failed = tc.status === "error" || commandFailed;
+  if (OUTSIDE_TEXT.test(tc.tool) || !output) return failed ? "failed" : "done";
+  // A command's result is at the end; a tool's own message is its first line.
+  if (tc.tool === "run_command") return `${failed ? "failed" : "done"}, output ended: ${output.slice(-400)}`;
+  if (failed || /^(?:write_file|apply_patch|delete_file|git_)/.test(tc.tool)) {
+    return `${failed ? "failed: " : ""}${output.split("\n")[0].slice(0, 200)}`;
+  }
+  return "done";
+}
+
+/**
+ * What the agent did in an earlier turn: every call with its target and how it
+ * went. Without it, "continue" starts from a list of tool names.
+ */
+export function turnRecord(toolCalls: ToolCallState[] | undefined, limit = TURN_RECORD_CHARS): string {
+  const calls = (toolCalls ?? []).filter((tc) => tc.tool !== "__plan__");
+  if (calls.length === 0) return "";
+  const lines = calls.map((tc) => `- ${[tc.tool, callSubject(tc)].filter(Boolean).join(" ")}: ${callOutcome(tc)}`);
+  // The latest steps matter most: drop the oldest until it fits.
+  let from = 0;
+  let size = lines.reduce((n, l) => n + l.length + 1, 0);
+  while (size > limit && from < lines.length - 1) size -= lines[from++].length + 1;
+  const skipped = from > 0 ? `\n- (${from} earlier steps not listed)` : "";
+  return `[Record of the tools you used in this turn. File contents are not included: read a file again before changing it.${skipped}\n${lines.slice(from).join("\n")}]`;
+}
+
+function withRecord(m: AgentMessage, record: string): string {
+  return [m.content, record].filter((s) => s?.trim()).join("\n\n");
+}
+
 export interface WireHistoryRow {
   role: "user" | "assistant";
   content: string;
@@ -57,15 +104,18 @@ export interface WireHistoryRow {
  * pair of the current turn — the stream route appends the prompt itself.
  */
 export function buildWireHistory(activeMessages: AgentMessage[]): WireHistoryRow[] {
-  return activeMessages
-    .slice(0, Math.max(0, activeMessages.length - 2))
+  const earlier = activeMessages.slice(0, Math.max(0, activeMessages.length - 2));
+  // Newest turns first, so a long thread keeps the records that matter now.
+  const records = new Map<AgentMessage, string>();
+  let room = ALL_RECORDS_CHARS;
+  for (const m of [...earlier].reverse()) {
+    const record = m.role === "assistant" ? turnRecord(m.toolCalls, Math.min(TURN_RECORD_CHARS, Math.max(0, room))) : "";
+    room -= record.length;
+    if (record) records.set(m, room > 0 ? record : `[Used tools: ${m.toolCalls!.map((tc) => tc.tool).join(", ")}]`);
+  }
+  return earlier
     .map((m) => {
-      const content =
-        m.role === "assistant"
-          ? (m.content || (m.toolCalls?.length
-            ? `[Used tools: ${m.toolCalls.map((tc) => tc.tool).join(", ")}]`
-            : ""))
-          : (m.content || "");
+      const content = withRecord(m, records.get(m) ?? "");
       const row: WireHistoryRow = { role: m.role, content };
       if (m.role === "user" && m.attachments?.length) {
         row.attachments = m.attachments;

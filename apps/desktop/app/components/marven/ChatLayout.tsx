@@ -297,7 +297,7 @@ export function ChatLayout({
   const [browserOpen, setBrowserOpen] = useState(false);
   const [browserExpanded, setBrowserExpanded] = useState(false);
   const [convSearchOpen, setConvSearchOpen] = useState(false);
-  // App-wide command palette (⌘⇧P by default, remappable in Settings → Keyboard).
+  // App-wide command palette (⌘⇧P) and Settings (⌘,): remappable in Settings → Keyboard.
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   // Agent mode publishes its workspace commands here for the palette.
@@ -316,10 +316,17 @@ export function ChatLayout({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey && !e.ctrlKey && !e.altKey) return;
-      const combo = getBindingCombo("command-palette", isMacPlatform(), loadKeybindings());
-      if (combo && eventMatchesCombo(e, combo)) {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const pressed = (id: string) => {
+        const combo = getBindingCombo(id, isMacPlatform(), loadKeybindings());
+        return combo !== null && eventMatchesCombo(e, combo);
+      };
+      if (pressed("command-palette")) {
         e.preventDefault();
         setPaletteOpen(true);
+      } else if (pressed("open-settings")) {
+        e.preventDefault();
+        setSettingsOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -468,8 +475,7 @@ export function ChatLayout({
         id: "open-settings",
         group: general,
         label: t("palette.commands.openSettings"),
-        // ⌘, is only wired up inside the agent workspace.
-        keybinding: mode === "agent" ? formatBinding("open-settings", isMac) : undefined,
+        keybinding: formatBinding("open-settings", isMac, loadKeybindings()),
         action: () => setSettingsOpen(true),
       },
       {

@@ -81,6 +81,7 @@ const en = {
     exportConversation: "Export conversation as Markdown",
   },
   chat: {
+    memoryNotSaved: "That couldn't be saved to memory.",
     emptyTitle: "What are we working through?",
     emptyHint: "Ask, paste, attach, or use a saved prompt.",
     errorUnreachable:

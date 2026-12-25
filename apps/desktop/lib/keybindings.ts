@@ -4,6 +4,8 @@ export interface Keybinding {
   id: string;
   label: string;
   defaultKey: string;
+  /** The default off macOS, where reading "⌘" as Ctrl doesn't work out. */
+  defaultKeyOther?: string;
   defaultMod: boolean;
   defaultShift: boolean;
   defaultAlt: boolean;
@@ -56,6 +58,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
     id: "toggle-chat",
     label: "Toggle Chat",
     defaultKey: "⌃⌘I",
+    defaultKeyOther: "Ctrl+Alt+I",
     defaultMod: true,
     defaultShift: false,
     defaultAlt: false,
@@ -166,6 +169,13 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
 
 const STORAGE_KEY = "marven-keybindings";
 
+/** Sent on `window` when a shortcut changes, so labels showing it can update. */
+export const KEYBINDINGS_EVENT = "marven:keybindings";
+
+function announceChange(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(KEYBINDINGS_EVENT));
+}
+
 /** Returns only overridden bindings (empty object = all defaults). */
 export function loadKeybindings(): Record<string, string> {
   if (typeof localStorage === "undefined") return {};
@@ -182,12 +192,14 @@ export function loadKeybindings(): Record<string, string> {
 export function saveKeybindings(overrides: Record<string, string>): void {
   if (typeof localStorage === "undefined") return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(overrides));
+  announceChange();
 }
 
 /** Clears all overrides, restoring defaults. */
 export function resetKeybindings(): void {
   if (typeof localStorage === "undefined") return;
   localStorage.removeItem(STORAGE_KEY);
+  announceChange();
 }
 
 // ─── Matching key events against (possibly remapped) bindings ───────────────
@@ -232,7 +244,8 @@ export function getBindingCombo(id: string, isMac: boolean, overrides: Record<st
   const override = overrides[id];
   if (override) return parseCombo(override, isMac);
   const def = DEFAULT_KEYBINDINGS.find((kb) => kb.id === id);
-  return def ? parseCombo(def.defaultKey, isMac, true) : null;
+  if (!def) return null;
+  return !isMac && def.defaultKeyOther ? parseCombo(def.defaultKeyOther, isMac) : parseCombo(def.defaultKey, isMac, true);
 }
 
 type KeyEventLike = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
@@ -263,6 +276,17 @@ export function formatCombo(combo: KeyCombo, isMac: boolean): string {
 export function formatBinding(id: string, isMac: boolean, overrides: Record<string, string> = {}): string {
   const combo = getBindingCombo(id, isMac, overrides);
   return combo ? formatCombo(combo, isMac) : "";
+}
+
+/** Whether a press can be a shortcut: a plain letter would fire while typing. */
+export function isUsableCombo(combo: KeyCombo): boolean {
+  return combo.meta || combo.ctrl || combo.alt || /^f\d{1,2}$/.test(combo.key);
+}
+
+/** The other binding that already uses this combo, or null. */
+export function bindingUsing(combo: KeyCombo, exceptId: string, isMac: boolean, overrides: Record<string, string>): Keybinding | null {
+  const label = formatCombo(combo, isMac);
+  return DEFAULT_KEYBINDINGS.find((kb) => kb.id !== exceptId && formatBinding(kb.id, isMac, overrides) === label) ?? null;
 }
 
 export function isMacPlatform(): boolean {

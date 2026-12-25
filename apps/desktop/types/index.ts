@@ -258,6 +258,7 @@ export type AgentEventType =
   | "text_retract"
   | "usage"
   | "model_fallback"
+  | "notice"
   | "done"
   | "error";
 
@@ -274,6 +275,8 @@ export type AgentEvent =
   /** Real token counts for one model call, as the provider reported them. `model` is "provider/model". */
   | { type: "usage"; model: string; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number }
   | { type: "model_fallback"; from: string; to: string; reason: string }
+  /** Something the user should know about this run, e.g. a connector that isn't available. */
+  | { type: "notice"; message: string }
   | { type: "done"; toolCallCount: number }
   | { type: "error"; code: string; message: string; suggestions?: string[] };
 

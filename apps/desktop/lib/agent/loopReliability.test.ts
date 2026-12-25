@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { isTerminalText, runAgentLoop } from "./loop";
+import { announcesNextStep, runAgentLoop } from "./loop";
 import { registerApproval } from "./approvals";
 import { streamShellCommand } from "./tools";
 import type { AgentEvent, InternalMessage, ToolDefinition } from "@/types";
@@ -16,30 +16,59 @@ async function collect(gen: AsyncGenerator<AgentEvent>): Promise<AgentEvent[]> {
   return out;
 }
 
-describe("isTerminalText", () => {
+describe("announcesNextStep", () => {
   it.each([
-    "Done.",
-    "All done — the tests pass.",
-    "Here is the updated file.",
-    "Here's what changed.",
-    "The refactor is complete.",
-    "I'm not sure about the name, but the change is done.",
-  ])("treats %j as finished", (text) => {
-    expect(isTerminalText(text)).toBe(true);
-  });
+    "Let me read the config next.",
+    "Not finished: next I'll update the tests.",
+    "The file exists. I\u2019m going to edit it now.",
+    "Now I'll add the route:",
+  ])("%s", (text) => expect(announcesNextStep(text)).toBe(true));
 
   it.each([
-    "I am not done yet.",
-    "Not finished: next I'll update the tests.",
-    "The migration is almost complete.",
-    "It isn't done yet, the build still fails.",
-    "It isn’t finished yet.",
-    "We're not quite done.",
-    "Not yet done, still reading files.",
-    "This is incomplete.",
-    "Let me read the config next.",
-  ])("does not treat %j as finished", (text) => {
-    expect(isTerminalText(text)).toBe(false);
+    "The port is set in config.ts, line 12.",
+    "It uses SQLite. Tests run with Vitest.",
+    "Let me explain: the cache is keyed by path.\n\nThat is why it was stale.",
+    "The build still fails because the key is missing.",
+    "I updated both files. Let me know if you want more.",
+    "Should I also change the tests?",
+    "If you agree, I'll rename it.",
+    "تم تحديث الملف.",
+  ])("not: %s", (text) => expect(announcesNextStep(text)).toBe(false));
+
+  it("ends the run with a plain answer after a tool, and asks once for an announced step", async () => {
+    const call = { type: "tool_call", callId: "c", tool: "echo", args: { text: "x" } };
+    const run = async (...texts: string[]) => {
+      const step = vi.fn().mockResolvedValueOnce(call);
+      for (const content of texts) step.mockResolvedValueOnce({ type: "text", content });
+      const events = await collect(runAgentLoop({
+        messages: [{ role: "user", content: "which port?" }], tools: [echoTool], workspaceRoot: "/tmp",
+        providerStep: step, executeToolFn: async () => "ok",
+      }));
+      return { calls: step.mock.calls.length, text: events.flatMap((e) => (e.type === "text_delta" ? [e.delta] : [])).join("") };
+    };
+    expect(await run("The port is 3000.")).toEqual({ calls: 2, text: "The port is 3000." });
+    expect(await run("Let me check the port.", "It is 3000.")).toEqual({ calls: 3, text: "It is 3000." });
+  });
+});
+
+describe("long command output", () => {
+  it("keeps the start, the error at the end and the exit code", async () => {
+    const script = "echo START; i=0; while [ $i -lt 3000 ]; do echo filler-line-$i; i=$((i+1)); done; echo 'Error: missing key'; exit 3";
+    const raw = process.platform === "win32" ? null : await streamShellCommand(script, process.cwd(), () => {});
+    if (raw === null) return;
+    expect(raw.length).toBeLessThan(8_200);
+    const step = vi.fn()
+      .mockResolvedValueOnce({ type: "tool_call", callId: "c", tool: "run_command", args: { command: script } })
+      .mockResolvedValueOnce({ type: "text", content: "It failed." });
+    const events = await collect(runAgentLoop({
+      messages: [{ role: "user", content: "go" }], tools: [echoTool], workspaceRoot: "/tmp",
+      providerStep: step, executeToolFn: async () => raw, safetyProfile: "trusted",
+    }));
+    const result = events.find((e) => e.type === "tool_result") as { output: string };
+    expect(result.output).toMatch(/^START/);
+    expect(result.output).toMatch(/characters left out/);
+    expect(result.output).toMatch(/Error: missing key\s+\[exit code: 3\]$/);
+    expect(result.output.length).toBeLessThan(4_100);
   });
 });
 
