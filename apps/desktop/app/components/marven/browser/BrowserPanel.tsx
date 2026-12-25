@@ -169,7 +169,7 @@ export function BrowserPanel({ expanded, resizing = false, onToggleExpand, onClo
       )}
 
       {/* The native page view is positioned over this element. */}
-      <div ref={viewportRef} className="relative min-h-0 flex-1">
+      <div ref={viewportRef} data-browser-viewport className="relative min-h-0 flex-1">
         {!bridge && (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <GlobeIcon className="h-8 w-8 text-[var(--m-text-faint)]" />
