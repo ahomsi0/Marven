@@ -16,7 +16,8 @@ import { useNotchStatus } from "@/hooks/useNotchStatus";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { useAgentStream } from "@/hooks/useAgentStream";
 import { speak, stopSpeaking } from "@/lib/speak";
-import { getRequireWriteApproval } from "@/lib/agentSettings";
+import { useApprovalNotification } from "./page/useApprovalNotification";
+import { callSummary, waitingCall } from "@/lib/pendingApproval";
 import { ChatLayout } from "@/app/components/marven/ChatLayout";
 import { SetupModal } from "@/app/components/marven/SetupModal";
 import { WhatsNewCard } from "@/app/components/marven/WhatsNewCard";
@@ -277,15 +278,14 @@ export default function Home() {
   const {
     planMode,
     liteAgentMode,
-    agentSafetyProfile,
     agentSettingsLoaded,
-    workspaceTrusted,
+    agentAccess,
     agentAutoVerifyEnabled,
     agentAutoVerifyCommands,
     agentAutoFixEnabled,
     inlineCompletionSettings,
     handlePlanModeChange,
-    handleWorkspaceTrustChange,
+    changeAgentAccess,
   } = useAgentSettings(workspaceRoot);
 
   const {
@@ -293,6 +293,7 @@ export default function Home() {
     isRunning: agentStreamIsRunning,
     error: agentStreamError,
     send: agentStreamSend,
+    resumeBlocked: agentStreamResumeBlocked,
     stop: agentStreamStop,
     clearMessages: agentStreamClearMessages,
     updateMessages: agentStreamUpdateMessages,
@@ -308,10 +309,9 @@ export default function Home() {
     conversationId: activeConversationId,
     memory: buildMemoryContext(memories) || undefined,
     mcpServers,
-    requireWriteApproval: getRequireWriteApproval(),
     planMode,
     liteAgentMode,
-    safetyProfile: workspaceTrusted ? agentSafetyProfile : "read-only",
+    safetyProfile: agentAccess,
     autoVerifyEnabled: agentAutoVerifyEnabled,
     autoVerifyCommands: agentAutoVerifyCommands,
     autoFixEnabled: agentAutoFixEnabled,
@@ -387,6 +387,18 @@ export default function Home() {
 
   // ── Background task notifications ─────────────────────────────────────────
   useAgentRunNotification(agentStreamIsRunning);
+  const waitingApproval = waitingCall(agentStreamMessages, agentStreamIsRunning);
+  useApprovalNotification(waitingApproval, workspaceRoot?.split(/[\\/]/).filter(Boolean).pop() ?? "");
+
+  /** The read-only card's button: allow edits (still asking before each one) and carry on with the request. */
+  async function allowEditsAndResume() {
+    let access = agentAccess;
+    if (access === "read-only") {
+      access = "ask-before-write";
+      if (!(await changeAgentAccess(access))) return;
+    }
+    await agentStreamResumeBlocked(i18n.t("agent.access.resumePrompt"), access);
+  }
 
   function addAgentTokens(convId: string | null, usage: TokenUsage | undefined) {
     if (!convId || !usage) return;
@@ -571,7 +583,7 @@ export default function Home() {
     workspaceRoot,
     workspaceFiles,
     workspaceFilesRef,
-    workspaceTrusted,
+    agentAccess,
     agentSettingsLoaded,
     openFileTab,
     openPreviewTab,
@@ -874,8 +886,11 @@ export default function Home() {
         agentPlanMode={planMode}
         onAgentPlanModeChange={handlePlanModeChange}
         liteAgentMode={liteAgentMode}
-        workspaceTrusted={workspaceTrusted}
-        onWorkspaceTrustChange={handleWorkspaceTrustChange}
+        agentAccess={agentAccess}
+        onAgentAccessChange={(access) => void changeAgentAccess(access)}
+        onAgentAllowEdits={() => void allowEditsAndResume()}
+        waitingApproval={waitingApproval ? callSummary(waitingApproval) : null}
+        onReviewApproval={() => { if (lastAgentConvIdRef.current) handleSelectConversation(lastAgentConvIdRef.current); }}
         onModelSelect={handleModelSelect}
         onToggleWakeWord={requestToggleWakeWord}
         onToggleSpeech={toggleSpeech}

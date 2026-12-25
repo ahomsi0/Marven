@@ -1,27 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { AgentSafetyProfile } from "@/types";
-import { getAgentBrowsing, getRequireWriteApproval, setAgentBrowsing, setRequireWriteApproval } from "@/lib/agentSettings";
-import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
+import { getAgentBrowsing, setAgentBrowsing } from "@/lib/agentSettings";
 import type { BrowserBridge } from "@/lib/inAppBrowser";
 import { useT } from "@/lib/i18n";
-import { Dropdown } from "../../Dropdown";
 import type { StoredSettings } from "../types";
 
 // Called by SettingsModal, which fills it from the stored settings (see
 // applySettings) and keeps it while other pages are shown.
 export function useAgentSettings(saveBackendSettings: (patch: Record<string, unknown>) => Promise<void>) {
-  const [requireWriteApproval, setRequireWriteApprovalState] = useState<boolean>(false);
   const [agentBrowsing, setAgentBrowsingState] = useState<boolean>(false);
-  const [agentSafetyProfile, setAgentSafetyProfile] = useState<AgentSafetyProfile>("ask-before-write");
   const [agentAutoVerifyEnabled, setAgentAutoVerifyEnabled] = useState<boolean>(false);
   const [agentAutoVerifyCommands, setAgentAutoVerifyCommands] = useState<string>("");
   const [agentAutoFixEnabled, setAgentAutoFixEnabled] = useState<boolean>(true);
   const [agentModelFallbacks, setAgentModelFallbacks] = useState<string>("");
   const [liteAgentMode, setLiteAgentModeState] = useState<boolean>(false);
   useEffect(() => {
-    setRequireWriteApprovalState(getRequireWriteApproval());
     setAgentBrowsingState(getAgentBrowsing());
   }, []);
 
@@ -41,20 +35,13 @@ export function useAgentSettings(saveBackendSettings: (patch: Record<string, unk
         (s.agentModelFallbacks as unknown[]).filter((x): x is string => typeof x === "string").join("\n"),
       );
     }
-    if (typeof s.agentSafetyProfile === "string") {
-      setAgentSafetyProfile(normalizeAgentSafetyProfile(s.agentSafetyProfile));
-    }
   }
 
   return {
     applySettings,
     saveBackendSettings,
-    requireWriteApproval,
-    setRequireWriteApprovalState,
     agentBrowsing,
     setAgentBrowsingState,
-    agentSafetyProfile,
-    setAgentSafetyProfile,
     agentAutoVerifyEnabled,
     setAgentAutoVerifyEnabled,
     agentAutoVerifyCommands,
@@ -80,12 +67,8 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
   const { t: tr } = useT();
   const {
     saveBackendSettings,
-    requireWriteApproval,
-    setRequireWriteApprovalState,
     agentBrowsing,
     setAgentBrowsingState,
-    agentSafetyProfile,
-    setAgentSafetyProfile,
     agentAutoVerifyEnabled,
     setAgentAutoVerifyEnabled,
     agentAutoVerifyCommands,
@@ -100,36 +83,9 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
 
   return (
     <>
-      {/* Require write approval toggle */}
       <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.requireApproval")}</h3>
-            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-              {tr("settings.general.requireApprovalHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label={tr("settings.general.requireApproval")}
-            aria-checked={requireWriteApproval}
-            onClick={() => {
-              const next = !requireWriteApproval;
-              setRequireWriteApprovalState(next);
-              setRequireWriteApproval(next);
-            }}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              requireWriteApproval ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                requireWriteApproval ? "translate-x-5 rtl:-translate-x-5" : "translate-x-1 rtl:-translate-x-1"
-              }`}
-            />
-          </button>
-        </div>
+        <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.agentAccess")}</h3>
+        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.agentAccessHint")}</p>
       </div>
 
       {/* Let the agent use the browser toggle (desktop app only) */}
@@ -165,31 +121,6 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
           </div>
         </div>
       )}
-
-      <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-        <label id="agent-safety-profile-label" className="block text-[13px] font-medium text-[var(--m-text)]" htmlFor="agent-safety-profile">
-          {tr("settings.general.safetyProfile")}
-        </label>
-        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-          {tr("settings.general.safetyProfileHint")}
-        </p>
-        <Dropdown<AgentSafetyProfile>
-          id="agent-safety-profile"
-          aria-labelledby="agent-safety-profile-label"
-          value={agentSafetyProfile}
-          onChange={async (next) => {
-            setAgentSafetyProfile(next);
-            await saveBackendSettings({ agentSafetyProfile: next });
-            window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-          }}
-          options={[
-            { value: "read-only", label: tr("settings.general.safetyReadOnly") },
-            { value: "ask-before-write", label: tr("settings.general.safetyAskBeforeWrite") },
-            { value: "trusted", label: tr("settings.general.safetyTrusted") },
-          ]}
-          className="mt-3 w-full"
-        />
-      </div>
 
       <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
         <div className="flex items-start justify-between gap-4">

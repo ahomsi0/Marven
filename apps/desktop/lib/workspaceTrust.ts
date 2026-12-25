@@ -14,6 +14,10 @@ export function isWorkspaceTrusted(root: string | null): boolean {
   return !!root && readTrust()[root] === true;
 }
 
+export function trustedWorkspaces(): string[] {
+  return Object.entries(readTrust()).filter(([, trusted]) => trusted === true).map(([root]) => root);
+}
+
 export function setWorkspaceTrusted(root: string, trusted: boolean): void {
   const next = readTrust();
   next[root] = trusted;

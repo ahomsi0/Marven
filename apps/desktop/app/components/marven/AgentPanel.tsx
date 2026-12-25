@@ -4,13 +4,14 @@ import { useHoldToTalk } from "@/hooks/useHoldToTalk";
 import { useRef, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { AgentAccessMenu } from "./AgentAccessMenu";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { ToolCallCard } from "./ToolCallCard";
 import { SlashMenu, AGENT_SLASH_COMMANDS } from "./SlashMenu";
 import { ModelSelector } from "./ModelSelector";
 import { useT } from "@/lib/i18n";
 import { UsageIndicator } from "./UsageIndicator";
-import type { ApprovalScope, AgentMessage, AIProvider, TokenUsage, ImageAttachment, Mention, WorkspaceFile } from "@/types";
+import type { AgentSafetyProfile, ApprovalScope, AgentMessage, AIProvider, TokenUsage, ImageAttachment, Mention, WorkspaceFile } from "@/types";
 import { getActiveTrigger } from "@/lib/mentions/parser";
 import { MentionPopup } from "./MentionPopup";
 import { MentionChip } from "./MentionChip";
@@ -40,6 +41,11 @@ interface AgentPanelProps {
   isVoiceSupported?: boolean;
   voiceState?: import("@/hooks/useVoice").VoiceState;
   onVoiceClick?: () => void;
+  /** What the agent may do in the open folder; without it the control isn't shown. */
+  access?: AgentSafetyProfile;
+  folderName?: string;
+  onAccessChange?: (access: AgentSafetyProfile) => void;
+  onAllowEdits?: () => void;
   planMode?: boolean;
   onPlanModeChange?: (v: boolean) => void;
   /** When true, render a small "Lite" pill in the status line. */
@@ -80,11 +86,17 @@ export function AgentPanel({
   isVoiceSupported,
   voiceState,
   onVoiceClick,
+  access,
+  folderName = "",
+  onAccessChange,
+  onAllowEdits,
   planMode,
   onPlanModeChange,
   workspaceFiles,
   liteAgentMode,
 }: AgentPanelProps) {
+  const lastMessage = messages[messages.length - 1];
+  const stoppedByReadOnly = !isRunning && !!onAllowEdits && !!lastMessage?.toolCalls?.some((c) => c.blocked);
   const voiceHandlers = useHoldToTalk(onVoiceClick);
   const { t } = useT();
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -223,6 +235,14 @@ export function AgentPanel({
           <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
             <h2 className="text-[20px] font-semibold text-[var(--m-text)]">{t("agent.emptyTitle")}</h2>
             <p className="mt-2 max-w-[460px] text-[13px] leading-relaxed text-[var(--m-text-muted)]">{t("agent.emptyHint")}</p>
+            {access === "read-only" && (
+              <p className="mt-3 max-w-[460px] text-[13px] leading-relaxed text-[var(--m-warn)]">
+                {t("agent.access.emptyReadOnly", { folder: folderName })}{" "}
+                <button type="button" onClick={() => onAccessChange?.("ask-before-write")} className="underline underline-offset-2 hover:text-[var(--m-text)]">
+                  {t("agent.access.allow")}
+                </button>
+              </p>
+            )}
             <div className="mt-6 flex flex-wrap justify-center gap-2">
               {suggestions.map((s) => (
                 <button
@@ -400,6 +420,20 @@ export function AgentPanel({
             </div>
           )}
 
+          {stoppedByReadOnly && (
+            <div className="rounded-md border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-3 py-2.5 text-[12px] text-[var(--m-text)]">
+              <p className="font-medium">{t(access === "read-only" ? "agent.access.blockedTitle" : "agent.access.allowedTitle", { folder: folderName })}</p>
+              <p className="mt-0.5 text-[var(--m-text-muted)]">{t(access === "read-only" ? "agent.access.blockedBody" : "agent.access.allowedBody")}</p>
+              <button
+                type="button"
+                onClick={onAllowEdits}
+                className="mt-2 rounded-md bg-[var(--m-accent)] px-2.5 py-1 font-medium text-[var(--m-bg)] hover:opacity-90"
+              >
+                {t(access === "read-only" ? "agent.access.allowAndContinue" : "agent.access.continue")}
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="min-w-0 overflow-auto rounded-md border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-2 text-[12px] text-[var(--m-danger)]">
               {error}
@@ -414,7 +448,7 @@ export function AgentPanel({
       <div className="bg-[var(--m-bg)] px-6 pt-2 pb-4">
         <div className="mx-auto w-full max-w-[760px]">
         <div
-          className="relative flex flex-col rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-sm transition-colors focus-within:border-[var(--m-border)]"
+          className="@container relative flex flex-col rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-sm transition-colors focus-within:border-[var(--m-border)]"
           onDrop={async (e) => {
             e.preventDefault();
             const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
@@ -501,6 +535,7 @@ export function AgentPanel({
                 onSelect={onModelSelect}
                 hideProviders={AGENT_HIDDEN_PROVIDERS}
               />
+              {access && onAccessChange && <AgentAccessMenu access={access} folder={folderName} onChange={onAccessChange} />}
               {liteAgentMode === true && (
                 <span
                   className="shrink-0 rounded-sm border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-1.5 py-[1px] text-[12px] font-medium uppercase tracking-wide text-[var(--m-warn)]"

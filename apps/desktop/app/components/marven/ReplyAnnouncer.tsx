@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { callSummary, waitingCall } from "@/lib/pendingApproval";
 import type { ToolCallState } from "@/types";
 
 interface Spoken {
@@ -28,7 +29,7 @@ export function plainText(markdown: string, codeLabel: string): string {
 export function ReplyAnnouncer({ messages, busy }: { messages: Spoken[]; busy: boolean }) {
   const { t } = useT();
   const last = messages[messages.length - 1];
-  const waiting = busy && last?.role === "assistant" ? last.toolCalls?.find((c) => c.status === "awaiting_approval") : undefined;
+  const waiting = waitingCall(messages, busy);
   const wasBusy = useRef(busy);
   const [status, setStatus] = useState("");
 
@@ -42,12 +43,10 @@ export function ReplyAnnouncer({ messages, busy }: { messages: Spoken[]; busy: b
     }
   }, [busy, last, t]);
 
-  const target = waiting ? String(waiting.args?.command ?? waiting.args?.path ?? waiting.browserApproval?.host ?? "") : "";
-  const name = waiting?.tool === "__plan__" ? t("approval.plan") : waiting?.tool ?? "";
   return (
     <>
       <div role="status" aria-live="polite" className="sr-only">{status}</div>
-      <div role="alert" className="sr-only">{waiting ? t("access.approvalNeeded", { action: `${name} ${target}`.trim() }) : ""}</div>
+      <div role="alert" className="sr-only">{waiting ? t("access.approvalNeeded", { action: callSummary(waiting) }) : ""}</div>
     </>
   );
 }

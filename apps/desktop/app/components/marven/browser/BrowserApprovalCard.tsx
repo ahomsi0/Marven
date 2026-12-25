@@ -9,7 +9,6 @@ import type { ApprovalScope, BrowserApprovalPreview } from "@/types";
 interface BrowserApprovalCardProps {
   callId: string;
   approval: BrowserApprovalPreview;
-  secondsLeft: number;
   onApprove?: (callId: string, accept: boolean, scope?: ApprovalScope) => void;
 }
 
@@ -20,7 +19,7 @@ const BUTTON = "rounded-md border px-2 py-0.5 text-[12px]";
  * the element's name and the form's fields come from the page: React renders
  * them as plain text.
  */
-export function BrowserApprovalCard({ callId, approval, secondsLeft, onApprove }: BrowserApprovalCardProps) {
+export function BrowserApprovalCard({ callId, approval, onApprove }: BrowserApprovalCardProps) {
   const { t } = useT();
   const answer = (accept: boolean, scope?: ApprovalScope) => (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -53,7 +52,7 @@ export function BrowserApprovalCard({ callId, approval, secondsLeft, onApprove }
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[12px] text-[var(--m-accent)]">
-          {secondsLeft > 0 ? t("browser.agent.approval.timeLeft", { n: secondsLeft }) : t("browser.agent.approval.timedOut")}
+          {t("approval.waiting")}
         </span>
         <div className="flex flex-wrap gap-1.5">
           <button type="button" onClick={answer(false)} className={`${BUTTON} border-[var(--m-border)] text-[var(--m-text-muted)] hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]`}>

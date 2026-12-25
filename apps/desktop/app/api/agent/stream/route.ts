@@ -35,7 +35,6 @@ interface StreamRequestBody {
   conversationId?: string;
   memory?: string;
   mcpServers?: MCPServer[];
-  requireWriteApproval?: boolean;
   planMode?: boolean;
   attachments?: ImageAttachment[];
   liteAgentMode?: boolean; // true = force lite, false = force standard, undefined = auto
@@ -101,7 +100,7 @@ export async function POST(req: NextRequest) {
   // The approval ladder is enforced from persisted settings, never from a
   // wire-claimed value — otherwise any local caller could send
   // {"safetyProfile":"trusted"} and skip every confirmation prompt.
-  const safetyProfile: AgentSafetyProfile = effectiveAgentSafetyProfile(body.safetyProfile);
+  const safetyProfile: AgentSafetyProfile = effectiveAgentSafetyProfile(body.safetyProfile, workspaceRoot);
 
   const model =
     (typeof body.model === "string" && body.model.trim().length > 0
@@ -301,12 +300,12 @@ export async function POST(req: NextRequest) {
           systemPrompt,
           providerStep,
           onProgress,
-          requireWriteApproval: body.requireWriteApproval ?? false,
           planMode: body.planMode ?? false,
           // Replies appear as the model writes them.
           streamText: true,
           preReadPaths,
           safetyProfile,
+          currentSafetyProfile: () => effectiveAgentSafetyProfile(body.safetyProfile, workspaceRoot),
           failoverPlan,
           primaryLabel: primaryLabelStr,
           contextBudgetTokens: agentContextBudget(provider),

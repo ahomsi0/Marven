@@ -264,7 +264,7 @@ export type AgentEventType =
 
 export type AgentEvent =
   | { type: "tool_call"; callId: string; tool: string; args: Record<string, unknown> }
-  | { type: "tool_result"; callId: string; output: string; truncated: boolean }
+  | { type: "tool_result"; callId: string; output: string; truncated: boolean; blocked?: "read-only" }
   | { type: "tool_progress"; callId: string; chunk: string }
   | { type: "pending_approval"; callId: string; tool: string; args: Record<string, unknown>; preview?: WritePreview; browser?: BrowserApprovalPreview }
   | { type: "browser_action"; callId: string; runId: string; action: BrowserAction }
@@ -305,6 +305,8 @@ export interface ToolCallState {
   liveOutput?: string;
   preview?: WritePreview;
   browserApproval?: BrowserApprovalPreview;
+  /** Refused without asking, because the folder is read-only. */
+  blocked?: "read-only";
 }
 
 export interface DiffEntry {

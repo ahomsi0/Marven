@@ -90,21 +90,21 @@ describe("agent loop: audit fixes", () => {
     expect(getCheckpoint(`${root}/a.ts`)).toBeUndefined();
   });
 
-  it("tells the model when an approval timed out rather than calling it a rejection", async () => {
-    vi.useFakeTimers();
-    try {
-      const step = vi.fn()
-        .mockResolvedValueOnce({ type: "tool_call", callId: "git-1", tool: "git_commit", args: { message: "m" } })
-        .mockResolvedValueOnce({ type: "text", content: "Done." });
-      const done = collect(runAgentLoop({
-        messages: [{ role: "user", content: "x" }], tools: [tool("git_commit")], workspaceRoot: "/tmp",
-        providerStep: step, executeToolFn: vi.fn(), safetyProfile: "ask-before-write",
-      }));
-      await vi.advanceTimersByTimeAsync(61_000);
-      const events = await done;
-      expect(results(events)[0]).toMatch(/nobody answered the approval request in time/);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("obeys a stricter level chosen while the run is going, and marks what read-only refused", async () => {
+    let level: "trusted" | "read-only" = "trusted";
+    const commit = (callId: string) => ({ type: "tool_call", callId, tool: "git_commit", args: { message: "m" } });
+    const step = vi.fn()
+      .mockResolvedValueOnce(commit("one"))
+      .mockResolvedValueOnce(commit("two"))
+      .mockResolvedValueOnce({ type: "text", content: "Done." });
+    const exec = vi.fn(async () => { level = "read-only"; return "ok"; });
+    const events = await collect(runAgentLoop({
+      messages: [{ role: "user", content: "x" }], tools: [tool("git_commit")], workspaceRoot: "/tmp",
+      providerStep: step, executeToolFn: exec, safetyProfile: "trusted", currentSafetyProfile: () => level,
+    }));
+    expect(exec).toHaveBeenCalledTimes(1);
+    const [first, second] = events.filter((e) => e.type === "tool_result");
+    expect(first).not.toHaveProperty("blocked");
+    expect(second).toMatchObject({ callId: "two", blocked: "read-only", output: expect.stringMatching(/read-only/) });
   });
 });

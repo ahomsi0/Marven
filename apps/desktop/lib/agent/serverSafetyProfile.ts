@@ -1,65 +1,50 @@
-// Server-side source of truth for the agent safety profile.
+// Server-side source of truth for what the agent may do in a folder.
 //
-// The renderer used to send its localStorage copy of `agentSafetyProfile` with
-// every /api/agent/stream request, which meant any caller that could reach the
-// local API could simply claim `"trusted"` and skip every approval prompt.
-// The profile is actually persisted by the Electron main process in
-// userData/settings.json — and because the Next.js server runs *inside* that
-// process (production), it can read the same file and enforce the real value.
+// The window says which level it wants with every /api/agent/stream request,
+// but any caller that can reach the local API could claim "trusted" and skip
+// every approval. The user's choice is saved by the Electron main process in
+// userData/settings.json, and the Next.js server runs inside that process, so
+// it reads the same file and never allows more than what's saved there.
 //
-// When MARVEN_USER_DATA isn't set (plain `next dev` outside Electron), we fall
-// back to the wire-supplied value to keep development workflows working.
+// Without MARVEN_USER_DATA (plain `next dev` outside Electron) the requested
+// level is used as it is, to keep development working.
 
 import fs from "fs";
 import path from "path";
 import {
+  folderAccessCeiling,
+  folderAccessMap,
   normalizeAgentSafetyProfile,
+  stricterProfile,
   type AgentSafetyProfile,
+  type FolderAccessSettings,
 } from "@/lib/agent/safety";
 
-const VALID_PROFILES: AgentSafetyProfile[] = [
-  "read-only",
-  "ask-before-write",
-  "trusted",
-];
-
-// Lower = more restrictive.
-function permissiveness(profile: AgentSafetyProfile): number {
-  return VALID_PROFILES.indexOf(profile);
-}
-
-export function isServerManagedSafetyProfile(): boolean {
-  return Boolean(process.env.MARVEN_USER_DATA);
-}
-
-/** The profile persisted by the Electron main process, or null if unreadable. */
-export function readPersistedAgentSafetyProfile(): AgentSafetyProfile | null {
+function readStoredSettings(): FolderAccessSettings | null {
   const userData = process.env.MARVEN_USER_DATA;
   if (!userData) return null;
   try {
-    const raw = fs.readFileSync(path.join(userData, "settings.json"), "utf8");
-    const parsed = JSON.parse(raw) as { agentSafetyProfile?: unknown };
-    if (typeof parsed.agentSafetyProfile === "string") {
-      const normalized = normalizeAgentSafetyProfile(parsed.agentSafetyProfile);
-      // normalizeAgentSafetyProfile maps unknown values to the safe default —
-      // accept that, but reject values that aren't part of the known ladder.
-      if ((VALID_PROFILES as string[]).includes(normalized)) return normalized;
+    const parsed: unknown = JSON.parse(fs.readFileSync(path.join(userData, "settings.json"), "utf8"));
+    if (!parsed || typeof parsed !== "object") return null;
+    const settings = parsed as FolderAccessSettings;
+    const map = folderAccessMap(settings);
+    if (!map) return settings;
+    // The window saves a folder's path as it was opened; requests use the
+    // resolved one. Two spellings of one folder: the stricter choice counts.
+    const byRoot = new Map<string, AgentSafetyProfile>();
+    for (const [root, level] of Object.entries(map)) {
+      const key = path.resolve(root);
+      byRoot.set(key, stricterProfile(level, byRoot.get(key) ?? level));
     }
+    return { ...settings, agentFolderAccess: Object.fromEntries(byRoot) };
   } catch {
-    // Missing/corrupt settings file — fall through to null.
+    return null; // missing or damaged
   }
-  return null;
 }
-/**
- * Effective profile for a request: never more permissive than what's persisted
- * server-side. Without server persistence (dev mode), the requested profile
- * passes through unchanged.
- */
-export function effectiveAgentSafetyProfile(
-  requested: AgentSafetyProfile | undefined,
-): AgentSafetyProfile {
+
+/** The level for a request about `root`: what was asked for, but never more than what's saved. */
+export function effectiveAgentSafetyProfile(requested: AgentSafetyProfile | undefined, root: string): AgentSafetyProfile {
   const wanted = normalizeAgentSafetyProfile(requested);
-  const persisted = readPersistedAgentSafetyProfile();
-  if (!persisted) return wanted;
-  return permissiveness(wanted) <= permissiveness(persisted) ? wanted : persisted;
+  if (!process.env.MARVEN_USER_DATA) return wanted;
+  return stricterProfile(wanted, folderAccessCeiling(readStoredSettings(), path.resolve(root)));
 }

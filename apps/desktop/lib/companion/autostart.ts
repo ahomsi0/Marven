@@ -21,7 +21,7 @@ export interface AutostartInput {
   workspaceRoot: string | null;
   /** The trust the Agent run would use, and the folder is really trusted. */
   workspaceTrusted: boolean;
-  /** The user's agent settings (safety profile, lite mode) have been read. */
+  /** The user's agent settings (folder access, lite mode) have been read. */
   settingsLoaded: boolean;
   /** An Agent run is going. */
   running: boolean;

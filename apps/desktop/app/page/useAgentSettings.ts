@@ -1,26 +1,35 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentSafetyProfile } from "@/types";
 import type { InlineCompletionSettings } from "@/lib/completion/settingsClient";
 import { getPlanMode, setPlanMode } from "@/lib/agentSettings";
-import { normalizeAgentSafetyProfile } from "@/lib/agent/safety";
-import { isWorkspaceTrusted, setWorkspaceTrusted } from "@/lib/workspaceTrust";
+import type { FolderAccessSettings } from "@/lib/agent/safety";
+import { folderAccess, readFolderAccessSettings, saveFolderAccess } from "@/lib/folderAccess";
+import i18n from "@/lib/i18n";
+import { showNotice } from "@/lib/notices";
 
 /**
- * The agent's settings: plan mode, lite mode, safety profile, whether the
- * open folder is trusted, auto-verify / auto-fix and inline completions. Read
+ * The agent's settings: plan mode, lite mode, what it may do in the open
+ * folder, auto-verify / auto-fix and inline completions. Read
  * from the app settings and kept in step when they change.
  */
 export function useAgentSettings(workspaceRoot: string | null) {
   const [planMode, setPlanModeState] = useState<boolean>(() => getPlanMode());
   const [liteAgentMode, setLiteAgentModeLocal] = useState<boolean | undefined>(undefined);
-  const [agentSafetyProfile, setAgentSafetyProfile] = useState<AgentSafetyProfile>("ask-before-write");
-  // The user's agent settings (safety profile, lite mode) have been read once.
+  // The user's agent settings (folder access, lite mode) have been read once.
   const [agentSettingsLoaded, setAgentSettingsLoaded] = useState(false);
-  const [workspaceTrusted, setWorkspaceTrustedState] = useState(false);
+  const [accessSettings, setAccessSettings] = useState<FolderAccessSettings | null>(null);
 
   useEffect(() => {
-    setWorkspaceTrustedState(isWorkspaceTrusted(workspaceRoot));
-  }, [workspaceRoot]);
+    const refresh = () => void readFolderAccessSettings().then(setAccessSettings).catch(() => {});
+    refresh();
+    window.addEventListener("marven:settings-changed", refresh);
+    return () => window.removeEventListener("marven:settings-changed", refresh);
+  }, []);
+  // Read again whenever the folder changes: Mini Me allows its own new folders.
+  const agentAccess = useMemo<AgentSafetyProfile>(
+    () => (accessSettings ? folderAccess(accessSettings, workspaceRoot) : "read-only"),
+    [accessSettings, workspaceRoot],
+  );
   const [agentAutoVerifyEnabled, setAgentAutoVerifyEnabled] = useState<boolean>(false);
   const [agentAutoVerifyCommands, setAgentAutoVerifyCommands] = useState<string>("");
   const [agentAutoFixEnabled, setAgentAutoFixEnabled] = useState<boolean>(true);
@@ -35,12 +44,9 @@ export function useAgentSettings(workspaceRoot: string | null) {
     if (!el?.getSettings) return;
     const refresh = () => {
       el.getSettings()
-        .then((s: { liteAgentMode?: boolean; agentSafetyProfile?: AgentSafetyProfile }) => {
+        .then((s: { liteAgentMode?: boolean }) => {
           if (typeof s.liteAgentMode === "boolean") {
             setLiteAgentModeLocal(s.liteAgentMode);
-          }
-          if (typeof s.agentSafetyProfile === "string") {
-            setAgentSafetyProfile(normalizeAgentSafetyProfile(s.agentSafetyProfile));
           }
           setAgentSettingsLoaded(true);
         })
@@ -94,23 +100,29 @@ export function useAgentSettings(workspaceRoot: string | null) {
     setPlanModeState(v);
   }, []);
 
-  function handleWorkspaceTrustChange(trusted: boolean) {
-    if (!workspaceRoot) return;
-    setWorkspaceTrusted(workspaceRoot, trusted);
-    setWorkspaceTrustedState(trusted);
+  /** Saves the choice for the open folder. False (with a message) if it couldn't be saved, so nothing changed. */
+  async function changeAgentAccess(access: AgentSafetyProfile): Promise<boolean> {
+    if (!workspaceRoot) return false;
+    try {
+      await saveFolderAccess(workspaceRoot, access);
+      setAccessSettings(await readFolderAccessSettings());
+      return true;
+    } catch {
+      showNotice({ tone: "error", text: i18n.t("agent.access.saveFailed") });
+      return false;
+    }
   }
 
   return {
     planMode,
     liteAgentMode,
-    agentSafetyProfile,
     agentSettingsLoaded,
-    workspaceTrusted,
+    agentAccess,
     agentAutoVerifyEnabled,
     agentAutoVerifyCommands,
     agentAutoFixEnabled,
     inlineCompletionSettings,
     handlePlanModeChange,
-    handleWorkspaceTrustChange,
+    changeAgentAccess,
   };
 }
