@@ -1,4 +1,7 @@
 import { exec, execFile } from "child_process";
+import { existsSync } from "fs";
+import os from "os";
+import path from "path";
 import { promisify } from "util";
 import type { ParsedCommand } from "@/types";
 import { sanitizedChildEnv } from "@/lib/agent/sanitizedEnv";
@@ -54,6 +57,12 @@ async function openApp(appName: string): Promise<void> {
   }
 }
 
+/** Commands that go through macOS tools. */
+const MAC_ONLY = new Set<ParsedCommand["type"]>([
+  "take-screenshot", "lock-screen", "open-downloads", "volume-up", "volume-down", "volume-mute", "volume-unmute",
+  "set-volume", "media-play-pause", "media-next", "media-previous", "media-what-playing", "get-battery",
+]);
+
 /**
  * Executes a parsed command.
  * Only handles known, safe command types — no arbitrary shell execution.
@@ -63,6 +72,9 @@ async function openApp(appName: string): Promise<void> {
 export async function executeCommand(
   command: ParsedCommand
 ): Promise<string> {
+  if (process.platform !== "darwin" && command.type && MAC_ONLY.has(command.type)) {
+    throw new Error("that only works on macOS.");
+  }
   switch (command.type) {
     case "open-website": {
       const url = command.payload;
@@ -105,11 +117,10 @@ export async function executeCommand(
     }
 
     case "take-screenshot": {
-      // -i = interactive selection; saves to Desktop with epoch timestamp
-      await execAsync(
-        `screencapture -i ~/Desktop/screenshot-$(date +%s).png`
-      );
-      return "Screenshot saved to your Desktop.";
+      // -i = interactive selection, which Escape cancels without an error.
+      const file = path.join(os.homedir(), "Desktop", `screenshot-${Math.floor(Date.now() / 1000)}.png`);
+      await execFileAsync("screencapture", ["-i", file]);
+      return existsSync(file) ? "Screenshot saved to your Desktop." : "No screenshot was taken.";
     }
 
     case "lock-screen": {

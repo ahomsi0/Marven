@@ -13,7 +13,7 @@ interface ConnectorsPageProps {
 export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps) {
   const { t: tr } = useT();
   const [mcpStatuses, setMcpStatuses] = useState<
-    Record<string, "connected" | "disconnected">
+    Record<string, "connected" | "connecting">
   >({});
   const [showAddMCP, setShowAddMCP] = useState(false);
   const [newMcpName, setNewMcpName] = useState("");
@@ -21,19 +21,50 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
   const [mcpError, setMcpError] = useState("");
   const [mcpLoading, setMcpLoading] = useState<string | null>(null);
 
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  async function refresh() {
+    const data = await fetch("/api/mcp").then((r) => r.json()).catch(() => null);
+    if (!data?.status) return;
+    setMcpStatuses(data.status);
+    setErrors(data.errors ?? {});
+  }
+
   useEffect(() => {
-    const fetchStatus = () => {
-      fetch("/api/mcp")
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.status) setMcpStatuses(data.status);
-        })
-        .catch(() => {});
-    };
-    fetchStatus();
-    const id = setInterval(fetchStatus, 10_000);
+    void refresh();
+    const id = setInterval(() => void refresh(), 5_000);
     return () => clearInterval(id);
   }, []);
+
+  // The main process asks the user to confirm the command in a native dialog;
+  // /api/mcp refuses it otherwise. One already approved isn't asked about again.
+  async function connect(server: MCPServer): Promise<string | null> {
+    const electronApi = (window as unknown as { marvenElectron?: { mcpTrust?: (c: string) => Promise<boolean> } }).marvenElectron;
+    if (electronApi?.mcpTrust && !(await electronApi.mcpTrust(server.command))) return tr("settings.connectors.failedConnect");
+    try {
+      const res = await fetch("/api/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restart", server: { ...server, trusted: true } }),
+      });
+      const data = await res.json();
+      return data.ok ? null : (data.error ?? tr("settings.connectors.failedConnect"));
+    } catch {
+      return tr("settings.connectors.failedConnect");
+    }
+  }
+
+  async function reconnect(server: MCPServer) {
+    setMcpLoading(server.id);
+    const error = await connect(server);
+    // Connectors restored from a backup are off until connected here.
+    if (!error && (!server.enabled || !server.trusted)) {
+      onMcpListChange(mcpList.map((s) => (s.id === server.id ? { ...s, enabled: true, trusted: true } : s)));
+    }
+    await refresh();
+    if (error) setErrors((e) => ({ ...e, [server.id]: error }));
+    setMcpLoading(null);
+  }
 
   return (
     <div className="space-y-2">
@@ -48,21 +79,36 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
           className="flex items-center gap-2 rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2"
         >
           <span
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{
-              background:
-                mcpStatuses[server.id] === "connected"
-                  ? "#4caf50"
-                  : "#555",
-            }}
-            title={mcpStatuses[server.id] ?? "unknown"}
+            aria-hidden="true"
+            className={`h-2 w-2 shrink-0 rounded-full ${mcpStatuses[server.id] === "connected" ? "bg-[var(--m-success)]" : "bg-[var(--m-text-faint)]"}`}
           />
-          <span className="text-[12px] text-[var(--m-text)] min-w-[80px]">
-            {server.name}
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline gap-2">
+              <span className="text-[12px] text-[var(--m-text)]">{server.name}</span>
+              <span role="status" className="text-[12px] text-[var(--m-text-muted)]">
+                {mcpLoading === server.id || mcpStatuses[server.id] === "connecting"
+                  ? tr("settings.connectors.connecting")
+                  : mcpStatuses[server.id] === "connected"
+                  ? tr("settings.connectors.connected")
+                  : tr("settings.connectors.notConnected")}
+              </span>
+            </span>
+            <span dir="ltr" className="block truncate font-mono text-[12px] text-[var(--m-text-faint)]">{server.command}</span>
+            {errors[server.id] && mcpStatuses[server.id] !== "connected" && mcpLoading !== server.id && (
+              <span dir="ltr" className="block whitespace-pre-wrap break-words text-[12px] text-[var(--m-danger)]">{errors[server.id]}</span>
+            )}
           </span>
-          <span className="flex-1 font-mono text-[10px] text-[var(--m-text-faint)] truncate">
-            {server.command}
-          </span>
+          {!mcpStatuses[server.id] && (
+            <button
+              type="button"
+              disabled={mcpLoading !== null}
+              onClick={() => void reconnect(server)}
+              aria-label={tr("settings.connectors.connectName", { name: server.name })}
+              className="shrink-0 rounded border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-50"
+            >
+              {tr("settings.connectors.connect")}
+            </button>
+          )}
           <button
             type="button"
             disabled={mcpLoading === server.id}
@@ -82,6 +128,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                 setMcpLoading(null);
               }
             }}
+            aria-label={tr("settings.connectors.remove", { name: server.name })}
             className="text-[var(--m-text-faint)] hover:text-red-400 text-[12px] shrink-0 disabled:opacity-30"
           >
             ×
@@ -147,22 +194,10 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                   enabled: true,
                   trusted: true,
                 };
-                // The main process asks the user to confirm the command
-                // in a native dialog; /api/mcp refuses it otherwise.
-                const electronApi = (window as unknown as { marvenElectron?: { mcpTrust?: (c: string) => Promise<boolean> } }).marvenElectron;
-                if (electronApi?.mcpTrust && !(await electronApi.mcpTrust(newServer.command))) {
-                  setMcpError(tr("settings.connectors.failedConnect"));
-                  return;
-                }
                 setMcpLoading(newServer.id);
-                const res = await fetch("/api/mcp", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "start", server: newServer }),
-                });
-                const data = await res.json();
-                if (!data.ok) {
-                  setMcpError(data.error ?? tr("settings.connectors.failedConnect"));
+                const error = await connect(newServer);
+                if (error) {
+                  setMcpError(error);
                   setMcpLoading(null);
                   return;
                 }

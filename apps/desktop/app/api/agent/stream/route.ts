@@ -5,6 +5,7 @@ import { defaultAgentModel, makeAgentProviderStep } from "@/lib/agent/providerRo
 import { agentContextBudget } from "@/lib/agent/contextBudget";
 import { TOOL_DEFINITIONS, executeTool } from "@/lib/agent/tools";
 import { mcpClient, mcpToolToDefinition } from "@/lib/mcpClient";
+import { mcpStartRefusal } from "@/lib/mcpTrust";
 import type { AIProvider, InternalMessage, HistoryMessage, MCPServer, ImageAttachment, Mention } from "@/types";
 import { classifyTask, type AgentTier } from "@/lib/agent/taskClassifier";
 import { makeLiteSystemPrompt, makeFullSystemPrompt } from "@/lib/agent/systemPrompts";
@@ -41,6 +42,26 @@ interface StreamRequestBody {
   mentions?: Mention[];
   safetyProfile?: AgentSafetyProfile;
   browsing?: boolean; // Settings → General → "Let the agent use the browser"; only sent from the desktop app
+}
+
+/** How long a run waits for a connector that isn't running yet. */
+const CONNECTOR_WAIT_MS = 15_000;
+
+/** A connector's tools, starting it first if it isn't running (they don't outlive the app). */
+async function connectorTools(server: MCPServer) {
+  const refusal = mcpStartRefusal(server);
+  if (refusal) throw new Error(refusal.error);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      mcpClient.ensure(server).then(() => mcpClient.listTools(server.id)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("still starting")), CONNECTOR_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -206,18 +227,26 @@ export async function POST(req: NextRequest) {
   const mcpToolOwners = new Map<string, string>(); // namespaced tool name → server id
   const mcpToolInfo = new Map<string, { server: string; tool: string }>(); // namespaced name → what the approval card names
 
-  for (const server of safeMcpServers) {
-    try {
-      const mcpTools = await mcpClient.listTools(server.id);
-      for (const tool of mcpTools) {
-        const def = mcpToolToDefinition(server.name, tool);
-        allTools.push(def);
-        mcpToolOwners.set(def.name, server.id);
-        mcpToolInfo.set(def.name, { server: server.name, tool: tool.name });
-      }
-    } catch {
-      // Server not connected — skip its tools silently
+  // Connectors that couldn't be reached. Said out loud: a run that quietly
+  // lacks a tool looks like an agent that doesn't know how to use it.
+  const missingConnectors: string[] = [];
+  const connected = await Promise.allSettled(safeMcpServers.map((server) => connectorTools(server)));
+  for (const [i, server] of safeMcpServers.entries()) {
+    const found = connected[i];
+    if (found.status === "rejected") {
+      const reason = found.reason instanceof Error ? found.reason.message : String(found.reason);
+      missingConnectors.push(`${server.name} (${reason.split("\n")[0].slice(0, 200)})`);
+      continue;
     }
+    for (const tool of found.value) {
+      const def = mcpToolToDefinition(server.name, tool);
+      allTools.push(def);
+      mcpToolOwners.set(def.name, server.id);
+      mcpToolInfo.set(def.name, { server: server.name, tool: tool.name });
+    }
+  }
+  if (missingConnectors.length > 0) {
+    systemPrompt += `\n\nThese connectors are not available in this run, so you have none of their tools: ${missingConnectors.join("; ")}. If the task needs one, say so.`;
   }
 
   // Provider keys the agent must never send out (browser pages, fetch_url URLs).
@@ -260,6 +289,9 @@ export async function POST(req: NextRequest) {
       if (req.signal.aborted) endRun();
       req.signal.addEventListener("abort", onDisconnect, { once: true });
 
+      if (missingConnectors.length > 0) {
+        emit("notice", { type: "notice", message: `Not connected, so the agent can't use it: ${missingConnectors.join("; ")}. Reconnect in Settings → Connectors.` });
+      }
       try {
         for await (const event of runAgentLoop({
           messages: history,

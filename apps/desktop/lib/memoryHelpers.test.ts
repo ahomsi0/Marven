@@ -2,17 +2,19 @@ import { describe, it, expect } from "vitest";
 import { parseRememberCommand } from "./memoryHelpers";
 
 describe("parseRememberCommand", () => {
-  it("extracts what to remember from the supported phrasings", () => {
-    expect(parseRememberCommand("remember that I prefer dark mode")).toBe("I prefer dark mode");
-    expect(parseRememberCommand("Remember my dog is called Rex")).toBe("my dog is called Rex");
-    expect(parseRememberCommand("don't forget that the build runs on Fridays")).toBe(
-      "the build runs on Fridays",
-    );
+  it.each([
+    ["remember that I prefer dark mode", "I prefer dark mode"],
+    ["Remember: my dog is called Rex.", "my dog is called Rex."],
+    ["don't forget that the build runs on Fridays", "the build runs on Fridays"],
+    ["Please don\u2019t forget that I use v2.5 of the API", "I use v2.5 of the API"],
+  ])("%s", (text, memory) => expect(parseRememberCommand(text)).toEqual({ memory, more: false }));
+
+  it("keeps only the first sentence, and says the message goes on", () => {
+    expect(parseRememberCommand("Remember that I use tabs. Now format this file")).toEqual({ memory: "I use tabs", more: true });
+    expect(parseRememberCommand("Remember that I use tabs\nformat this:\nx")).toEqual({ memory: "I use tabs", more: true });
   });
 
-  it("returns null for anything else", () => {
-    expect(parseRememberCommand("what do you remember?")).toBeNull();
-    expect(parseRememberCommand("remember")).toBeNull();
-    expect(parseRememberCommand("hello")).toBeNull();
-  });
+  it.each([
+    "Remember the login bug? Fix it on Safari too", "remember that login bug? fix it", "Remember to add tests", "what do you remember?", "remember", "hello",
+  ])("leaves a request for the model: %s", (text) => expect(parseRememberCommand(text)).toBeNull());
 });

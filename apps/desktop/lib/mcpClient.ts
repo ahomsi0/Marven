@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "child_process";
 import type { MCPServer, ToolDefinition, ToolPropertyDef } from "@/types";
+import { killProcessTree } from "./agent/agentProcesses";
+import { shellInvocation } from "./shellInvocation";
 import { sanitizedChildEnv } from "./agent/sanitizedEnv";
 
 interface MCPTool {
@@ -20,7 +22,7 @@ interface PendingRequest {
 
 interface ServerEntry {
   process: ChildProcess;
-  status: "connected" | "disconnected";
+  status: "connected" | "connecting";
   buffer: string;
   pending: Map<number, PendingRequest>;
   nextId: number;
@@ -30,113 +32,136 @@ const TIMEOUT_MS = 30_000;
 
 class MCPClient {
   private servers = new Map<string, ServerEntry>();
-  private starting = new Set<string>();
+  private starting = new Map<string, Promise<void>>();
+  /** Why each server that isn't running last failed or stopped. */
+  private errors = new Map<string, string>();
 
-  async start(server: MCPServer): Promise<void> {
-    if (this.starting.has(server.id)) {
-      throw new Error(`MCP server ${server.id} is already starting`);
+  /** Starts the server unless it's already running. */
+  async ensure(server: MCPServer): Promise<void> {
+    if (this.servers.get(server.id)?.status === "connected") return;
+    await this.start(server);
+  }
+
+  /** Starts the server, replacing a running one. Callers during a start share it. */
+  start(server: MCPServer): Promise<void> {
+    const inFlight = this.starting.get(server.id);
+    if (inFlight) return inFlight;
+    this.errors.delete(server.id);
+    const run = this.launch(server)
+      .catch((err: unknown) => {
+        this.errors.set(server.id, err instanceof Error ? err.message : String(err));
+        throw err;
+      })
+      .finally(() => this.starting.delete(server.id));
+    this.starting.set(server.id, run);
+    return run;
+  }
+
+  private async launch(server: MCPServer): Promise<void> {
+    // Kill existing process if restarting, rejecting any pending requests
+    const existing = this.servers.get(server.id);
+    if (existing) {
+      for (const [, req] of existing.pending) {
+        clearTimeout(req.timer);
+        req.reject(new Error("MCP server restarted"));
+      }
+      killProcessTree(existing.process, "SIGTERM");
+      this.servers.delete(server.id);
     }
-    this.starting.add(server.id);
+
+    const { shell, args, options } = shellInvocation(server.command);
+    const proc = spawn(shell, args, {
+      ...options,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: sanitizedChildEnv(),
+    });
+
+    const entry: ServerEntry = {
+      process: proc,
+      status: "connecting",
+      buffer: "",
+      pending: new Map(),
+      nextId: 1,
+    };
+    this.servers.set(server.id, entry);
+
+    // Without an 'error' listener, a spawn failure (command not found) or an
+    // EPIPE on the pipes surfaces as an uncaught exception and takes down
+    // the whole Next.js server. Surface it as a normal failure instead.
+    let spawnError: Error | null = null;
+    const fail = (err: Error) => {
+      spawnError = err;
+      const e = this.servers.get(server.id);
+      if (!e || e.process !== proc) return;
+      for (const [, req] of e.pending) {
+        clearTimeout(req.timer);
+        req.reject(new Error(`MCP server error: ${err.message}`));
+      }
+      e.pending.clear();
+      this.servers.delete(server.id);
+    };
+    proc.on("error", fail);
+    proc.stdin?.on("error", () => {
+      // EPIPE writing to a dead server — the exit handler cleans up state.
+    });
+    proc.stdout?.on("error", () => {});
+    proc.stderr?.on("error", () => {});
+
+    proc.stdout!.on("data", (chunk: Buffer) =>
+      this.handleData(server.id, chunk.toString())
+    );
+    proc.on("exit", () => {
+      const e = this.servers.get(server.id);
+      // Stopped or replaced: the entry is gone, or belongs to the new process.
+      if (!e || e.process !== proc) return;
+      if (e.status === "connected") this.errors.set(server.id, "The server stopped.");
+      for (const [, req] of e.pending) {
+        clearTimeout(req.timer);
+        req.reject(new Error("MCP server exited unexpectedly"));
+      }
+      e.pending.clear();
+      this.servers.delete(server.id);
+    });
+    // Capped so a chatty long-lived server can't grow memory without bound.
+    let stderrOutput = "";
+    proc.stderr!.on("data", (chunk: Buffer) => {
+      if (stderrOutput.length < 8_000) stderrOutput += chunk.toString();
+    });
+
+    // MCP handshake
     try {
-      // Kill existing process if restarting, rejecting any pending requests
-      const existing = this.servers.get(server.id);
-      if (existing) {
-        for (const [, req] of existing.pending) {
-          clearTimeout(req.timer);
-          req.reject(new Error("MCP server restarted"));
-        }
-        existing.process.kill();
-        this.servers.delete(server.id);
-      }
-
-      const shell = process.platform === "win32" ? (process.env.ComSpec || "cmd.exe") : "sh";
-      const shellArgs = process.platform === "win32" ? ["/d", "/s", "/c", server.command] : ["-c", server.command];
-      const proc = spawn(shell, shellArgs, {
-        stdio: ["pipe", "pipe", "pipe"],
-        env: sanitizedChildEnv(),
+      await this.request(server.id, "initialize", {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: { name: "marven", version: "1.0.0" },
       });
-
-      const entry: ServerEntry = {
-        process: proc,
-        status: "disconnected",
-        buffer: "",
-        pending: new Map(),
-        nextId: 1,
-      };
-      this.servers.set(server.id, entry);
-
-      // Without an 'error' listener, a spawn failure (command not found) or an
-      // EPIPE on the pipes surfaces as an uncaught exception and takes down
-      // the whole Next.js server. Surface it as a normal failure instead.
-      let spawnError: Error | null = null;
-      const fail = (err: Error) => {
-        spawnError = err;
-        const e = this.servers.get(server.id);
-        if (!e) return;
-        for (const [, req] of e.pending) {
-          clearTimeout(req.timer);
-          req.reject(new Error(`MCP server error: ${err.message}`));
-        }
-        e.pending.clear();
-        this.servers.delete(server.id);
-      };
-      proc.on("error", fail);
-      proc.stdin?.on("error", () => {
-        // EPIPE writing to a dead server — the exit handler cleans up state.
-      });
-      proc.stdout?.on("error", () => {});
-      proc.stderr?.on("error", () => {});
-
-      proc.stdout!.on("data", (chunk: Buffer) =>
-        this.handleData(server.id, chunk.toString())
-      );
-      proc.on("exit", () => {
-        const e = this.servers.get(server.id);
-        if (!e) return;
-        for (const [, req] of e.pending) {
-          clearTimeout(req.timer);
-          req.reject(new Error("MCP server exited unexpectedly"));
-        }
-        e.pending.clear();
-        this.servers.delete(server.id);
-      });
-      // Capped so a chatty long-lived server can't grow memory without bound.
-      let stderrOutput = "";
-      proc.stderr!.on("data", (chunk: Buffer) => {
-        if (stderrOutput.length < 8_000) stderrOutput += chunk.toString();
-      });
-
-      // MCP handshake
-      try {
-        await this.request(server.id, "initialize", {
-          protocolVersion: "2024-11-05",
-          capabilities: {},
-          clientInfo: { name: "marven", version: "1.0.0" },
-        });
-      } catch (err) {
-        try { this.servers.get(server.id)?.process.kill(); } catch {}
-        this.servers.delete(server.id);
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`MCP initialize failed: ${msg}${stderrOutput ? `\nServer stderr: ${stderrOutput.slice(0, 500)}` : ""}`);
-      }
-      const failure = spawnError as unknown as Error | null;
-      if (failure) {
-        // Async spawn failure raced the handshake — report it cleanly.
-        this.stop(server.id);
-        throw new Error(`MCP server failed to start: ${failure.message}`);
-      }
-      this.notify(server.id, "notifications/initialized", {});
-      entry.status = "connected";
-    } finally {
-      this.starting.delete(server.id);
+    } catch (err) {
+      killProcessTree(proc, "SIGTERM");
+      this.servers.delete(server.id);
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`MCP initialize failed: ${msg}${stderrOutput ? `\nServer stderr: ${stderrOutput.slice(0, 500)}` : ""}`);
     }
+    const failure = spawnError as unknown as Error | null;
+    if (failure) {
+      // Async spawn failure raced the handshake — report it cleanly.
+      this.stop(server.id);
+      throw new Error(`MCP server failed to start: ${failure.message}`);
+    }
+    this.notify(server.id, "notifications/initialized", {});
+    entry.status = "connected";
   }
 
   stop(id: string): void {
+    this.errors.delete(id);
     const entry = this.servers.get(id);
     if (entry) {
-      entry.process.kill();
       this.servers.delete(id);
+      for (const [, req] of entry.pending) {
+        clearTimeout(req.timer);
+        req.reject(new Error("The server was stopped."));
+      }
+      killProcessTree(entry.process, "SIGTERM");
     }
   }
 
@@ -162,8 +187,12 @@ class MCPClient {
       .join("\n");
   }
 
-  getStatus(): Record<string, "connected" | "disconnected"> {
-    const out: Record<string, "connected" | "disconnected"> = {};
+  getErrors(): Record<string, string> {
+    return Object.fromEntries(this.errors);
+  }
+
+  getStatus(): Record<string, "connected" | "connecting"> {
+    const out: Record<string, "connected" | "connecting"> = {};
     for (const [id, entry] of this.servers) {
       out[id] = entry.status;
     }

@@ -27,6 +27,7 @@ let vision: boolean;
 let input: string;
 let notices: number;
 let attached: ImageAttachment[];
+let added: string[] = [];
 const onNotice = () => { notices++; };
 const picture: ImageAttachment = { base64: "data:image/jpeg;base64,AA", mimeType: "image/jpeg", name: "screen.jpg" };
 const urls = () => sent.map((s) => s.url.split("?")[0]);
@@ -39,7 +40,7 @@ function Harness() {
     workspaceRoot: null, memories: { legacy: [], global: [], project: [], conversation: [] }, setMemories: () => {}, userProfile: null, weather: null,
     customShortcuts: [], chatAttachments: attached, setChatAttachments: () => {}, chatDocs: [], setChatDocs: () => {},
     agentStreamIsRunning: false, agentStreamSend: async () => {}, pendingVersionsRef: { current: new Map() },
-    upsertConversation: () => {}, addMessageToConversation: () => {}, updateLastAssistantMessage: () => {}, updateMessageContent: () => {},
+    upsertConversation: () => {}, addMessageToConversation: (_id: string, m: Message) => { added.push(m.content); }, updateLastAssistantMessage: () => {}, updateMessageContent: () => {},
     finalizeStreamingMessage: () => {}, ensureActiveConversation: () => "c", autoRenameConversation: () => {}, addChatTokens: () => {}, speakReply: () => {},
   } as unknown as Parameters<typeof useChatSend>[0]);
   return null;
@@ -109,5 +110,23 @@ describe("asking about the screen", () => {
     attached = [picture];
     await send("What's on the screen?");
     expect(urls()).toEqual(["/api/chat"]);
+  });
+});
+
+describe("remember that …", () => {
+  const replies = () => sent.filter((s) => s.url === "/api/chat").length;
+
+  it("answers the rest of the message too", async () => {
+    await send("Remember that I use tabs. Now format this file");
+    expect(sent[0]).toMatchObject({ url: "/api/memory", body: { content: "I use tabs" } });
+    expect(sent[1].url).toBe("/api/chat");
+    expect(sent[1].body!.messages!.at(-1)!.content).toBe("Remember that I use tabs. Now format this file");
+  });
+
+  it("doesn't claim a memory was saved when it wasn't", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "disk full" }, { status: 500 })));
+    await send("Remember that I use tabs");
+    expect(replies()).toBe(0);
+    expect(added.at(-1)).toMatch(/couldn't save/);
   });
 });

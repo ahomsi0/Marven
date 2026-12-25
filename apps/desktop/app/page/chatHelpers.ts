@@ -33,11 +33,46 @@ export function createMessage(role: Message["role"], content: string, streaming 
   };
 }
 
-// Build HistoryMessage array (last N turns) from current messages
+/** Room for the text of documents attached earlier in the chat. The current message's own always go whole. */
+export const EARLIER_DOCS_CHARS = 40_000;
+
+const docText = (name: string, text: string) => `---\n[Document: ${name}]\n${text}\n---`;
+
+/**
+ * The last N messages as the model gets them, with the text of attached
+ * documents. Earlier documents are sent again with every message, the newest
+ * first while there is room: the chat still shows them attached, so follow-up
+ * questions have to be able to use them. One that doesn't fit is named, so the
+ * model can say it no longer has it.
+ */
 export function buildHistory(messages: Message[], maxTurns = 20): HistoryMessage[] {
-  return messages
-    .slice(-maxTurns)
-    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content, attachments: m.attachments }));
+  const from = Math.max(0, messages.length - maxTurns);
+  const last = messages.length - 1;
+  const blocks = new Map<number, string[]>(); // index of the message that carries them → documents
+  const seen = new Set<string>();
+  let room = EARLIER_DOCS_CHARS;
+  for (let i = last; i >= 0; i--) {
+    for (const doc of messages[i].docs ?? []) {
+      const key = `${doc.name}\n${doc.text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let block = docText(doc.name, doc.text);
+      if (i !== last && doc.text.length > room) {
+        block = room > 500
+          ? docText(doc.name, `${doc.text.slice(0, room)}\n[The rest of this document is left out: the chat is too long to send all of it again.]`)
+          : `[Document: ${doc.name} was attached earlier, but there is no room to send its text again. Say so if it's needed.]`;
+      }
+      if (i !== last) room = Math.max(0, room - doc.text.length);
+      // Documents from before the window ride along with its first message.
+      const at = Math.max(i, from);
+      blocks.set(at, i < from ? [block, ...(blocks.get(at) ?? [])] : [...(blocks.get(at) ?? []), block]);
+    }
+  }
+  return messages.slice(from).map((m, i) => ({
+    role: m.role as "user" | "assistant",
+    content: [m.content, ...(blocks.get(from + i) ?? [])].join("\n\n"),
+    attachments: m.attachments,
+  }));
 }
 
 export function zeroUsage(source: TokenUsage["source"] = "actual"): TokenUsage {

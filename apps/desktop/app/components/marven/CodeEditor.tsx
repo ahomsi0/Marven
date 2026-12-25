@@ -354,7 +354,6 @@ export function CodeEditor({
   const langCompartment = useRef(new Compartment());
   const themeCompartment = useRef(new Compartment());
   const readOnlyCompartment = useRef(new Compartment());
-  const saveKeymapCompartment = useRef(new Compartment());
   const lspCompartment = useRef(new Compartment());
 
   // Latest values reachable from inside extensions without recreating them.
@@ -389,20 +388,9 @@ export function CodeEditor({
         ? oneDark
         : [lightTheme, syntaxHighlighting(lightHighlight)];
 
-    const saveBinding: Extension = keymap.of([
-      {
-        key: "Mod-s",
-        run: () => {
-          onSaveRef.current?.();
-          return true;
-        },
-      },
-    ]);
-
     const extensions: Extension[] = [
       basicSetup,
       keymap.of([indentWithTab]),
-      saveKeymapCompartment.current.of(saveBinding),
       typographyTheme,
       themeCompartment.current.of(themeExt),
       disableBracketHighlight,
@@ -709,11 +697,6 @@ export function CodeEditor({
       ),
     });
   }, [readOnly]);
-
-  // ─ Save keymap refresh (binding is stable via ref, but if onSave goes from
-  //   undefined → defined we still want a no-op stub installed) ───────────────
-  // Nothing to do here — the keymap references onSaveRef and naturally picks
-  // up the latest handler.
 
   return (
     <div className="relative h-full w-full min-h-0 min-w-0 overflow-hidden">

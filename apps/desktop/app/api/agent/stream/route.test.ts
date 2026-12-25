@@ -161,6 +161,7 @@ describe("POST /api/agent/stream — MCP tools and secrets", () => {
 
   it("tells the loop which tools are MCP tools (so it can ask before each call) and which secrets to guard", async () => {
     const { mcpClient } = await import("@/lib/mcpClient");
+    vi.spyOn(mcpClient, "ensure").mockResolvedValue();
     vi.spyOn(mcpClient, "listTools").mockResolvedValue([
       { name: "write_file", description: "write", inputSchema: { type: "object", properties: {} } },
     ] as never);
@@ -172,13 +173,33 @@ describe("POST /api/agent/stream — MCP tools and secrets", () => {
         model: "test-model",
         workspaceRoot: tmpRoot,
         safetyProfile: "ask-before-write",
-        mcpServers: [{ id: "srv1", name: "files", enabled: true }],
+        mcpServers: [{ id: "srv1", name: "files", command: "x", enabled: true, trusted: true }],
       }),
     );
     await drain(res.body!);
     const opts = captured.opts as unknown as { mcpTools?: Map<string, unknown>; secrets?: unknown };
     expect(opts.mcpTools?.get("files__write_file")).toEqual({ server: "files", tool: "write_file" });
     expect(Array.isArray(opts.secrets)).toBe(true);
+  });
+});
+
+describe("POST /api/agent/stream — connectors that can't be reached", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("tells the user and the model, and never starts one the user hasn't trusted", async () => {
+    const { mcpClient } = await import("@/lib/mcpClient");
+    const ensure = vi.spyOn(mcpClient, "ensure").mockRejectedValue(new Error("no such file"));
+    const res = await POST(makeReq({
+      prompt: "go", history: [], provider: "groq", model: "m", workspaceRoot: tmpRoot, safetyProfile: "ask-before-write",
+      mcpServers: [
+        { id: "a", name: "files", command: "x", enabled: true, trusted: true },
+        { id: "b", name: "restored", command: "y", enabled: true, trusted: false },
+      ],
+    }));
+    const events = await new Response(res.body).text();
+    expect(events).toMatch(/event: notice\ndata: .*files \(no such file\).*restored/);
+    expect(captured.opts!.systemPrompt).toMatch(/not available in this run.*files/);
+    expect(ensure).toHaveBeenCalledTimes(1);
   });
 });
 

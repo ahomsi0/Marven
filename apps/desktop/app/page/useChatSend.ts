@@ -252,22 +252,24 @@ export function useChatSend({
     // upsertConversation state update hasn't re-rendered into `messages` yet.
     const threadSource = opts?.messagesOverride ?? messages;
 
-    // 0. Memory detection (before everything else)
-    const memoryStr = useShortcuts ? parseRememberCommand(text) : null;
-    if (memoryStr) {
+    // 0. "Remember that …" (before everything else)
+    const remember = useShortcuts ? parseRememberCommand(text) : null;
+    if (remember) {
       const memoryScope = "global";
+      let saved = false;
       try {
         const res = await fetch("/api/memory", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            content: memoryStr,
+            content: remember.memory,
             scope: memoryScope,
             workspaceRoot,
             conversationId: activeConversationId,
           }),
         });
         const data = await res.json().catch(() => ({}));
+        saved = res.ok;
         if (res.ok && data?.scopes) {
           setMemories((prev) => ({
             ...prev,
@@ -280,20 +282,26 @@ export function useChatSend({
         if (res.ok && typeof data?.entry?.id === "string") {
           dispatchMemorySaved({
             scope: memoryScope,
-            text: typeof data.entry.text === "string" ? data.entry.text : memoryStr,
+            text: typeof data.entry.text === "string" ? data.entry.text : remember.memory,
             id: data.entry.id,
             workspaceRoot,
             conversationId: activeConversationId,
           });
         }
       } catch {
-        // non-fatal; still continue with the acknowledgement
+        // saved stays false
       }
-      addMessageToConversation(convId, createMessage("user", text), { provider, model: selectedModel });
-      const reply = `Got it. I'll remember that ${memoryStr} in ${memoryScope} memory.`;
-      addMessageToConversation(convId, createMessage("assistant", reply));
-      speakReply(reply);
-      return;
+      if (!remember.more) {
+        addMessageToConversation(convId, createMessage("user", text), { provider, model: selectedModel });
+        const reply = saved
+          ? `Got it. I'll remember that ${remember.memory}.`
+          : "I couldn't save that to memory, so I won't remember it. Try again, or add it in Settings → Memory.";
+        addMessageToConversation(convId, createMessage("assistant", reply));
+        speakReply(reply);
+        return;
+      }
+      // The message goes on after what to remember: answer that part too.
+      if (!saved) showNotice({ tone: "error", text: i18n.t("chat.memoryNotSaved") });
     }
 
     // 0b. Weather detection
@@ -365,14 +373,6 @@ export function useChatSend({
     const turnDocs = opts?.docs ?? chatDocs;
     const turnAttachments = opts?.attachments ?? chatAttachments;
 
-    // Build prompt with doc text appended (for API), but display original input
-    const promptWithDocs =
-      turnDocs.length > 0
-        ? `${text}\n\n${turnDocs
-            .map((d) => `---\n[Document: ${d.name}]\n${d.text}\n---`)
-            .join("\n\n")}`
-        : text;
-
     const userMsg = createMessage("user", text);
     if (turnAttachments.length > 0) {
       userMsg.attachments = [...turnAttachments];
@@ -427,14 +427,12 @@ export function useChatSend({
 
       if (command.type === "open-app") {
         const appName = command.payload;
-        try {
-          await fetch("/api/system", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "open-app", payload: appName }),
-          });
-        } catch { /* ignore — app may still open */ }
-        const reply = `Opening ${appName}.`;
+        const opened = await fetch("/api/system", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "open-app", payload: appName }),
+        }).then((res) => res.ok, () => false);
+        const reply = opened ? `Opening ${appName}.` : `I couldn't open ${appName}. Check that it's installed.`;
         addMessageToConversation(convId, createMessage("assistant", reply));
         speakReply(reply);
         return;
@@ -442,14 +440,13 @@ export function useChatSend({
 
       // ── Server-side commands (macOS system calls) ────────────────────────
       try {
-        const historyMsgs = [...threadSource, { ...userMsg, content: promptWithDocs }];
-        const history = buildHistory(historyMsgs);
+        const history = buildHistory([...threadSource, userMsg]);
         const body: ChatRequest = {
           messages: history,
           model: replyModel,
           provider: replyProvider,
           systemPrompt: (() => {
-            const base = buildSystemPrompt(userProfile?.name ?? null, memories);
+            const base = buildSystemPrompt(userProfile?.name ?? null, memories, { actions: useShortcuts && "chat" });
             const extra = getSystemPrompt().trim();
             return extra ? `${base}\n\n---\n\nAdditional instructions:\n${extra}` : base;
           })(),
@@ -484,13 +481,13 @@ export function useChatSend({
     // catches before streaming starts, e.g. a missing API key)
     let streamingMsgId: string | null = null;
     try {
-      const history = buildHistory([...threadSource, { ...userMsg, content: promptWithDocs }]);
+      const history = buildHistory([...threadSource, userMsg]);
       const body: ChatRequest = {
         messages: history,
         model: replyModel,
         provider: replyProvider,
         systemPrompt: (() => {
-          const base = buildSystemPrompt(userProfile?.name ?? null, memories);
+          const base = buildSystemPrompt(userProfile?.name ?? null, memories, { actions: useShortcuts && "chat" });
           const extra = getSystemPrompt().trim();
           // User-supplied instructions go FIRST and are repeated at the END for
           // weaker models — small LLMs anchor on the start and end of context.

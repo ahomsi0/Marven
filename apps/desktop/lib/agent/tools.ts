@@ -13,6 +13,7 @@ import { sanitizedChildEnv } from "./sanitizedEnv";
 import { untrustedBlock } from "./untrusted";
 import { searchText } from "@/lib/textSearch";
 import { isLongRunningServerCommand, killProcessTree, registerAgentProcess } from "./agentProcesses";
+import { shellInvocation } from "@/lib/shellInvocation";
 import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch, unescapeModelString } from "./applyPatch";
 
 const GIT_MUTATION_TOOLS = new Set(["git_commit", "git_branch", "git_checkout"]);
@@ -511,18 +512,8 @@ async function snapshotOpenPorts(ports: number[]): Promise<Set<number>> {
   return new Set(results.filter((r) => r.open).map((r) => r.p));
 }
 
-// Pick an interpreter that exists on the host. On Unix we use `sh -c`, on
-// Windows we use `cmd.exe /d /s /c` — sh is not installed by default and the
-// previous hardcoded "sh" call simply failed silently on Windows, leaving
-// `npm start` and friends unable to launch from the agent.
-function shellInvocation(command: string): { shell: string; args: string[] } {
-  if (process.platform === "win32") {
-    return { shell: process.env.ComSpec || "cmd.exe", args: ["/d", "/s", "/c", command] };
-  }
-  return { shell: "sh", args: ["-c", command] };
-}
-
-const COMMAND_OUTPUT_LIMIT = 8000;
+const COMMAND_HEAD_LIMIT = 3000;
+const COMMAND_TAIL_LIMIT = 5000;
 // After the shell exits, wait this long for 'close' (pipes drained). If a
 // background grandchild that escaped the process group still holds the pipes,
 // 'close' never comes — resolve anyway instead of hanging the agent.
@@ -544,16 +535,21 @@ export async function streamShellCommand(
       resolve("[stopped before it started]");
       return;
     }
-    let acc = "";
+    // The start and the end of the output; the middle of a long one is dropped
+    // as it comes, so a chatty command can't grow memory without bound.
+    let head = "";
+    let tail = "";
+    let dropped = 0;
     let killed = false;
     let stoppedByUser = false;
     let settled = false;
     let exitCode: number | null = null;
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
-    const { shell, args } = shellInvocation(command);
+    const { shell, args, options } = shellInvocation(command);
     // detached → own process group (Unix), so a timeout can kill the shell
     // AND everything it spawned. We still wait for it; it isn't unref'd.
     const child = spawn(shell, args, {
+      ...options,
       cwd,
       windowsHide: true,
       env: sanitizedChildEnv(),
@@ -575,7 +571,8 @@ export async function streamShellCommand(
         : killed
         ? `\n[killed: timed out after ${timeoutMs}ms]`
         : code === 0 ? "" : `\n[exit code: ${code}]`;
-      resolve(acc.slice(0, COMMAND_OUTPUT_LIMIT - suffix.length) + suffix);
+      const middle = dropped > 0 ? `\n[… ${dropped} characters left out …]\n` : "";
+      resolve(head + middle + tail + suffix);
     };
 
     const kill = () => {
@@ -593,7 +590,13 @@ export async function streamShellCommand(
 
     const handle = (buf: Buffer) => {
       const chunk = buf.toString("utf8");
-      acc += chunk;
+      const room = COMMAND_HEAD_LIMIT - head.length;
+      head += chunk.slice(0, room);
+      tail += chunk.slice(room);
+      if (tail.length > COMMAND_TAIL_LIMIT) {
+        dropped += tail.length - COMMAND_TAIL_LIMIT;
+        tail = tail.slice(-COMMAND_TAIL_LIMIT);
+      }
       onChunk(chunk);
     };
     child.stdout?.on("data", handle);
@@ -827,8 +830,9 @@ export async function executeTool(
         // that actually exists on the host (sh on Unix, cmd.exe on Windows) —
         // hardcoding "sh" used to silently fail on Windows so npm start never
         // ran and the user got an empty localhost page.
-        const { shell, args: shellArgs } = shellInvocation(cmd);
+        const { shell, args: shellArgs, options } = shellInvocation(cmd);
         const child = spawn(shell, shellArgs, {
+        ...options,
         cwd,
         detached: true,
         stdio: ["ignore", "pipe", "pipe"],

@@ -11,6 +11,7 @@ import { PdfPreview } from "./PdfPreview";
 import { MarkdownView } from "./MarkdownView";
 import { useTheme } from "@/lib/theme";
 import { useT } from "@/lib/i18n";
+import { useBindingLabels } from "@/hooks/useBindingLabels";
 import { decodePreviewRoot, workspacePreviewUrl } from "@/lib/previewUrl";
 import { RestClientPanel } from "./RestClientPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
@@ -284,6 +285,7 @@ export function EditorPanel({
 }: EditorPanelProps) {
   const { theme } = useTheme();
   const { t } = useT();
+  const keys = useBindingLabels();
   const editorActionsRef = useRef<CodeEditorActions | null>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -727,7 +729,7 @@ export function EditorPanel({
                   type="button"
                   onClick={goToPrev}
                   disabled={totalMatches === 0}
-                  title="Previous match (Shift+Enter / ⇧⌘G)"
+                  title={`Previous match (Shift+Enter / ${keys("prev-match")})`}
                   className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:bg-transparent"
                 >
                   <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -738,7 +740,7 @@ export function EditorPanel({
                   type="button"
                   onClick={goToNext}
                   disabled={totalMatches === 0}
-                  title="Next match (Enter / ⌘G)"
+                  title={`Next match (Enter / ${keys("next-match")})`}
                   className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:bg-transparent"
                 >
                   <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -911,7 +913,7 @@ export function EditorPanel({
                     editor area, dismisses after 3s. */}
                 {noSelectionHint && (
                   <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1 text-[10px] text-[var(--m-text-muted)] shadow-lg">
-                    Select code first, then press <kbd className="font-mono">⌘K</kbd>
+                    Select code first, then press <kbd className="font-mono">{keys("inline-ai-edit")}</kbd>
                   </div>
                 )}
               </div>
@@ -949,9 +951,9 @@ export function EditorPanel({
                 )}
                 <div className="mt-2 space-y-0.5 text-[12px] text-[var(--m-text-muted)]">
                   {([
-                    onToggleChat ? { label: "Show chat", keys: isWindows ? "Ctrl+Alt+I" : "⌃⌘I", onClick: onToggleChat } : null,
-                    { label: "Show all commands", keys: isWindows ? "Ctrl+Shift+P" : "⇧⌘P", onClick: onCommandPalette },
-                    { label: "Toggle terminal", keys: isWindows ? "Ctrl+`" : "⌃`", onClick: onToggleTerminal },
+                    onToggleChat ? { label: "Show chat", keys: keys("toggle-chat"), onClick: onToggleChat } : null,
+                    { label: "Show all commands", keys: keys("command-palette"), onClick: onCommandPalette },
+                    { label: "Toggle terminal", keys: keys("toggle-terminal"), onClick: onToggleTerminal },
                   ].filter(Boolean) as { label: string; keys: string; onClick?: () => void }[]).map((row) => (
                     <button
                       key={row.label}
@@ -1054,7 +1056,7 @@ export function EditorPanel({
                   if (!showTerminal) onToggleTerminal();
                 }
               }}
-              title={id === "terminal" ? `Toggle terminal (${isWindows ? "Ctrl+`" : "⌃`"})` : "Toggle problems"}
+              title={id === "terminal" ? `Toggle terminal (${keys("toggle-terminal")})` : "Toggle problems"}
               className={`flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] ${
                 active ? "text-[var(--m-text)]" : ""
               } ${id === "problems" && problems.length > 0 && !active ? "text-amber-300/90" : ""}`}

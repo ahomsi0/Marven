@@ -22,6 +22,7 @@ import { SettingsModal } from "./SettingsModal";
 import { QuickOpenModal } from "./QuickOpenModal";
 import type { PaletteCommand } from "./CommandPalette";
 import type { CodeEditorActions } from "./CodeEditor";
+import { useBindingLabels } from "@/hooks/useBindingLabels";
 import { useEditorShortcuts } from "@/hooks/useEditorShortcuts";
 import { SymbolOutline } from "./SymbolOutline";
 import { lspClient } from "@/lib/editor/lspClient";
@@ -791,31 +792,31 @@ export function AgentWorkspace({
   }, [selectedFilePath]);
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
+  const keys = useBindingLabels();
   useEditorShortcuts({
-    onSave: onSaveFile,
-    onCloseTab: () => onCloseTab(activeTabIndex),
-    onToggleExplorer: () => { setShowExplorer((v) => !v); openDrawer("code"); },
-    onToggleTerminal: toggleTerminalShortcut,
+    "save-file": onSaveFile,
+    "close-tab": () => onCloseTab(activeTabIndex),
+    "toggle-sidebar": () => { setShowExplorer((v) => !v); openDrawer("code"); },
+    "toggle-terminal": toggleTerminalShortcut,
     // The chat is always visible now; this shortcut toggles the workspace panel.
-    onToggleChat: () => setDrawerOpen((v) => !v),
-    onQuickOpen: () => setQuickOpen(true),
-    onOpenSettings: () => onOpenSettings?.(),
-    onFind: () => {
+    "toggle-chat": () => setDrawerOpen((v) => !v),
+    "quick-open": () => setQuickOpen(true),
+    "find": () => {
       setFindOpen(true);
       setReplaceVisible(false);
       // If already open, refocus the search input + select its text. Schedule
       // after state updates flush so the EditorPanel's ref is hooked up.
       requestAnimationFrame(() => findActionsRef.current?.focus());
     },
-    onFindAndReplace: () => {
+    "find-replace": () => {
       setFindOpen(true);
       setReplaceVisible(true);
       requestAnimationFrame(() => findActionsRef.current?.focus());
     },
-    onFindNext: () => findActionsRef.current?.next(),
-    onFindPrev: () => findActionsRef.current?.prev(),
-    onInlineEdit: () => findActionsRef.current?.triggerInlineEdit(),
-    onGlobalSearch: () => {
+    "next-match": () => findActionsRef.current?.next(),
+    "prev-match": () => findActionsRef.current?.prev(),
+    "inline-ai-edit": () => findActionsRef.current?.triggerInlineEdit(),
+    "global-search": () => {
       // Toggle the panel. Also force the explorer column visible when opening
       // so the panel has somewhere to render.
       setGlobalSearchOpen((v) => {
@@ -824,7 +825,7 @@ export function AgentWorkspace({
         return next;
       });
     },
-    onGitPanel: () => {
+    "git-panel": () => {
       setShowGitPanel((v) => {
         const next = !v;
         if (next) { setShowExplorer(true); openDrawer("code"); }
@@ -887,7 +888,6 @@ export function AgentWorkspace({
   }, [pendingJump, isPendingPathActive, isActiveBufferLoading]);
 
   // ── Command Palette commands (shown by the layout's palette in agent mode) ──
-  const W = isWindows;
   const revealPanel = (setter: React.Dispatch<React.SetStateAction<boolean>>) =>
     setter((v) => {
       const next = !v;
@@ -895,22 +895,22 @@ export function AgentWorkspace({
       return next;
     });
   const paletteCommands: PaletteCommand[] = [
-    { id: "save-file", label: t("palette.agent.saveFile"), keybinding: W ? "Ctrl+S" : "⌘S", action: onSaveFile },
-    { id: "close-tab", label: t("palette.agent.closeTab"), keybinding: W ? "Ctrl+W" : "⌘W", action: () => onCloseTab(activeTabIndex) },
-    { id: "toggle-explorer", label: t("palette.agent.toggleExplorer"), keybinding: W ? "Ctrl+B" : "⌘B", action: () => setShowExplorer((v) => !v) },
-    { id: "toggle-terminal", label: t("palette.agent.toggleTerminal"), keybinding: W ? "Ctrl+`" : "⌃`", action: toggleTerminalShortcut },
+    { id: "save-file", label: t("palette.agent.saveFile"), keybinding: keys("save-file"), action: onSaveFile },
+    { id: "close-tab", label: t("palette.agent.closeTab"), keybinding: keys("close-tab"), action: () => onCloseTab(activeTabIndex) },
+    { id: "toggle-explorer", label: t("palette.agent.toggleExplorer"), keybinding: keys("toggle-sidebar"), action: () => setShowExplorer((v) => !v) },
+    { id: "toggle-terminal", label: t("palette.agent.toggleTerminal"), keybinding: keys("toggle-terminal"), action: toggleTerminalShortcut },
     { id: "problems", label: t("palette.agent.problems"), action: () => {
       setEditorBottomTab("problems");
       setShowTerminal(true);
     } },
     { id: "rename-symbol", label: t("palette.agent.renameSymbol"), keybinding: "F2", action: () => void editorActionsRef.current?.renameSymbol?.() },
-    { id: "toggle-workspace-panel", label: t("palette.agent.toggleWorkspacePanel"), keybinding: W ? "Ctrl+Alt+I" : "⌃⌘I", action: () => setDrawerOpen((v) => !v) },
-    { id: "quick-open", label: t("palette.agent.quickOpen"), keybinding: W ? "Ctrl+P" : "⌘P", action: () => setQuickOpen(true) },
-    { id: "find", label: t("palette.agent.find"), keybinding: W ? "Ctrl+F" : "⌘F", action: () => { setFindOpen(true); setReplaceVisible(false); requestAnimationFrame(() => findActionsRef.current?.focus()); } },
-    { id: "find-replace", label: t("palette.agent.findReplace"), keybinding: W ? "Ctrl+Alt+F" : "⌘⌥F", action: () => { setFindOpen(true); setReplaceVisible(true); requestAnimationFrame(() => findActionsRef.current?.focus()); } },
-    { id: "search-files", label: t("palette.agent.searchFiles"), keybinding: W ? "Ctrl+Shift+F" : "⇧⌘F", action: () => { setGlobalSearchOpen(true); setShowExplorer(true); } },
-    { id: "inline-edit", label: t("palette.agent.inlineEdit"), keybinding: W ? "Ctrl+K" : "⌘K", action: () => findActionsRef.current?.triggerInlineEdit() },
-    { id: "vcs-panel", label: t("palette.agent.gitPanel"), keybinding: W ? "Alt+G" : "⌥G", action: () => revealPanel(setShowGitPanel) },
+    { id: "toggle-workspace-panel", label: t("palette.agent.toggleWorkspacePanel"), keybinding: keys("toggle-chat"), action: () => setDrawerOpen((v) => !v) },
+    { id: "quick-open", label: t("palette.agent.quickOpen"), keybinding: keys("quick-open"), action: () => setQuickOpen(true) },
+    { id: "find", label: t("palette.agent.find"), keybinding: keys("find"), action: () => { setFindOpen(true); setReplaceVisible(false); requestAnimationFrame(() => findActionsRef.current?.focus()); } },
+    { id: "find-replace", label: t("palette.agent.findReplace"), keybinding: keys("find-replace"), action: () => { setFindOpen(true); setReplaceVisible(true); requestAnimationFrame(() => findActionsRef.current?.focus()); } },
+    { id: "search-files", label: t("palette.agent.searchFiles"), keybinding: keys("global-search"), action: () => { setGlobalSearchOpen(true); setShowExplorer(true); } },
+    { id: "inline-edit", label: t("palette.agent.inlineEdit"), keybinding: keys("inline-ai-edit"), action: () => findActionsRef.current?.triggerInlineEdit() },
+    { id: "vcs-panel", label: t("palette.agent.gitPanel"), keybinding: keys("git-panel"), action: () => revealPanel(setShowGitPanel) },
     { id: "workflow", label: t("palette.agent.workflow"), action: () => revealPanel(setShowWorkflowPanel) },
     { id: "open-folder", label: t("palette.agent.openFolder"), action: onOpenFolder },
     { id: "toggle-diff", label: t("palette.agent.toggleDiff"), action: () => openDrawer(drawerOpen && showDiff ? "code" : "diff") },
@@ -1379,7 +1379,6 @@ export function AgentWorkspace({
                 {
                   key: "diff",
                   label: t("agent.changes") + (checkpoints.length > 0 ? ` (${checkpoints.length})` : ""),
-                  hint: W ? "Ctrl+Shift+D" : "⇧⌘D",
                   icon: (
                     <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <rect x="3" y="4" width="7" height="16" rx="1" />
@@ -1391,7 +1390,7 @@ export function AgentWorkspace({
                 {
                   key: "terminal",
                   label: t("agent.terminal"),
-                  hint: W ? "Ctrl+`" : "⌃`",
+                  hint: keys("toggle-terminal"),
                   icon: (
                     <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M5 8l4 4-4 4M11 16h7" />
@@ -1402,7 +1401,7 @@ export function AgentWorkspace({
                 {
                   key: "files",
                   label: t("agent.files"),
-                  hint: W ? "Ctrl+B" : "⌘B",
+                  hint: keys("toggle-sidebar"),
                   icon: (
                     <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v8.25" />
@@ -1413,7 +1412,7 @@ export function AgentWorkspace({
                 {
                   key: "search",
                   label: t("agent.menuSearch"),
-                  hint: W ? "Ctrl+Shift+F" : "⇧⌘F",
+                  hint: keys("global-search"),
                   icon: (
                     <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <circle cx="11" cy="11" r="7" />
@@ -1430,7 +1429,7 @@ export function AgentWorkspace({
                   key: "git",
                   label: t("agent.menuGit"),
                   dividerBefore: true,
-                  hint: "⌥G",
+                  hint: keys("git-panel"),
                   icon: (
                     <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
                       <circle cx="6" cy="5" r="2" />
