@@ -830,8 +830,9 @@ export async function executeTool(
         // that actually exists on the host (sh on Unix, cmd.exe on Windows) —
         // hardcoding "sh" used to silently fail on Windows so npm start never
         // ran and the user got an empty localhost page.
-        const { shell, args: shellArgs } = shellInvocation(cmd);
+        const { shell, args: shellArgs, options } = shellInvocation(cmd);
         const child = spawn(shell, shellArgs, {
+        ...options,
         cwd,
         detached: true,
         stdio: ["ignore", "pipe", "pipe"],
