@@ -79,15 +79,18 @@ export function lastTaskList(toolCalls: AgentMessage["toolCalls"]): AgentTask[] 
 
 /**
  * The list to show with a conversation: the latest turn's. While a new turn is
- * running and hasn't sent its own, an unfinished list from the turn before
- * stays, so "continue" doesn't make it vanish. After that it's out of date.
+ * running and hasn't sent its own, or if it failed before doing anything, an
+ * unfinished list from the turn before stays, so "continue" doesn't make it
+ * vanish. After that it's out of date.
  */
 export function visibleTaskList(messages: AgentMessage[], running: boolean): AgentTask[] | null {
   const lastUser = messages.map((m) => m.role).lastIndexOf("user");
   const listIn = (part: AgentMessage[]) => lastTaskList(part.flatMap((m) => m.toolCalls ?? []));
-  const current = listIn(messages.slice(lastUser + 1));
+  const turn = messages.slice(lastUser + 1);
+  const current = listIn(turn);
   if (current) return current.length > 0 ? current : null;
-  if (!running || lastUser <= 0) return null;
+  const didNothing = turn.every((m) => !m.content && !m.toolCalls?.length);
+  if (!(running || didNothing) || lastUser <= 0) return null;
   const before = messages.slice(0, lastUser);
   const previous = listIn(before.slice(before.map((m) => m.role).lastIndexOf("user") + 1));
   return previous?.some((t) => t.status !== "done") ? previous : null;

@@ -816,10 +816,6 @@ export async function executeTool(
       if (!plan.ok) return plan.error;
       const { content: next, summaries } = plan;
 
-      if (next === original) {
-        return `apply_patch ok — no net change (all edits were no-ops).`;
-      }
-
       assertRealpathInsideWorkspace(path.resolve(workspaceRoot), abs);
       await fs.writeFile(abs, next, "utf-8");
       return `apply_patch ok — ${edits.length} edit(s) applied to ${args.path}\n${summaries.join("\n")}`;

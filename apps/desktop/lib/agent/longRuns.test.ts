@@ -1,9 +1,14 @@
+import { mkdtemp, rm, writeFile } from "fs/promises";
+import { tmpdir } from "os";
+import { join } from "path";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentEvent, AgentMessage, InternalMessage, ToolCallState, ToolDefinition } from "@/types";
 import { PAUSE_AFTER_STEPS } from "./limits";
+import { groqAgentStep } from "./groq";
 import { runAgentLoop } from "./loop";
 import { parseTaskList, taskListResult, visibleTaskList } from "./taskList";
 import { turnRecord } from "./thread";
+import { executeTool } from "./tools";
 
 const tool = (name: string): ToolDefinition => ({
   name, description: name, parameters: { type: "object", properties: {}, required: [] },
@@ -126,6 +131,7 @@ describe("the task list", () => {
     expect(visibleTaskList([user("1"), sentList("2", "pending"), sentList("3", "done")], false)).toEqual([{ title: "A", status: "done" }]);
     const next = [user("1"), sentList("2", "pending"), user("3")];
     expect(visibleTaskList(next, true)).toEqual([{ title: "A", status: "pending" }]);
+    expect(visibleTaskList(next, false)).toEqual([{ title: "A", status: "pending" }]); // failed at once
     expect(visibleTaskList([...next, reply("4")], false)).toBeNull();
     expect(visibleTaskList([user("1"), sentList("2", "done"), user("3")], true)).toBeNull();
     expect(visibleTaskList([], false)).toBeNull();
@@ -134,5 +140,98 @@ describe("the task list", () => {
   it("carries only the last list into the next turn's record", () => {
     const calls = [...sentList("1", "pending").toolCalls!, ...sentList("2", "in_progress").toolCalls!];
     expect(turnRecord(calls)).toBe("[Your task list at the end of that turn:\n- [in_progress] A]");
+  });
+});
+
+describe("reminders about the task list", () => {
+  const notes = (messages: InternalMessage[], text: string) => messages.filter((m) => m.role === "user" && m.content.includes(text)).length;
+  const list = (n: number, ...statuses: string[]) => call(n, "update_tasks", { tasks: statuses.map((status, i) => ({ title: `T${i}`, status })) });
+  const work = (count: number, from = 100) => Array.from({ length: count }, (_, n) => call(from + n));
+
+  it("asks for a list when a longer job starts without one, three times at most", async () => {
+    expect(notes((await run(work(4))).sent.at(-1)!, "no task list yet")).toBe(0);
+    expect(notes((await run(work(9))).sent.at(-1)!, "no task list yet")).toBe(1);
+    expect(notes((await run(work(40))).sent.at(-1)!, "no task list yet")).toBe(3);
+    expect(notes((await run([list(0, "done"), ...work(15)])).sent.at(-1)!, "no task list yet")).toBe(0);
+  });
+
+  it("doesn't ask where the tool isn't offered, or before a plan is approved", async () => {
+    for (const options of [{ tools: [tool("echo")] }, { planMode: true }]) {
+      const { sent } = await run(work(15), options);
+      expect(sent.every((m) => notes(m, "no task list yet") === 0)).toBe(true);
+    }
+  });
+
+  it("brings up a list that has stopped moving", async () => {
+    const { sent } = await run([list(0, "in_progress", "pending"), ...work(12), list(1, "done", "done"), ...work(12, 200)]);
+    expect(notes(sent.at(-1)!, "hasn't changed for a while")).toBe(1);
+  });
+
+  it("doesn't let a run end with open tasks without asking once", async () => {
+    const early = { type: "text", content: "Finished early." };
+    const ticked = await run([list(0, "in_progress"), early, list(1, "done")]);
+    expect(notes(ticked.sent.at(-1)!, "still has unfinished tasks")).toBe(1);
+    const stands = await run([list(0, "in_progress"), early, { type: "text", content: "Which one do you want?" }]);
+    expect(stands.sent).toHaveLength(3);
+    expect(stands.events.at(-1)).toMatchObject({ type: "done" });
+  });
+});
+
+it("refuses an edit that changes nothing, without asking the user to approve it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "marven-noop-"));
+  await writeFile(join(root, "a.js"), "let a = 1;\n");
+  const patch = call(0, "apply_patch", { path: "a.js", edits: [{ search: "let a = 1;", replace: "let a = 1;" }] });
+  const { events } = await run([patch], { tools: [tool("apply_patch")], workspaceRoot: root, safetyProfile: "ask-before-write" });
+  expect(events.some((e) => e.type === "pending_approval")).toBe(false);
+  expect(events.find((e) => e.type === "tool_result")).toMatchObject({ output: expect.stringContaining("changed nothing") });
+  await rm(root, { recursive: true });
+});
+
+describe("a tool that doesn't exist", () => {
+  it("is answered with the tools there are, and the run goes on", async () => {
+    const { events } = await run([call(0, "repo_browser_open_file", { path: "a" })], { executeToolFn: executeTool });
+    expect(events.find((e) => e.type === "tool_result")).toMatchObject({ output: "Unknown tool: repo_browser_open_file. Nothing was run. The tools you have are: echo, read_file, write_file, update_tasks." });
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+  });
+
+  it("doesn't end the run when Groq refuses the call itself", async () => {
+    vi.stubEnv("GROQ_API_KEY", "test");
+    const error = { error: { message: "Tool call validation failed", code: "tool_use_failed", failed_generation: '{"name": "repo_browser.open_file", "arguments": {"path":"package.json"}}', status_code: 400 } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(error), { status: 400 })));
+    try {
+      expect(await groqAgentStep([], [], "openai/gpt-oss-120b")).toMatchObject({ type: "tool_call", tool: "repo_browser_open_file", args: { path: "package.json" } });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("Groq's limits", () => {
+  const refuse = (wait: string, kind = "requests per day (RPD): Limit 100, Used 100, Requested 1") => new Response(
+    JSON.stringify({ error: { message: `Rate limit reached for model \`m\` in organization \`org_x\` on ${kind}. Please try again in ${wait}.` } }), { status: 429 });
+  const step = async (...answers: Response[]) => {
+    vi.stubEnv("GROQ_API_KEY", "test");
+    const fetchMock = vi.fn(async () => answers.shift()!);
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      return { result: await groqAgentStep([], [], "m").catch((e: Error) => e.message), calls: fetchMock.mock.calls.length };
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  };
+
+  it("says which allowance is used up and until when, without retrying", async () => {
+    expect(await step(refuse("14m24s"))).toEqual({
+      calls: 1,
+      result: "Rate limit reached: your Groq plan allows 100 requests per day for m, and they are used up. Try again in about 15 minutes, or choose another model.",
+    });
+    expect((await step(refuse("5h3m"))).result).toContain("in about 5 hours");
+  });
+
+  it("waits out a short limit and goes on", async () => {
+    const ok = new Response(JSON.stringify({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] }), { status: 200 });
+    expect(await step(refuse("40ms", "tokens per minute (TPM): Limit 8000, Used 7900, Requested 400"), ok)).toMatchObject({ calls: 2, result: { type: "text", content: "Hi" } });
   });
 });

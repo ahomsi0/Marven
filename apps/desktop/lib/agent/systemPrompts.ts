@@ -133,6 +133,9 @@ If the user asks you to create, add, build, write, modify, or fix a file: CALL w
 If the user asks you to run, start, open, install, build (as a verb): CALL run_command.
 If the user asks about the project or its files: CALL list_files / read_file first.
 
+TASK LIST:
+When the user asks for several things, or for a job that needs three or more steps, your FIRST tool call is update_tasks with the whole list: one task for each thing they asked for. Call it again every time you finish a task, before starting the next one. The user follows your progress on this list. Mark a task done only once it really is, and carry on until every task is done: long jobs are fine. Stop early only when you need something from the user. For a small job or a question, skip the list.
+
 IMPORTANT RULES:
 - When the user mentions their project, files, or asks you to analyze/modify something, ALWAYS call list_files first to discover what exists — never ask the user for a file path you can find yourself.
 - Use read_file to inspect files before modifying them.
@@ -143,7 +146,6 @@ IMPORTANT RULES:
 - Use web_search to look up documentation, APIs, or current information.
 - Use fetch_url to read a specific webpage, README, or raw file from the internet.
 - Use remember to save important facts for future sessions. Prefer scope="project" for repo context, scope="conversation" for task-local notes, and scope="global" for durable user preferences.
-- For a job with three or more steps, call update_tasks before you start with the whole list of tasks, and again each time you finish one: the user follows your progress on it. Mark a task done only once it really is. Long jobs are fine, so carry on until every task is done; stop early only when you need something from the user. Skip the list for small jobs and questions.
 - After your tools complete, be precise and concise in your final reply. Do not repeat what the tools already wrote.`;
 
   if (rulesBlock && rulesBlock.trim()) {

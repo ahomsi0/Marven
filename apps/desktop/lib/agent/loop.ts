@@ -16,7 +16,7 @@ import type { WritePreview } from "@/types";
 import { makeFullSystemPrompt } from "./systemPrompts";
 import { normalizeAgentSafetyProfile, type AgentSafetyProfile } from "./safety";
 import type { OnUsage, StepUsage } from "./stepStream";
-import { PAUSE_AFTER_STEPS, REPEATS_BEFORE_HINT, REPEATS_BEFORE_STOP } from "./limits";
+import { MAX_LIST_HINTS, PAUSE_AFTER_STEPS, REPEATS_BEFORE_HINT, REPEATS_BEFORE_STOP, STEPS_BEFORE_LIST_HINT, STEPS_BEFORE_STALE_LIST_HINT } from "./limits";
 import { TASK_LIST_TOOL, parseTaskList, taskListText, type AgentTask } from "./taskList";
 import { callRecord, stepsRecord } from "./thread";
 
@@ -351,6 +351,11 @@ async function* runAgentLoopBody(
   let recordMessage: { role: "user"; content: string } | null = null;
   // The latest list from update_tasks, repeated to the model once its own call is folded away.
   let taskList: AgentTask[] = [];
+  const canKeepList = tools.some((t) => t.name === TASK_LIST_TOOL);
+  // Steps since the list was last sent, or since the start or the last reminder.
+  let stepsWithoutList = 0;
+  let listHints = 0;
+  let askedToFinish = false;
   // How often each call came back with the same result, to notice a run going in circles.
   const seenCalls = new Map<string, number>();
   let repeatedSteps = 0;
@@ -742,7 +747,8 @@ async function* runAgentLoopBody(
             writtenCallIds.set(trackedPath, callId);
           }
         }
-        output = result;
+        // Told only that the tool is unknown, models try the next made-up name.
+        output = result === `Unknown tool: ${tool}` ? `${result}. Nothing was run. The tools you have are: ${tools.map((t) => t.name).join(", ")}.` : result;
       } catch (err) {
         output = `Error executing tool: ${err instanceof Error ? err.message : String(err)}`;
       }
@@ -860,6 +866,8 @@ async function* runAgentLoopBody(
     return true;
   }
 
+  const unfinishedTasks = () => taskList.filter((t) => t.status !== "done");
+
   // Looks over the calls a step just made (history from `from` on): keeps the
   // line each will leave in the record, and tells whether the step did anything
   // new. Doing something a second time is fine: the first result may have been
@@ -867,13 +875,18 @@ async function* runAgentLoopBody(
   // own state, so repeating one can be progress.
   function finishStep(from: number): void {
     let didSomethingNew = false;
+    stepsWithoutList++;
     let call: Extract<InternalMessage, { role: "assistant_tool_call" }> | null = null;
     for (const msg of history.slice(from)) {
       if (msg.role === "assistant_tool_call") call = msg;
       if (msg.role !== "tool_result" || !call) continue;
       const { tool, args, callId } = call;
       if (tool === TASK_LIST_TOOL) {
-        taskList = parseTaskList(args) ?? taskList;
+        const sent = parseTaskList(args);
+        if (sent) {
+          taskList = sent;
+          stepsWithoutList = 0;
+        }
       } else {
         const status = msg.content === REJECTED ? "rejected" : msg.content.startsWith("Error executing tool") ? "error" : "done";
         callLines.set(call, callRecord({ callId, tool, args, status, output: msg.content }));
@@ -890,6 +903,30 @@ async function* runAgentLoopBody(
       history.push({
         role: "user",
         content: `[Note from Marven, not from the user: your last ${repeatedSteps} steps repeated earlier ones and got the same results. Try something different. If you can't go on, stop and say what is in the way.]`,
+      });
+    } else {
+      remindOfList();
+    }
+  }
+
+  // Real models read the rule about the task list and go straight to work, or
+  // send it once and forget it. The user then sees nothing move, and on a small
+  // budget the model itself loses track of what is left.
+  function remindOfList(): void {
+    if (!canKeepList || (options.planMode && !planApprovalDone)) return;
+    if (taskList.length === 0) {
+      if (listHints >= MAX_LIST_HINTS || stepsWithoutList < STEPS_BEFORE_LIST_HINT) return;
+      listHints++;
+      stepsWithoutList = 0;
+      history.push({
+        role: "user",
+        content: `[Note from Marven, not from the user: there is no task list yet, so the user can't see how far you are. Your next tool call must be ${TASK_LIST_TOOL}, with one task for each thing the user asked for, including what is already done. Then carry on with the work. Only if a single step is left, skip the list and do that step.]`,
+      });
+    } else if (unfinishedTasks().length > 0 && stepsWithoutList >= STEPS_BEFORE_STALE_LIST_HINT) {
+      stepsWithoutList = 0;
+      history.push({
+        role: "user",
+        content: `[Note from Marven, not from the user: your task list hasn't changed for a while. It says:\n${taskListText(taskList)}\nIf something on it is finished, call ${TASK_LIST_TOOL} with the whole list. Then carry on with the next task.]`,
       });
     }
   }
@@ -1101,6 +1138,19 @@ async function* runAgentLoopBody(
           content: `You said what you would do next but didn't do it. Call the tool now instead of describing it, or give your final answer if nothing is left to do. Available tools: ${toolNames}.`,
         });
         retryCount++;
+        yield* retractStreamed();
+        continue;
+      }
+
+      // Stopping with tasks left is either too early or a list that was never
+      // ticked off. Ask once; after that the reply stands.
+      if (unfinishedTasks().length > 0 && !askedToFinish) {
+        askedToFinish = true;
+        history.push({ role: "assistant", content: result.content });
+        history.push({
+          role: "user",
+          content: `[Note from Marven, not from the user: your task list still has unfinished tasks:\n${taskListText(taskList)}\nIf they are done, call ${TASK_LIST_TOOL} to say so. If not, carry on with them. If you need something from the user first, give your answer again.]`,
+        });
         yield* retractStreamed();
         continue;
       }
