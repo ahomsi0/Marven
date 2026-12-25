@@ -167,6 +167,24 @@ describe("/api/index/* route handlers", () => {
       makeReq("http://x/api/index/set-enabled", { enabled: true }),
     );
   });
+
+  it("still says why a run failed after it ended, until the next one works", async () => {
+    const store = IndexStore.openInMemory();
+    const embedder = { ...makeMockEmbedder(), url: "http://test-embedder", model: "m", ensureModelInstalled: async () => ({ ok: false, error: "offline" }) };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    __injectForTests(tmp, { store, indexer: new Indexer({ workspaceRoot: tmp, store, embedder: embedder as any }), embedder: embedder as any });
+    const run = async () => {
+      await runFullPost(makeReq("http://x/api/index/run-full", { workspaceRoot: tmp, stream: false }));
+      for (;;) {
+        const status = await (await statusGet(makeReq(`http://x/api/index/status?workspaceRoot=${encodeURIComponent(tmp)}`, undefined, "GET"))).json();
+        if (!status.running) return status;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+    expect((await run()).lastError).toContain("offline");
+    await injectForWorkspace(tmp);
+    expect((await run()).lastError).toBeNull();
+  });
 });
 
 describe("/api/index/* only serves folders the user opened", () => {

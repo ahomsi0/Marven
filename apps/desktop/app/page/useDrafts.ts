@@ -65,5 +65,5 @@ export function useDrafts(conversationId: string | null) {
 
   const dropDraft = useCallback((id: string) => setDrafts(({ [id]: _dropped, ...rest }) => rest), []);
 
-  return { draft: drafts[key] ?? EMPTY, setText, setAttachments, setDocs, updateDraft, dropDraft };
+  return { drafts, draft: drafts[key] ?? EMPTY, setText, setAttachments, setDocs, updateDraft, dropDraft };
 }

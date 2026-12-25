@@ -14,6 +14,7 @@ import {
   listMemoryEntries,
   editMemoryEntry,
   deleteMemoryEntry,
+  restoreMemory,
   type MemoryContext,
 } from "./memoryClient";
 
@@ -187,5 +188,27 @@ describe("per-entry memory helpers", () => {
 
   it("keeps parseMemoryEntries in step with the parsed entries", () => {
     expect(parseMemoryEntries(FILE)).toEqual(parseMemoryFile(FILE).map((e) => e.text));
+  });
+});
+
+describe("restoreMemory", () => {
+  const withPlace = () => listMemoryEntries(memPath).map(({ timestamp, text }, at) => ({ timestamp, text, at }));
+
+  it("puts a deleted entry back in its place, with its date", () => {
+    for (const text of ["one", "two", "three"]) appendMemory(text, memPath);
+    const before = listMemoryEntries(memPath);
+    const gone = withPlace()[1];
+    deleteMemoryEntry(before[1].id, memPath);
+    restoreMemory([gone], memPath);
+    expect(listMemoryEntries(memPath)).toEqual(before);
+  });
+
+  it("puts a cleared list back before what was added since", () => {
+    writeMemory("- no date\n\n- [2026-01-01T00:00:00.000Z] dated", memPath);
+    const all = withPlace();
+    clearMemory(memPath);
+    appendMemory("later", memPath);
+    restoreMemory(all, memPath);
+    expect(parseMemoryEntries(readMemory(memPath))).toEqual(["no date", "dated", "later"]);
   });
 });

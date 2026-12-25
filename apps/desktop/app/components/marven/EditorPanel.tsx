@@ -1,5 +1,6 @@
 "use client";
 
+import type { Change } from "@/app/page/useLibrarySettings";
 import { useRef, useEffect, useCallback, useState, useMemo, type MutableRefObject, type ReactNode } from "react";
 import type { EditorTab, CustomShortcut, MCPServer, PromptTemplate, AIProvider, EditorProblem } from "@/types";
 import { SettingsModal } from "./SettingsModal";
@@ -48,9 +49,9 @@ interface EditorPanelProps {
   shortcuts?: CustomShortcut[];
   promptTemplates?: PromptTemplate[];
   mcpServers?: MCPServer[];
-  onSaveShortcuts?: (shortcuts: CustomShortcut[]) => void;
-  onSaveTemplates?: (templates: PromptTemplate[]) => void;
-  onSaveMCPServers?: (servers: MCPServer[]) => void;
+  onSaveShortcuts?: (change: Change<CustomShortcut>) => void;
+  onSaveTemplates?: (change: Change<PromptTemplate>) => void;
+  onSaveMCPServers?: (change: Change<MCPServer>) => void;
   voiceDiagnostics?: {
     isVoiceSupported: boolean;
     voiceState: VoiceState;

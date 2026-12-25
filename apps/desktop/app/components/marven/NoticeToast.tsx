@@ -1,51 +1,84 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 import { NOTICE_EVENT, type Notice } from "@/lib/notices";
 
 const VISIBLE_MS = 10_000;
+/** More than this at once and the oldest goes, one without an action first. */
+const MAX_SHOWN = 4;
 
-/** Shows the latest notice from lib/notices.ts, with its action if it has one. Mounted once, in GlobalPanels. */
+type Shown = Notice & { key: number };
+
+/** Shows the notices from lib/notices.ts, newest at the bottom, below the top bar
+ *  so they never cover the message box. Mounted once, in GlobalPanels. */
 export function NoticeToast() {
-  const { t } = useT();
-  const [notice, setNotice] = useState<(Notice & { key: number }) | null>(null);
-  // Held open while the pointer or keyboard focus is on it, so the action can't vanish mid-reach.
-  const [held, setHeld] = useState(false);
+  const [notices, setNotices] = useState<Shown[]>([]);
   const keyRef = useRef(0);
 
   // Like MemoryToast: the in-app browser's native view would draw over it.
-  useOverlayGuard(notice !== null);
+  useOverlayGuard(notices.length > 0);
 
   useEffect(() => {
     const onNotice = (e: Event) => {
-      keyRef.current += 1;
-      setHeld(false);
-      setNotice({ ...(e as CustomEvent<Notice>).detail, key: keyRef.current });
+      const notice = { ...(e as CustomEvent<Notice>).detail, key: ++keyRef.current };
+      setNotices((shown) => {
+        // The same message again replaces the first, unless each has its own Undo.
+        const rest = shown.filter((n) => n.action || notice.action || n.text !== notice.text);
+        if (rest.length >= MAX_SHOWN) rest.splice(Math.max(0, rest.findIndex((n) => !n.action)), 1);
+        return [...rest, notice];
+      });
     };
     window.addEventListener(NOTICE_EVENT, onNotice);
     return () => window.removeEventListener(NOTICE_EVENT, onNotice);
   }, []);
 
-  useEffect(() => {
-    if (!notice || held) return;
-    const timer = setTimeout(() => setNotice(null), VISIBLE_MS);
-    return () => clearTimeout(timer);
-  }, [notice, held]);
+  const close = useCallback((key: number) => setNotices((shown) => shown.filter((n) => n.key !== key)), []);
 
-  if (!notice) return null;
-  const { action } = notice;
+  if (notices.length === 0) return null;
+
+  // Over an open dialog, Tab goes back into the dialog rather than behind it.
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab") return;
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+    const buttons = e.currentTarget.querySelectorAll("button");
+    if (!dialog || document.activeElement !== buttons[e.shiftKey ? 0 : buttons.length - 1]) return;
+    e.preventDefault();
+    dialog.focus();
+  }
 
   return (
     <div
-      key={notice.key}
+      data-notices
+      onKeyDown={onKeyDown}
+      className="pointer-events-none fixed top-14 end-5 z-[70] flex w-80 max-w-[calc(100vw-2.5rem)] flex-col gap-2"
+    >
+      {notices.map((notice) => <NoticeCard key={notice.key} notice={notice} onClose={close} />)}
+    </div>
+  );
+}
+
+function NoticeCard({ notice, onClose }: { notice: Shown; onClose: (key: number) => void }) {
+  const { t } = useT();
+  // Held open while the pointer or keyboard focus is on it, so the action can't vanish mid-reach.
+  const [held, setHeld] = useState(false);
+  const { action, key } = notice;
+
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(() => onClose(key), VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [held, key, onClose]);
+
+  return (
+    <div
       role={notice.tone === "error" ? "alert" : "status"}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
-      className="fixed bottom-5 end-5 z-[70] flex w-80 max-w-[calc(100vw-2.5rem)] items-start gap-3 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2.5 shadow-2xl"
+      className="pointer-events-auto flex items-start gap-3 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2.5 shadow-2xl"
       style={{ animation: "whatsNewIn 0.2s ease-out" }}
     >
       <p dir="auto" className="min-w-0 flex-1 break-words text-start text-[12px] text-[var(--m-text)]">
@@ -56,7 +89,7 @@ export function NoticeToast() {
           <button
             type="button"
             onClick={() => {
-              setNotice(null);
+              onClose(key);
               action.run();
             }}
             className="text-[12px] font-medium text-[var(--m-accent)] hover:underline"
@@ -66,7 +99,7 @@ export function NoticeToast() {
         )}
         <button
           type="button"
-          onClick={() => setNotice(null)}
+          onClick={() => onClose(key)}
           aria-label={t("common.dismiss")}
           className="text-base leading-none text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
         >

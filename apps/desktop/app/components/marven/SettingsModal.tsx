@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { CustomShortcut, MCPServer, PromptTemplate } from "@/types";
+import type { Change } from "@/app/page/useLibrarySettings";
 import { useT } from "@/lib/i18n";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useSavedFields } from "@/hooks/useSavedFields";
@@ -37,12 +38,12 @@ const MiniMeSettingsPage = dynamic(() => import("./minime/MiniMeSettingsPage").t
 
 interface SettingsModalProps {
   shortcuts: CustomShortcut[];
-  onSave: (shortcuts: CustomShortcut[]) => void;
+  onSave: (change: Change<CustomShortcut>) => void;
   onClose: () => void;
   promptTemplates: PromptTemplate[];
   mcpServers: MCPServer[];
-  onSaveTemplates: (templates: PromptTemplate[]) => void;
-  onSaveMCPServers: (servers: MCPServer[]) => void;
+  onSaveTemplates: (change: Change<PromptTemplate>) => void;
+  onSaveMCPServers: (change: Change<MCPServer>) => void;
   inline?: boolean;
   // Currently-open workspace root, if any. The codebase-indexing controls
   // (Reindex now / Clear index) require this to talk to /api/index/*.
@@ -117,9 +118,6 @@ export function SettingsModal({
       window.removeEventListener(OPEN_SETTINGS_EVENT, onRequest);
     };
   }, []);
-  const [items, setItems] = useState<CustomShortcut[]>(
-    shortcuts.map((s) => ({ ...s }))
-  );
 
   // API Keys state
   const [keysSaved, setKeysSaved] = useState(false);
@@ -193,16 +191,6 @@ export function SettingsModal({
     };
   }, [workspaceRoot]);
 
-  // Templates state
-  const [templates, setTemplates] = useState<PromptTemplate[]>(
-    promptTemplates.map((t) => ({ ...t }))
-  );
-
-  // Connectors (MCP) state
-  const [mcpList, setMcpList] = useState<MCPServer[]>(
-    mcpServers.map((s) => ({ ...s }))
-  );
-
   // AI Backends state
   const [enabledProviders, setEnabledProviders] = useState<Record<ProviderId, boolean>>({
     groq: true, openai: true, ollama: true,
@@ -251,21 +239,6 @@ export function SettingsModal({
     setUpdateStatus("checking");
     setUpdateInfo(null);
     await electron.checkForUpdates();
-  }
-
-  function saveItems(next: CustomShortcut[]) {
-    setItems(next);
-    onSave(next);
-  }
-
-  function saveTemplates(next: PromptTemplate[]) {
-    setTemplates(next);
-    onSaveTemplates(next);
-  }
-
-  function saveMcpList(next: MCPServer[]) {
-    setMcpList(next);
-    onSaveMCPServers(next);
   }
 
   // ─── Page content renderer ───────────────────────────────────────────────
@@ -326,7 +299,7 @@ export function SettingsModal({
         )}
 
         {/* ── Connectors (MCP) ── */}
-        {activePage === "connectors" && <ConnectorsPage mcpList={mcpList} onMcpListChange={saveMcpList} />}
+        {activePage === "connectors" && <ConnectorsPage mcpList={mcpServers} onMcpListChange={onSaveMCPServers} />}
 
         {/* ── Browser ── */}
         {activePage === "browser" && (
@@ -334,7 +307,7 @@ export function SettingsModal({
         )}
 
         {/* ── Shortcuts ── */}
-        {activePage === "shortcuts" && <ShortcutsPage items={items} onItemsChange={saveItems} />}
+        {activePage === "shortcuts" && <ShortcutsPage items={shortcuts} onItemsChange={onSave} />}
 
         {/* ── Profile ── */}
         {activePage === "profile" && <ProfileSettingsPage />}
@@ -349,7 +322,7 @@ export function SettingsModal({
         {activePage === "keyboard" && <KeyboardPage />}
 
         {/* ── Templates ── */}
-        {activePage === "templates" && <TemplatesPage templates={templates} onTemplatesChange={saveTemplates} />}
+        {activePage === "templates" && <TemplatesPage templates={promptTemplates} onTemplatesChange={onSaveTemplates} />}
 
         {/* ── Commands ── */}
         {activePage === "commands" && <CommandsPage />}

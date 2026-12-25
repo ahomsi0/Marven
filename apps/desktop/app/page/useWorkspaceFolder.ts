@@ -3,6 +3,7 @@ import type { Conversation, ConversationMode, WorkspaceFile } from "@/types";
 import i18n from "@/lib/i18n";
 import { sameRoot } from "@/lib/editorBuffers";
 import { showNotice } from "@/lib/notices";
+import { announceFolder, startIndexing } from "@/lib/workspaceFolder";
 import type { Setter } from "./chatHelpers";
 
 /** What the editor does when the user opens another folder. */
@@ -22,21 +23,6 @@ interface WorkspaceFolderArgs {
 }
 
 const SLOW_FOLDER_MS = 250;
-
-/** Registers a folder with the server and makes it the active one; null closes it. */
-async function announceFolder(root: string | null): Promise<{ ok: boolean; root: string | null }> {
-  try {
-    const res = await fetch("/api/workspace/files", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ root }),
-    });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, root: typeof data?.root === "string" ? data.root : root };
-  } catch {
-    return { ok: false, root };
-  }
-}
 
 /**
  * The agent's workspace folder: which folder is open, its file list, recent
@@ -79,19 +65,7 @@ export function useWorkspaceFolder({ activeConversationId, activeMode, setConver
       }
       if (cancelled || !enabled) return;
       try {
-        const runFull = () =>
-          fetch("/api/index/run-full", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ workspaceRoot, stream: false }),
-          });
-        const res = await runFull();
-        // The index routes only serve folders the server knows were opened. On
-        // startup this can run before the restored folder is re-announced.
-        if (res.status === 403 && !cancelled) {
-          await announceFolder(workspaceRoot);
-          if (!cancelled) await runFull();
-        }
+        await startIndexing(workspaceRoot, () => !cancelled);
       } catch {
         /* indexer unavailable — non-fatal */
       }

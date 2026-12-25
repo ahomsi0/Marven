@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import packageJson from "@/package.json";
+import { useKept } from "@/hooks/useKept";
 import { useT } from "@/lib/i18n";
 import { buildProblemReport, type ReportAppInfo } from "@/lib/problemReport";
 import { redactLines } from "@/lib/redact";
@@ -50,7 +51,12 @@ type LogsState =
  */
 export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
   const { t: tr } = useT();
-  const [description, setDescription] = useState("");
+  // Kept when the panel closes, until the report was opened on GitHub or copied.
+  const [description, setDescription, forgetDescription] = useKept("report", "");
+  const reported = useRef(false);
+  useEffect(() => () => {
+    if (reported.current) forgetDescription();
+  }, [forgetDescription]);
   const [includeAppInfo, setIncludeAppInfo] = useState(true);
   const [includeLogs, setIncludeLogs] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -87,10 +93,16 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
     try {
       await navigator.clipboard.writeText(`# ${report.title}\n\n${report.body}`);
       setCopyState("copied");
+      reported.current = true;
     } catch {
       setCopyState("failed");
     }
     setTimeout(() => setCopyState("idle"), 1800);
+  }
+
+  function openReport() {
+    openExternal(report.url);
+    reported.current = true;
   }
 
   const checkboxRow = (
@@ -120,7 +132,7 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) openExternal(report.url);
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) openReport();
           if (e.key === "Escape" && onClose) {
             e.stopPropagation();
             onClose();
@@ -223,7 +235,7 @@ export function ReportProblemPanel({ onClose }: { onClose?: () => void }) {
         </button>
         <button
           type="button"
-          onClick={() => openExternal(report.url)}
+          onClick={openReport}
           className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-3 py-1.5 text-[12px] font-medium text-[var(--m-accent)] hover:border-[var(--m-accent)]"
         >
           {tr("settings.report.openIssue")}

@@ -4,7 +4,9 @@
 // "Remembered" toast. Each mutation also fires marven:memory-changed so other
 // holders of memory (the chat's memory context) can refresh.
 
+import i18n from "@/lib/i18n";
 import { dispatchMemoryChanged, type MemoryEventScope } from "./memoryEvents";
+import { showUndo } from "./notices";
 import type { MemoryViewEntry } from "./memoryView";
 
 export interface MemoryApiContext {
@@ -61,7 +63,22 @@ export async function deleteMemoryEntry(scope: MemoryEventScope, id: string, ctx
   dispatchMemoryChanged();
 }
 
-export async function clearMemoryScope(scope: MemoryEventScope, ctx: MemoryApiContext): Promise<void> {
-  await send("DELETE", { scope, ...contextBody(ctx) });
+/**
+ * Deletes one entry (`id`) or everything in the given scopes, and offers Undo,
+ * which puts the entries back in their place with their dates.
+ */
+export async function forgetWithUndo(scopes: MemoryEventScope[], id: string | null, ctx: MemoryApiContext): Promise<void> {
+  const before = await fetchMemoryEntries(ctx);
+  const removed = scopes.flatMap((scope) => {
+    const entries = before[scope].map(({ id: entryId, timestamp, text }, at) => ({ id: entryId, timestamp, text, at }));
+    const gone = id === null ? entries : entries.filter((e) => e.id === id);
+    return gone.length ? [{ scope, entries: gone.map(({ timestamp, text, at }) => ({ timestamp, text, at })) }] : [];
+  });
+  for (const { scope } of removed) await send("DELETE", { scope, ...(id === null ? {} : { id }), ...contextBody(ctx) });
   dispatchMemoryChanged();
+  if (removed.length === 0) return;
+  showUndo(i18n.t(id === null ? "undo.memories" : "undo.memory"), async () => {
+    for (const { scope, entries } of removed) await send("POST", { scope, restore: entries, ...contextBody(ctx) });
+    dispatchMemoryChanged();
+  });
 }

@@ -4,6 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OPEN_SETTINGS_EVENT, type SettingsRequestPage } from "@/lib/settingsNav";
 import { getSystemPrompt, setSystemPrompt } from "@/lib/systemPrompt";
+import { useLibrarySettings } from "@/app/page/useLibrarySettings";
+import { __forgetKeptForTests } from "@/hooks/useKept";
+import { NOTICE_EVENT, type Notice } from "@/lib/notices";
 import { SettingsModal } from "./SettingsModal";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,14 +18,31 @@ let isOpen: boolean;
 const saveSettings = vi.fn(async (_patch: Record<string, unknown>) => ({}));
 const noop = () => {};
 
-const render = () => act(async () => root.render(isOpen ? createElement(SettingsModal, {
-  shortcuts: [], onSave: noop, onClose: () => { isOpen = false; }, promptTemplates: [], mcpServers: [], onSaveTemplates: noop, onSaveMCPServers: noop,
-}) : null));
+let library: ReturnType<typeof useLibrarySettings>;
+let workspaceRoot: string | null = null;
+let notices: Notice[] = [];
+const onNotice = (e: Event) => notices.push((e as CustomEvent<Notice>).detail);
+
+// The lists belong to the page and outlive Settings, as in the app.
+function Page({ open }: { open: boolean }) {
+  library = useLibrarySettings();
+  return open ? createElement(SettingsModal, {
+    shortcuts: library.customShortcuts, onSave: library.handleSaveShortcuts, onClose: () => { isOpen = false; },
+    promptTemplates: library.promptTemplates, mcpServers: library.mcpServers,
+    onSaveTemplates: library.handleSavePromptTemplates, onSaveMCPServers: library.handleSaveMCPServers, workspaceRoot,
+  }) : null;
+}
+const render = () => act(async () => root.render(createElement(Page, { open: isOpen })));
 
 beforeEach(async () => {
   window.matchMedia ??= (() => ({ matches: false, addEventListener: noop, removeEventListener: noop })) as never;
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({}) })));
   saveSettings.mockClear();
+  localStorage.clear();
+  __forgetKeptForTests();
+  workspaceRoot = null;
+  notices = [];
+  window.addEventListener(NOTICE_EVENT, onNotice);
   setSystemPrompt("");
   const known = {
     getSettings: async () => ({ groqApiKey: MASK, voiceTtsProvider: "elevenlabs" }), getVersion: async () => "1.0.0", saveSettings,
@@ -37,6 +57,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  window.removeEventListener(NOTICE_EVENT, onNotice);
   box.remove();
   delete (window as never as { marvenElectron?: unknown }).marvenElectron;
   vi.unstubAllGlobals();
@@ -115,4 +136,75 @@ it("saves the ElevenLabs voice and the wake word when their fields are left", as
   await type('input[class*="w-36"]', "computer");
   await leave();
   expect(saveSettings).toHaveBeenLastCalledWith({ customWakeWord: "computer" });
+});
+
+const named = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === name || b.getAttribute("aria-label") === name)!;
+const press = (name: string) => act(async () => named(name).click());
+async function reopen() {
+  isOpen = true;
+  await render();
+}
+
+it.each([
+  ["templates", "+ Add template", "textarea", "Review this"],
+  ["shortcuts", "Add New Shortcut", 'input[placeholder*="abel"]', "Mail"],
+  ["connectors", "+ Add server", "input:not([type=search])", "files"],
+] as const)("keeps a half-filled form on the %s page when Settings closes, until it is cancelled", async (page, add, selector, text) => {
+  await go(page);
+  const opener = [...box.querySelectorAll("button")].find((b) => b.textContent!.trim() === add) ?? [...box.querySelectorAll("button")].find((b) => /add/i.test(b.textContent!))!;
+  await act(async () => opener.click());
+  await type(selector, text);
+  await escape();
+  expect(box.querySelector("[role=dialog]")).toBeNull();
+  await reopen();
+  await go(page);
+  expect(field(selector).value).toBe(text);
+  await press("Cancel");
+  await go("about");
+  await go(page);
+  expect(field(selector)).toBeNull();
+});
+
+it("a deleted template, shortcut or connector comes back in its place, also after Settings closed", async () => {
+  const template = (id: string) => ({ id, trigger: id, prompt: id });
+  await act(async () => {
+    library.handleSavePromptTemplates([template("a"), template("b"), template("c")]);
+    library.handleSaveShortcuts([{ trigger: "x", url: "https://x.test" }, { trigger: "y", url: "https://y.test" }]);
+    library.handleSaveMCPServers([{ id: "m", name: "Files", command: "files", enabled: true, trusted: true }]);
+  });
+  await go("templates");
+  await press("Delete /b");
+  await go("shortcuts");
+  await act(async () => box.querySelector<HTMLElement>('[aria-label="Delete shortcut"]')!.click());
+  await go("connectors");
+  await press("Remove Files");
+  expect([library.promptTemplates.length, library.customShortcuts.length, library.mcpServers.length]).toEqual([2, 1, 0]);
+  await escape();
+  await act(async () => library.handleSavePromptTemplates((latest) => [...latest, template("d")]));
+  for (const notice of notices) await act(async () => notice.action!.run());
+  expect(library.promptTemplates.map((t) => t.id)).toEqual(["a", "b", "c", "d"]);
+  expect(library.customShortcuts.map((s) => s.trigger)).toEqual(["x", "y"]);
+  expect(library.mcpServers.map((s) => s.id)).toEqual(["m"]);
+  expect(JSON.parse(localStorage.getItem("marven_prompt_templates")!)).toHaveLength(4);
+});
+
+it("Reindex now needs an open folder, and says why indexing failed", async () => {
+  await go("editor");
+  expect(named("Reindex now").disabled).toBe(true);
+  expect(box.textContent).toContain("Open a folder in Agents first");
+
+  let ran = false;
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    calls.push(url.split("?")[0]);
+    if (url === "/api/index/run-full") ran = true;
+    return { ok: true, status: 200, json: async () => ({ running: false, stats: null, lastError: ran ? "Cannot reach Ollama" : null }) };
+  }));
+  workspaceRoot = "/work/shop";
+  await render();
+  expect(named("Reindex now").disabled).toBe(false);
+  expect(box.textContent).toContain("Folder: shop");
+  await press("Reindex now");
+  expect(calls).toContain("/api/index/run-full");
+  expect(box.querySelector("[role=alert]")!.textContent).toContain("Cannot reach Ollama");
 });

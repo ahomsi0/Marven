@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import type { Change } from "@/app/page/useLibrarySettings";
+import { useKept } from "@/hooks/useKept";
+import { putBack, showUndo } from "@/lib/notices";
 import type { CustomShortcut } from "@/types";
 import { useT } from "@/lib/i18n";
 import { inputClass } from "./styles";
 
 interface EditState {
-  index: number;
+  /** The shortcut being edited, as it was. */
+  was: CustomShortcut;
   label: string;
   trigger: string;
   url: string;
@@ -14,9 +18,11 @@ interface EditState {
 
 interface ShortcutsPageProps {
   items: CustomShortcut[];
-  // Stores the new list and saves it (setItems + onSave).
-  onItemsChange: (next: CustomShortcut[]) => void;
+  onItemsChange: (change: Change<CustomShortcut>) => void;
 }
+
+const EMPTY_FORM = { label: "", trigger: "", url: "" };
+const same = (a: CustomShortcut, b: CustomShortcut) => a.trigger === b.trigger && a.url === b.url && a.label === b.label;
 
 function validateUrl(url: string): string | null {
   const normalized = url.startsWith("http") ? url : `https://${url}`;
@@ -31,21 +37,20 @@ function validateUrl(url: string): string | null {
 export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPageProps) {
   const { t: tr } = useT();
 
-  // Add shortcut form state
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [addLabel, setAddLabel] = useState("");
-  const [addTrigger, setAddTrigger] = useState("");
-  const [addUrl, setAddUrl] = useState("");
+  // Null while the form is closed. Both forms are kept when Settings closes.
+  const [form, setForm, closeForm] = useKept<typeof EMPTY_FORM | null>("settings:new-shortcut", null);
   const [addError, setAddError] = useState("");
 
   // Edit shortcut state
-  const [editState, setEditState] = useState<EditState | null>(null);
+  const [editState, setEditState] = useKept<EditState | null>("settings:edit-shortcut", null);
+  const editing = editState ? items.findIndex((item) => same(item, editState.was)) : -1;
   const [editError, setEditError] = useState("");
 
   function handleAdd() {
-    const trigger = addTrigger.trim();
-    const url = addUrl.trim();
-    const label = addLabel.trim();
+    if (!form) return;
+    const trigger = form.trigger.trim();
+    const url = form.url.trim();
+    const label = form.label.trim();
     if (!trigger || !url) {
       setAddError(tr("settings.status.triggerUrlRequired"));
       return;
@@ -58,24 +63,20 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
     setAddError("");
     const newItem: CustomShortcut = { trigger, url: normalized };
     if (label) newItem.label = label;
-    const next = [...items, newItem];
-    saveItems(next);
-    setAddLabel("");
-    setAddTrigger("");
-    setAddUrl("");
-    setShowAddForm(false);
+    saveItems((latest) => [...latest, newItem]);
+    closeForm();
   }
 
   function handleDelete(index: number) {
-    const next = items.filter((_, i) => i !== index);
-    saveItems(next);
-    if (editState?.index === index) setEditState(null);
+    const item = items[index];
+    saveItems(items.filter((_, i) => i !== index));
+    showUndo(tr("undo.deleted", { name: item.label || item.trigger }), () => saveItems((latest) => putBack(latest, index, item)));
   }
 
   function startEdit(index: number) {
     const item = items[index];
     setEditState({
-      index,
+      was: item,
       label: item.label ?? "",
       trigger: item.trigger,
       url: item.url,
@@ -84,7 +85,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
   }
 
   function handleEditSave() {
-    if (!editState) return;
+    if (!editState || editing === -1) return;
     const trigger = editState.trigger.trim();
     const url = editState.url.trim();
     const label = editState.label.trim();
@@ -101,7 +102,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
     const updated: CustomShortcut = { trigger, url: normalized };
     if (label) updated.label = label;
     const next = items.map((item, i) =>
-      i === editState.index ? updated : item
+      i === editing ? updated : item
     );
     saveItems(next);
     setEditState(null);
@@ -109,10 +110,10 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
 
   return (
     <div>
-      {!showAddForm ? (
+      {!form ? (
         <button
           type="button"
-          onClick={() => setShowAddForm(true)}
+          onClick={() => setForm(EMPTY_FORM)}
           className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2.5 font-mono text-[12px] uppercase tracking-wider text-[var(--m-accent)] transition-all hover:border-[var(--m-accent)]/50 hover:bg-[var(--m-accent)]/15"
         >
           <svg
@@ -137,22 +138,22 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
           </p>
           <input
             type="text"
-            value={addLabel}
-            onChange={(e) => setAddLabel(e.target.value)}
+            value={form.label}
+            onChange={(e) => setForm({ ...form, label: e.target.value })}
             placeholder={tr("settings.shortcuts.labelPlaceholder")}
             className={inputClass}
           />
           <input
             type="text"
-            value={addTrigger}
-            onChange={(e) => setAddTrigger(e.target.value)}
+            value={form.trigger}
+            onChange={(e) => setForm({ ...form, trigger: e.target.value })}
             placeholder={tr("settings.shortcuts.triggerPlaceholder")}
             className={inputClass}
           />
           <input
             type="text"
-            value={addUrl}
-            onChange={(e) => setAddUrl(e.target.value)}
+            value={form.url}
+            onChange={(e) => setForm({ ...form, url: e.target.value })}
             placeholder={tr("settings.shortcuts.urlPlaceholder")}
             className={inputClass}
             onKeyDown={(e) => {
@@ -175,11 +176,8 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
             <button
               type="button"
               onClick={() => {
-                setShowAddForm(false);
+                closeForm();
                 setAddError("");
-                setAddLabel("");
-                setAddTrigger("");
-                setAddUrl("");
               }}
               className="rounded-lg px-4 py-2 font-mono text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
             >
@@ -219,7 +217,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
             const displayName = item.label || item.trigger;
             const avatarChar = displayName.charAt(0).toUpperCase();
 
-            if (editState?.index === i) {
+            if (editState && editing === i) {
               return (
                 <div
                   key={i}

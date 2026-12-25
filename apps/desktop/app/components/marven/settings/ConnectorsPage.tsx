@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Change } from "@/app/page/useLibrarySettings";
+import { useKept } from "@/hooks/useKept";
+import { putBack, showUndo } from "@/lib/notices";
 import type { MCPServer } from "@/types";
 import { useT } from "@/lib/i18n";
 
 interface ConnectorsPageProps {
   mcpList: MCPServer[];
-  // Stores the new list and saves it (setMcpList + onSaveMCPServers).
-  onMcpListChange: (servers: MCPServer[]) => void;
+  onMcpListChange: (change: Change<MCPServer>) => void;
 }
 
 export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps) {
@@ -15,9 +17,8 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
   const [mcpStatuses, setMcpStatuses] = useState<
     Record<string, "connected" | "connecting">
   >({});
-  const [showAddMCP, setShowAddMCP] = useState(false);
-  const [newMcpName, setNewMcpName] = useState("");
-  const [newMcpCommand, setNewMcpCommand] = useState("");
+  // Null while the form is closed. Kept when Settings closes.
+  const [form, setForm, closeForm] = useKept<{ name: string; command: string } | null>("settings:new-connector", null);
   const [mcpError, setMcpError] = useState("");
   const [mcpLoading, setMcpLoading] = useState<string | null>(null);
 
@@ -59,7 +60,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
     const error = await connect(server);
     // Connectors restored from a backup are off until connected here.
     if (!error && (!server.enabled || !server.trusted)) {
-      onMcpListChange(mcpList.map((s) => (s.id === server.id ? { ...s, enabled: true, trusted: true } : s)));
+      onMcpListChange((latest) => latest.map((s) => (s.id === server.id ? { ...s, enabled: true, trusted: true } : s)));
     }
     await refresh();
     if (error) setErrors((e) => ({ ...e, [server.id]: error }));
@@ -120,10 +121,18 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ action: "stop", server }),
                 });
-                const updated = mcpList.filter(
-                  (s) => s.id !== server.id
-                );
-                onMcpListChange(updated);
+                const index = mcpList.findIndex((s) => s.id === server.id);
+                onMcpListChange((latest) => latest.filter((s) => s.id !== server.id));
+                showUndo(tr("undo.deleted", { name: server.name }), async () => {
+                  onMcpListChange((latest) => putBack(latest, index, server));
+                  if (!server.enabled || server.trusted !== true) return;
+                  // Back in the list either way; the list shows why if it doesn't start.
+                  await fetch("/api/mcp", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "ensure", server }),
+                  }).catch(() => {});
+                });
               } finally {
                 setMcpLoading(null);
               }
@@ -136,10 +145,10 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
         </div>
       ))}
 
-      {!showAddMCP ? (
+      {!form ? (
         <button
           type="button"
-          onClick={() => setShowAddMCP(true)}
+          onClick={() => setForm({ name: "", command: "" })}
           className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
         >
           {tr("settings.connectors.addServer")}
@@ -147,14 +156,14 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
       ) : (
         <div className="mt-2 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] p-3 space-y-2">
           <input
-            value={newMcpName}
-            onChange={(e) => setNewMcpName(e.target.value)}
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder={tr("settings.connectors.namePlaceholder")}
             className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           />
           <input
-            value={newMcpCommand}
-            onChange={(e) => setNewMcpCommand(e.target.value)}
+            value={form.command}
+            onChange={(e) => setForm({ ...form, command: e.target.value })}
             placeholder={tr("settings.connectors.commandPlaceholder")}
             className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] font-mono text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           />
@@ -165,9 +174,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
             <button
               type="button"
               onClick={() => {
-                setShowAddMCP(false);
-                setNewMcpName("");
-                setNewMcpCommand("");
+                closeForm();
                 setMcpError("");
               }}
               className="text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
@@ -177,11 +184,11 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
             <button
               type="button"
               onClick={async () => {
-                if (!newMcpName.trim()) {
+                if (!form.name.trim()) {
                   setMcpError(tr("settings.connectors.nameRequired"));
                   return;
                 }
-                if (!newMcpCommand.trim()) {
+                if (!form.command.trim()) {
                   setMcpError(tr("settings.connectors.commandRequired"));
                   return;
                 }
@@ -189,8 +196,8 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                   id: `${Date.now()}-${Math.random()
                     .toString(36)
                     .slice(2)}`,
-                  name: newMcpName.trim(),
-                  command: newMcpCommand.trim(),
+                  name: form.name.trim(),
+                  command: form.command.trim(),
                   enabled: true,
                   trusted: true,
                 };
@@ -201,15 +208,12 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                   setMcpLoading(null);
                   return;
                 }
-                const updated = [...mcpList, newServer];
-                onMcpListChange(updated);
+                onMcpListChange((latest) => [...latest, newServer]);
                 setMcpStatuses((s) => ({
                   ...s,
                   [newServer.id]: "connected",
                 }));
-                setShowAddMCP(false);
-                setNewMcpName("");
-                setNewMcpCommand("");
+                closeForm();
                 setMcpError("");
                 setMcpLoading(null);
               }}

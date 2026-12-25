@@ -243,6 +243,18 @@ export function deleteScopedMemoryEntry(
   return deleteMemoryEntry(id, resolveMemoryPath(scope, context));
 }
 
+/** Put removed entries back where they were (`at` is the position in the list), with their dates. */
+export function restoreMemory(
+  entries: Array<{ timestamp: string | null; text: string; at: number }>,
+  path = DEFAULT_MEMORY_PATH,
+): void {
+  const file = splitMemoryFile(readMemory(path));
+  for (const { timestamp, text, at } of [...entries].sort((a, b) => a.at - b.at)) {
+    file.blocks.splice(at, 0, formatEntry(timestamp, normalizeMemoryText(text)));
+  }
+  writeMemory(joinMemoryFile(file), path);
+}
+
 export function clearMemory(path = DEFAULT_MEMORY_PATH): void {
   writeMemory("", path);
 }

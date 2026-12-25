@@ -1,5 +1,6 @@
 "use client";
 
+import type { Change } from "@/app/page/useLibrarySettings";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentSafetyProfile,
@@ -112,11 +113,11 @@ interface ChatLayoutProps {
   onDeleteConversation: (id: string) => void;
   onPinConversation: (id: string, pinned: boolean) => void;
   onRenameConversation: (id: string, name: string) => void;
-  onSaveShortcuts: (shortcuts: CustomShortcut[]) => void;
+  onSaveShortcuts: (change: Change<CustomShortcut>) => void;
   promptTemplates: PromptTemplate[];
   mcpServers: MCPServer[];
-  onSaveTemplates: (templates: PromptTemplate[]) => void;
-  onSaveMCPServers: (servers: MCPServer[]) => void;
+  onSaveTemplates: (change: Change<PromptTemplate>) => void;
+  onSaveMCPServers: (change: Change<MCPServer>) => void;
   chatAttachments: ImageAttachment[];
   onAttachmentsChange: (attachments: ImageAttachment[]) => void;
   chatDocs?: DocAttachment[];
@@ -937,6 +938,7 @@ export function ChatLayout({
       {/* Settings popup — chat mode only (agent mode renders it as a tab) */}
       {settingsOpen && (
         <SettingsModal
+          workspaceRoot={workspaceRoot}
           shortcuts={customShortcuts}
           promptTemplates={promptTemplates}
           mcpServers={mcpServers}

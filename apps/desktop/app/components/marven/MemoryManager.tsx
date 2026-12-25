@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useKept } from "@/hooks/useKept";
 import { useT } from "@/lib/i18n";
 import {
   addMemoryEntry,
-  clearMemoryScope,
-  deleteMemoryEntry,
   editMemoryEntry,
   fetchMemoryEntries,
+  forgetWithUndo,
   type MemoryEntriesByScope,
 } from "@/lib/memoryApi";
 import { MEMORY_CHANGED_EVENT, MEMORY_SAVED_EVENT } from "@/lib/memoryEvents";
@@ -41,14 +41,15 @@ const linkButton = "text-[12px] text-[var(--m-text-faint)] transition-colors hov
 
 /**
  * Settings → Memory: view, add, edit, delete, export and clear what Marven
- * remembers — globally, and for the open project when there is one. Without
- * one (chat mode), a recent project can be picked instead.
+ * remembers — globally, and for one project: the open one unless another
+ * recent one is picked.
  */
 export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: string | null }) {
   const { t: tr } = useT();
-  const recents = useMemo(() => (openRoot ? [] : recentWorkspaces()), [openRoot]);
-  const [pickedRoot, setPickedRoot] = useState<string | null>(null);
-  const workspaceRoot = openRoot ?? pickedRoot;
+  const recents = useMemo(() => [...new Set([...(openRoot ? [openRoot] : []), ...recentWorkspaces()])], [openRoot]);
+  // Undefined until something is picked: the open project, if there is one.
+  const [pickedRoot, setPickedRoot] = useState<string | null>();
+  const workspaceRoot = pickedRoot === undefined ? openRoot : pickedRoot;
   const [entries, setEntries] = useState<MemoryEntriesByScope | null>(null);
   const [loadError, setLoadError] = useState(false);
 
@@ -89,13 +90,13 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
         workspaceRoot={workspaceRoot}
         onChanged={reload}
       />
-      {!openRoot && recents.length > 0 && (
+      {recents.length > (openRoot ? 1 : 0) && (
         <div className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
           <span id="memory-project-picker-label">{tr("settings.memory.pickProject")}</span>
           <Dropdown
             size="sm"
             aria-labelledby="memory-project-picker-label"
-            value={pickedRoot ?? ""}
+            value={workspaceRoot ?? ""}
             onChange={(root) => setPickedRoot(root || null)}
             options={[
               { value: "", label: tr("settings.memory.globalOnly") },
@@ -107,6 +108,7 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
       )}
       {workspaceRoot ? (
         <MemorySection
+          key={workspaceRoot}
           scope="project"
           title={tr("settings.memory.project")}
           hint={tr("settings.memory.projectHint", { name: folderName(workspaceRoot) })}
@@ -138,9 +140,9 @@ function MemorySection({
 }) {
   const { t: tr, i18n } = useT();
   const ctx = { workspaceRoot };
-  const [draft, setDraft] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState("");
+  // Both kept when Settings closes.
+  const [draft, setDraft] = useKept(`memory:new:${scope}:${scope === "project" ? workspaceRoot : ""}`, "");
+  const [edit, setEdit] = useKept<{ id: string; text: string } | null>(`memory:edit:${scope}:${scope === "project" ? workspaceRoot : ""}`, null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -168,9 +170,9 @@ function MemorySection({
   }
 
   async function saveEdit(id: string) {
-    const text = editText.trim();
+    const text = edit?.text.trim();
     if (!text || busy) return;
-    if (await run(() => editMemoryEntry(scope, id, text, ctx))) setEditingId(null);
+    if (await run(() => editMemoryEntry(scope, id, text, ctx))) setEdit(null);
   }
 
   function exportSection() {
@@ -217,7 +219,7 @@ function MemorySection({
               type="button"
               disabled={busy}
               onClick={async () => {
-                if (await run(() => clearMemoryScope(scope, ctx))) setConfirmClear(false);
+                if (await run(() => forgetWithUndo([scope], null, ctx))) setConfirmClear(false);
               }}
               className="rounded-md border border-[var(--m-danger)]/40 px-2.5 py-1 text-[12px] text-[var(--m-danger)] hover:bg-[var(--m-danger)]/10 disabled:opacity-40"
             >
@@ -233,21 +235,20 @@ function MemorySection({
         <ul className="mt-3 divide-y divide-[var(--m-border-subtle)]">
           {entries.map((entry) => {
             const date = relativeMemoryDate(entry.timestamp, now, i18n.language, tr("settings.memory.justNow"));
-            const editing = editingId === entry.id;
             return (
               <li key={entry.id} className="py-2.5">
-                {editing ? (
+                {edit?.id === entry.id ? (
                   <div className="space-y-2">
                     <textarea
                       autoFocus
                       dir="auto"
-                      value={editText}
-                      onChange={(e) => setEditText(e.target.value)}
+                      value={edit.text}
+                      onChange={(e) => setEdit({ id: entry.id, text: e.target.value })}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void saveEdit(entry.id);
                         if (e.key === "Escape") {
                           e.stopPropagation();
-                          setEditingId(null);
+                          setEdit(null);
                         }
                       }}
                       rows={2}
@@ -255,13 +256,13 @@ function MemorySection({
                       className="w-full resize-y rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-2 text-[12px] text-[var(--m-text)] focus:border-[var(--m-accent)] focus:outline-none"
                     />
                     <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setEditingId(null)} className={linkButton}>
+                      <button type="button" onClick={() => setEdit(null)} className={linkButton}>
                         {tr("settings.cancel")}
                       </button>
                       <button
                         type="button"
                         onClick={() => void saveEdit(entry.id)}
-                        disabled={busy || !editText.trim()}
+                        disabled={busy || !edit.text.trim()}
                         className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--m-accent)] disabled:opacity-40"
                       >
                         {tr("settings.save")}
@@ -283,10 +284,7 @@ function MemorySection({
                     <div className="flex shrink-0 gap-3 pt-0.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingId(entry.id);
-                          setEditText(entry.text);
-                        }}
+                        onClick={() => setEdit({ id: entry.id, text: entry.text })}
                         className={linkButton}
                       >
                         {tr("settings.memory.edit")}
@@ -294,7 +292,7 @@ function MemorySection({
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void run(() => deleteMemoryEntry(scope, entry.id, ctx))}
+                        onClick={() => void run(() => forgetWithUndo([scope], entry.id, ctx))}
                         className="text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-danger)] disabled:opacity-40"
                       >
                         {tr("settings.memory.delete")}

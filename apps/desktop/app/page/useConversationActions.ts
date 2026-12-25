@@ -14,10 +14,12 @@ import {
   type PendingVersion,
 } from "@/lib/messageVersions";
 import i18n from "@/lib/i18n";
-import { showNotice } from "@/lib/notices";
+import { putBack, showNotice, showUndo } from "@/lib/notices";
 import { createMessage, mergeUsage, zeroUsage, type Setter } from "./chatHelpers";
 
 interface ConversationActionsArgs {
+  conversations: Conversation[];
+  folders: ConversationFolder[];
   setConversations: Setter<Conversation[]>;
   activeConversationId: string | null;
   setActiveConversationId: Setter<string | null>;
@@ -34,6 +36,8 @@ interface ConversationActionsArgs {
  * message versions and branches.
  */
 export function useConversationActions({
+  conversations,
+  folders,
   setConversations,
   activeConversationId,
   setActiveConversationId,
@@ -194,6 +198,10 @@ export function useConversationActions({
   }, []);
 
   const handleDeleteFolder = useCallback((id: string) => {
+    const index = folders.findIndex((f) => f.id === id);
+    if (index === -1) return;
+    const folder = folders[index];
+    const inside = new Set(conversations.filter((c) => c.folderId === id).map((c) => c.id));
     // Remove folderId from conversations belonging to this folder
     setConversations((prev) => {
       const next = prev.map((c) => (c.folderId === id ? { ...c, folderId: null } : c));
@@ -205,7 +213,16 @@ export function useConversationActions({
       saveConversationFolders(next);
       return next;
     });
-  }, []);
+    showUndo(i18n.t("undo.deleted", { name: folder.name }), () => {
+      setFolders((prev) => {
+        const next = prev.some((f) => f.id === id) ? prev : putBack(prev, index, folder);
+        saveConversationFolders(next);
+        return next;
+      });
+      // Chats moved to another folder since stay there.
+      setConversations((prev) => prev.map((c) => (inside.has(c.id) && !c.folderId ? { ...c, folderId: id } : c)));
+    });
+  }, [conversations, folders]);
 
   const handleMoveConversation = useCallback((convId: string, folderId: string | null) => {
     setConversations((prev) => {

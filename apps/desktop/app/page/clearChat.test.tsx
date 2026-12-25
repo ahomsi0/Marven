@@ -2,7 +2,7 @@
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Conversation, Message } from "@/types";
+import type { Conversation, ConversationFolder, Message } from "@/types";
 import { AGENT_SLASH_COMMANDS, SLASH_COMMANDS } from "@/app/components/marven/SlashMenu";
 import { NOTICE_EVENT, type Notice } from "@/lib/notices";
 import { useConversationActions } from "./useConversationActions";
@@ -15,15 +15,19 @@ const message = (id: string, extra: Partial<Message> = {}) =>
 let root: Root;
 let actions: ReturnType<typeof useConversationActions>;
 let conversations: Conversation[];
+let folders: ConversationFolder[];
 let notices: Notice[];
 const onNotice = (e: Event) => notices.push((e as CustomEvent<Notice>).detail);
 
 function Harness({ start }: { start: Message[] }) {
   const [list, setList] = useState([{ id: "c", name: "c", mode: "chat", messages: start } as unknown as Conversation]);
+  const [folderList, setFolderList] = useState<ConversationFolder[]>(["one", "two"].map((id) => ({ id, name: id, createdAt: "" })));
   conversations = list;
+  folders = folderList;
   actions = useConversationActions({
+    conversations: list, folders: folderList,
     setConversations: setList, activeConversationId: "c", setActiveConversationId: () => {},
-    activeConversation: list[0], activeMode: "chat", isLoading: false, setFolders: () => {}, setChatTokenUsage: () => {},
+    activeConversation: list[0], activeMode: "chat", isLoading: false, setFolders: setFolderList, setChatTokenUsage: () => {},
   });
   return null;
 }
@@ -45,7 +49,7 @@ describe("clearing a chat", () => {
     act(() => actions.handleClearChat());
     expect(ids()).toEqual([]);
     act(() => actions.addMessageToConversation("c", message("later")));
-    act(() => notices[0].action!.run());
+    act(() => { notices[0].action!.run(); });
     expect(ids()).toEqual(["a", "b", "later"]);
     expect(conversations[0].messages.some((m) => m.isStreaming)).toBe(false);
   });
@@ -60,4 +64,13 @@ describe("clearing a chat", () => {
     expect(SLASH_COMMANDS[0].command).not.toBe("/clear");
     expect(AGENT_SLASH_COMMANDS[0].command).not.toBe("/clear");
   });
+});
+
+it("deleting a folder can be undone, chats included", () => {
+  act(() => root.render(createElement(Harness, { start: [message("a")] })));
+  act(() => actions.handleMoveConversation("c", "one"));
+  act(() => actions.handleDeleteFolder("one"));
+  expect([folders.map((f) => f.id), conversations[0].folderId]).toEqual([["two"], null]);
+  act(() => { notices[0].action!.run(); });
+  expect([folders.map((f) => f.id), conversations[0].folderId]).toEqual([["one", "two"], "one"]);
 });
