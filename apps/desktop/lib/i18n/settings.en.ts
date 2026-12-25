@@ -114,7 +114,7 @@ const settingsEn = {
   },
   general: {
     aboutBlurb:
-      "AI desktop assistant. Files, settings, and memory stay local. Prompts and audio go to the provider you pick (or fully local with Ollama).",
+      "Files, settings and memory are kept on this computer. What you ask, with the parts of your files it needs, goes to the provider you pick. Models that run on this computer (Ollama, LM Studio, llama-server) keep it here. Audio is only sent out if you pick an online voice service.",
     systemPrompt: "System prompt",
     systemPromptHint: "Instructions added to every chat, e.g. a persona, a reply language, or how long answers should be.",
     systemPromptPlaceholder: "e.g. 'Answer only in French' or 'You are a Python expert. Keep answers short.'",
@@ -468,7 +468,7 @@ const settingsEn = {
     natural: "Natural Language",
   },
   about: {
-    tagline: "Local AI desktop assistant",
+    tagline: "AI desktop assistant",
     updates: "Software updates",
     checkNow: "Check now",
     autoCheck: "Marven checks for updates automatically when it starts.",

@@ -19,7 +19,7 @@ import { speak, stopSpeaking } from "@/lib/speak";
 import { useApprovalNotification } from "./page/useApprovalNotification";
 import { callSummary, waitingCall } from "@/lib/pendingApproval";
 import { ChatLayout } from "@/app/components/marven/ChatLayout";
-import { SetupModal } from "@/app/components/marven/SetupModal";
+import { SetupModal, type SetupStart } from "@/app/components/marven/SetupModal";
 import { WhatsNewCard } from "@/app/components/marven/WhatsNewCard";
 import { GlobalPanels } from "@/app/components/marven/GlobalPanels";
 import { StorageWarningBanner } from "@/app/components/marven/StorageWarningBanner";
@@ -94,6 +94,7 @@ export default function Home() {
 
   // ─── Models (chat and agent each keep their own pick) ──────────────────────
   const {
+    startWith,
     setChatProvider,
     setAgentProvider,
     setChatModelByProvider,
@@ -636,7 +637,8 @@ export default function Home() {
   }
 
   // ─── Profile save handler ──────────────────────────────────────────────────
-  function handleProfileSave(name: string) {
+  function handleProfileSave(name: string, start: SetupStart | null) {
+    if (start) startWith(start.provider, start.model);
     const profile: UserProfile = { name };
     saveProfile(profile);
     setUserProfile(profile);

@@ -1,38 +1,63 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CubeIcon, CloudIcon } from "./Icons";
+import { CloudIcon, CubeIcon } from "./Icons";
 import { Trans } from "react-i18next";
 import { useT } from "@/lib/i18n";
+import type { AIProvider } from "@/types";
+import type { LocalServer, LocalServerId } from "@/lib/localServers";
+import { KEY_PROVIDER_IDS, KEY_PROVIDERS, type KeyProvider } from "@/lib/providerKeys";
+import { Dropdown } from "./Dropdown";
+import { PROVIDER_LABELS, shortModelName } from "./ModelSelector";
 import { SearchEnginePicker } from "./SearchEnginePicker";
+import { SetupKeyForm } from "./SetupKeyForm";
+
+/** What Marven answers with after setup. A model is only named for an AI on this computer; an online one uses its default. */
+export interface SetupStart {
+  provider: AIProvider;
+  model?: string;
+}
 
 interface SetupModalProps {
-  onSave: (name: string) => void;
+  onSave: (name: string, start: SetupStart | null) => void;
 }
 
 type Step = "welcome" | "backend" | "search" | "model" | "done";
 
-interface BackendProbe {
-  /** "live" once we've heard back from a local backend */
-  ollama: "checking" | "live" | "down";
-  lmstudio: "checking" | "live" | "down";
-  llamaserver: "checking" | "live" | "down";
-}
+const LOCAL_ROWS: { id: LocalServerId; address: string }[] = [
+  { id: "ollama", address: "localhost:11434" },
+  { id: "lmstudio", address: "localhost:1234" },
+  { id: "llamaserver", address: "localhost:8080" },
+];
 
-const PROBE_TIMEOUT_MS = 1500;
+type SavedSettings = Record<string, unknown> & { enabledProviders?: Record<string, boolean> };
+interface SettingsBridge {
+  getSettings: () => Promise<SavedSettings>;
+  saveSettings: (patch: Record<string, unknown>) => Promise<unknown>;
+}
+const settingsBridge = () => (window as unknown as { marvenElectron?: SettingsBridge }).marvenElectron;
+
+/** Some providers are off until they're wanted, which would hide them from the model menu. */
+async function turnOn(providers: AIProvider[], patch: Record<string, unknown> = {}): Promise<void> {
+  const bridge = settingsBridge();
+  if (!bridge) return;
+  const saved = (await bridge.getSettings()).enabledProviders ?? {};
+  await bridge.saveSettings({ ...patch, enabledProviders: { ...saved, ...Object.fromEntries(providers.map((p) => [p, true])) } });
+  window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+}
 
 /**
  * First-run onboarding. Four steps so a brand-new user lands in a usable
  * state without poking around in Settings:
  *
  *   1. Name (kept short — sets userProfile so the rest of the app boots).
- *   2. Backend detection (probes Ollama / LM Studio / llama-server in
- *      parallel; tells the user what's running on their machine + offers
- *      a cloud fallback link if nothing is).
+ *   2. AI apps on this computer (Ollama, LM Studio, llama-server), asked
+ *      through Marven's own server because LM Studio refuses the window.
  *   3. Search engine for the in-app browser (saved straight to settings;
  *      Brave is preselected).
- *   4. Model recommendation (suggests a known-good local 7B-coder model
- *      if Ollama is up; otherwise explains how to add an API key for cloud).
+ *   4. The model: what was found on this computer, and a place to add a key
+ *      for an online provider. Says which one Marven starts with, and where
+ *      messages go with it.
  *
  * "Skip & explore" is always available — onboarding shouldn't gate use.
  */
@@ -40,40 +65,50 @@ export function SetupModal({ onSave }: SetupModalProps) {
   const { t } = useT();
   const [step, setStep] = useState<Step>("welcome");
   const [name, setName] = useState("");
-  const [probes, setProbes] = useState<BackendProbe>({
-    ollama: "checking",
-    lmstudio: "checking",
-    llamaserver: "checking",
-  });
+  // null while looking.
+  const [servers, setServers] = useState<LocalServer[] | null>(null);
+  const [look, setLook] = useState(0);
+  const [keyProvider, setKeyProvider] = useState<KeyProvider>("groq");
+  // Providers with a saved key: from an earlier install, or added here (the last one added is the one to start with).
+  const [savedKeys, setSavedKeys] = useState<KeyProvider[]>([]);
+  const [addedKey, setAddedKey] = useState<KeyProvider | null>(null);
 
-  // Kick off backend probes when we enter the backend step.
   useEffect(() => {
-    if (step !== "backend") return;
-    let cancelled = false;
+    let live = true;
+    settingsBridge()?.getSettings()
+      .then((s) => { if (live) setSavedKeys(KEY_PROVIDER_IDS.filter((p) => s[`${KEY_PROVIDERS[p].setting}Configured`] === true)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
 
-    function probe(url: string, key: keyof BackendProbe) {
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), PROBE_TIMEOUT_MS);
-      fetch(url, { signal: ctl.signal })
-        .then((r) => {
-          if (cancelled) return;
-          setProbes((p) => ({ ...p, [key]: r.ok ? "live" : "down" }));
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setProbes((p) => ({ ...p, [key]: "down" }));
-        })
-        .finally(() => clearTimeout(t));
-    }
+  const lookForServers = step === "backend" || look > 0;
+  useEffect(() => {
+    if (!lookForServers) return;
+    const ctl = new AbortController();
+    setServers(null);
+    fetch("/api/backends", { signal: ctl.signal })
+      .then((r) => r.json())
+      .then((data: { servers?: LocalServer[] }) => setServers(data.servers ?? []))
+      .catch(() => { if (!ctl.signal.aborted) setServers([]); });
+    return () => ctl.abort();
+  }, [lookForServers, look]);
 
-    probe("http://localhost:11434/api/tags", "ollama");
-    probe("http://localhost:1234/v1/models", "lmstudio");
-    probe("http://localhost:8080/v1/models", "llamaserver");
+  const running = servers?.filter((s) => s.running) ?? [];
+  const ready = running.find((s) => s.models.length > 0);
+  // A key added just now is a choice; otherwise what's on this computer comes first.
+  const start: SetupStart | null = addedKey
+    ? { provider: addedKey }
+    : ready
+      ? { provider: ready.id, model: ready.models[0] }
+      : savedKeys[0]
+        ? { provider: savedKeys[0] }
+        : null;
 
-    return () => {
-      cancelled = true;
-    };
-  }, [step]);
+  async function saveKey(provider: KeyProvider, key: string) {
+    await turnOn([provider], { [KEY_PROVIDERS[provider].setting]: key });
+    setSavedKeys((prev) => [...prev.filter((p) => p !== provider), provider]);
+    setAddedKey(provider);
+  }
 
   function handleNameSubmit() {
     const trimmed = name.trim();
@@ -85,12 +120,10 @@ export function SetupModal({ onSave }: SetupModalProps) {
   }
 
   function handleFinish() {
-    onSave(name.trim() || "friend");
-    setStep("done");
-  }
-
-  function handleSkip() {
-    onSave(name.trim() || "friend");
+    // Only makes them show in the model menu, so a failure isn't worth stopping for.
+    const on: AIProvider[] = [...running.map((r) => r.id), ...(start ? [start.provider] : [])];
+    if (on.length > 0) void turnOn(on).catch(() => {});
+    onSave(name.trim() || "friend", start);
     setStep("done");
   }
 
@@ -99,7 +132,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--m-bg)]">
-      <div className="relative flex w-full max-w-[460px] flex-col gap-6 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] px-8 py-9 text-[var(--m-text)] mx-4">
+      <div className="relative flex max-h-full w-full max-w-[460px] flex-col overflow-y-auto gap-6 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] px-8 py-9 text-[var(--m-text)] mx-4">
         {/* Step indicator */}
         <div className="flex items-center justify-center gap-1.5">
           {(["welcome", "backend", "search", "model"] as Step[]).map((s) => (
@@ -153,28 +186,39 @@ export function SetupModal({ onSave }: SetupModalProps) {
               </p>
             </div>
 
-            <div className="flex flex-col gap-2 text-[13px]">
-              <BackendRow name="Ollama" hint="localhost:11434" status={probes.ollama} />
-              <BackendRow name="LM Studio" hint="localhost:1234" status={probes.lmstudio} />
-              <BackendRow name="llama-server" hint="localhost:8080" status={probes.llamaserver} />
+            <div className="flex flex-col gap-2 text-[13px]" aria-live="polite">
+              {LOCAL_ROWS.map(({ id, address }) => {
+                const found = servers?.find((s) => s.id === id);
+                return (
+                  <BackendRow
+                    key={id}
+                    name={PROVIDER_LABELS[id]}
+                    hint={found?.address ?? address}
+                    status={!servers ? "checking" : !found?.running ? "down" : found.models.length > 0 ? "live" : "empty"}
+                  />
+                );
+              })}
             </div>
 
-            {Object.values(probes).every((s) => s === "down") && (
+            {servers && !ready && (
               <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--m-text-muted)]">
                 <Trans
-                  i18nKey="setup.noBackend"
+                  i18nKey={running.length > 0 ? "setup.noModel" : "setup.noBackend"}
                   components={{
                     link: <a className="text-[var(--m-accent)] hover:underline" href="https://ollama.com" target="_blank" rel="noreferrer" />,
                     code: <code className="text-[var(--m-accent)]" dir="ltr" />,
                   }}
-                />
+                />{" "}
+                <button type="button" onClick={() => setLook((n) => n + 1)} className="text-[var(--m-accent)] underline underline-offset-2">
+                  {t("setup.checkAgain")}
+                </button>
               </div>
             )}
 
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={handleSkip}
+                onClick={handleFinish}
                 className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
               >
                 {t("setup.skip")}
@@ -202,7 +246,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={handleSkip}
+                onClick={handleFinish}
                 className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
               >
                 {t("setup.skip")}
@@ -228,52 +272,49 @@ export function SetupModal({ onSave }: SetupModalProps) {
             </div>
 
             <div className="flex flex-col gap-3 text-[12.5px] leading-relaxed text-[var(--m-text-muted)]">
-              {probes.ollama === "live" ? (
+              {ready && (
                 <Recommendation
                   Icon={CubeIcon}
-                  title={t("setup.ollamaTitle")}
-                  body={
-                    <>
-                      {t("setup.ollamaTry")}
-                      <ul className="mt-1.5 list-disc ps-5 text-[var(--m-text-muted)]">
-                        <li>
-                          <code className="text-[var(--m-accent)]" dir="ltr">qwen2.5-coder:7b</code> — {t("setup.modelFastest")}
-                        </li>
-                        <li>
-                          <code className="text-[var(--m-accent)]" dir="ltr">deepseek-coder-v2:16b</code> — {t("setup.modelReasoning")}
-                        </li>
-                        <li>
-                          <code className="text-[var(--m-accent)]" dir="ltr">nomic-embed-text</code> — {t("setup.modelEmbeddings")}
-                        </li>
-                      </ul>
-                    </>
-                  }
-                />
-              ) : (
-                <Recommendation
-                  Icon={CloudIcon}
-                  title={t("setup.cloudTitle")}
-                  body={
-                    <>
-                      <Trans i18nKey="setup.cloudAddKey" components={{ strong: <strong /> }} />
-                      <ul className="mt-1.5 list-disc ps-5 text-[var(--m-text-muted)]">
-                        <li>
-                          <Trans i18nKey="setup.cloudGroq" components={{ strong: <strong />, em: <em /> }} />
-                        </li>
-                        <li>
-                          <Trans i18nKey="setup.cloudClaude" components={{ strong: <strong /> }} />
-                        </li>
-                      </ul>
-                    </>
-                  }
+                  title={t("setup.localReady", { app: PROVIDER_LABELS[ready.id] })}
+                  body={t("setup.localReadyBody", { count: ready.models.length })}
                 />
               )}
+              <Recommendation
+                Icon={CloudIcon}
+                title={t("setup.cloudTitle")}
+                body={
+                  <>
+                    <p className="mb-2">{t("setup.cloudBody")}</p>
+                    <Dropdown
+                      aria-label={t("setup.provider")}
+                      value={keyProvider}
+                      onChange={setKeyProvider}
+                      options={KEY_PROVIDER_IDS.map((p) => ({ value: p, label: KEY_PROVIDERS[p].name, description: t(`setup.about_${p}`) }))}
+                      className="mb-2 w-full"
+                    />
+                    <SetupKeyForm
+                      key={keyProvider}
+                      provider={keyProvider}
+                      canSave={!!settingsBridge()}
+                      saved={savedKeys.includes(keyProvider)}
+                      onSave={(key) => saveKey(keyProvider, key)}
+                    />
+                  </>
+                }
+              />
 
-              <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5">
-                <Trans
-                  i18nKey="setup.tip"
-                  components={{ strong: <strong className="text-[var(--m-text)]" />, em: <strong /> }}
-                />
+              <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5" aria-live="polite">
+                {!start ? t("setup.startNone") : (
+                  <>
+                    <strong className="text-[var(--m-text)]">
+                      {t("setup.startWith", { name: start.model ? `${PROVIDER_LABELS[start.provider]} · ${shortModelName(start.model)}` : PROVIDER_LABELS[start.provider] })}
+                    </strong>{" "}
+                    {start.model && ready?.onThisComputer
+                      ? t("setup.staysHere")
+                      : t("setup.goesTo", { name: start.model ? ready?.address : PROVIDER_LABELS[start.provider] })}{" "}
+                    {t("setup.switchLater")}
+                  </>
+                )}
               </div>
             </div>
 
@@ -298,7 +339,8 @@ function BackendRow({
 }: {
   name: string;
   hint: string;
-  status: BackendProbe[keyof BackendProbe];
+  /** "empty": running, without a model it can chat with. */
+  status: "checking" | "live" | "empty" | "down";
 }) {
   const { t } = useT();
   return (
@@ -309,7 +351,7 @@ function BackendRow({
       </div>
       <span
         className={`inline-flex shrink-0 items-center gap-1.5 text-[12px] ${
-          status === "live" ? "text-[var(--m-text-muted)]" : "text-[var(--m-text-faint)]"
+          status === "live" || status === "empty" ? "text-[var(--m-text-muted)]" : "text-[var(--m-text-faint)]"
         }`}
       >
         <span
@@ -319,10 +361,11 @@ function BackendRow({
               ? "bg-[var(--m-local)]"
               : status === "checking"
                 ? "animate-pulse bg-[var(--m-text-faint)]"
+                : status === "empty" ? "bg-[var(--m-warn)]"
                 : "border border-[var(--m-text-faint)]"
           }`}
         />
-        {status === "live" ? t("setup.running") : status === "checking" ? t("setup.checking") : t("setup.notRunning")}
+        {status === "live" ? t("setup.running") : status === "checking" ? t("setup.checking") : status === "empty" ? t("setup.runningEmpty") : t("setup.notRunning")}
       </span>
     </div>
   );

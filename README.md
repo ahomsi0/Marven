@@ -23,8 +23,9 @@ What leaves your machine depends on which provider is selected:
 
 | Provider | Where your prompts / code / audio go |
 |---|---|
-| **Ollama, LM Studio, llama-server** | Nowhere — runs entirely on your machine |
+| **Ollama, LM Studio, llama-server** | Nowhere — runs entirely on your machine (except Ollama's "cloud" models, which run on Ollama's servers) |
 | **Groq, OpenAI, Anthropic, OpenRouter, NVIDIA NIM** | To that provider's API (subject to their data-retention policy) |
+| **Claude Code** (off by default) | To Anthropic, through the Claude Code app signed in as you |
 | **"Hey Marven" voice (Local)** | Nowhere — runs entirely on your machine after first model download |
 | **"Hey Marven" voice (Groq)** | Audio is sent to **Groq Whisper** for transcription |
 | **Speech output (ElevenLabs)** | Assistant reply text is sent to **ElevenLabs** for speech generation when selected |
