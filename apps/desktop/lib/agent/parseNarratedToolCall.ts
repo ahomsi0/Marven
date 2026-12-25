@@ -38,6 +38,7 @@ const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "web_search",
   "fetch_url",
   "remember",
+  "update_tasks",
   "git_status",
   "git_diff",
   "git_log",

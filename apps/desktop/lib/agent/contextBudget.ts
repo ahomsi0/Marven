@@ -17,7 +17,7 @@ const BUDGETS: Record<AIProvider, number> = {
   // Groq's free tier caps tokens per minute (8k on its default model): a large
   // history makes every step a "request too large" error.
   groq: 3_000,
-  // 128k-context models; the budget also keeps a 20-step run's cost sane.
+  // 128k-context models; the budget also keeps a long run's cost sane.
   nim: 24_000,
   openrouter: 24_000,
   openai: 48_000,

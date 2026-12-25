@@ -2,6 +2,7 @@
 // answer itself, what to show while the Agent works, and the URL it printed.
 // No Node `path` here: this runs in the renderer, on macOS and Windows alike.
 
+import { TASK_LIST_TOOL } from "@/lib/agent/taskList";
 import type { AgentEvent } from "@/types";
 
 const WIN_ABSOLUTE = /^[A-Za-z]:[\\/]/;
@@ -110,6 +111,7 @@ export function progressLabel(event: AgentEvent): ProgressLabel | null {
   if (LOOKUP_TOOLS.has(tool)) return { key: "companion.build.step.lookingUp" };
   if (GIT_CHANGE_TOOLS.has(tool)) return { key: "companion.build.step.git" };
   if (tool === "remember") return { key: "companion.build.step.noting" };
+  if (tool === TASK_LIST_TOOL) return { key: "companion.build.planning" };
   return { key: "companion.build.step.working" };
 }
 

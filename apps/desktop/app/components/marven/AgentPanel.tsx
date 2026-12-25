@@ -1,7 +1,7 @@
 "use client";
 
 import { useHoldToTalk } from "@/hooks/useHoldToTalk";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { JumpToLatest } from "./JumpToLatest";
@@ -10,6 +10,8 @@ import { ReplyMarkdown } from "./ReplyMarkdown";
 import { AgentAccessMenu } from "./AgentAccessMenu";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { ToolCallCard } from "./ToolCallCard";
+import { AgentTaskList } from "./AgentTaskList";
+import { TASK_LIST_TOOL, parseTaskList, visibleTaskList } from "@/lib/agent/taskList";
 import { SlashMenu, AGENT_SLASH_COMMANDS } from "./SlashMenu";
 import { ModelSelector } from "./ModelSelector";
 import { useT } from "@/lib/i18n";
@@ -102,6 +104,7 @@ export function AgentPanel({
 }: AgentPanelProps) {
   const lastMessage = messages[messages.length - 1];
   const stoppedByReadOnly = !isRunning && !!onAllowEdits && !!lastMessage?.toolCalls?.some((c) => c.blocked);
+  const tasks = useMemo(() => visibleTaskList(messages, isRunning), [messages, isRunning]);
   const voiceHandlers = useHoldToTalk(onVoiceClick);
   const { t } = useT();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -365,7 +368,8 @@ export function AgentPanel({
                     </div>
                   ) : (
                     <div className="group flex min-w-0 flex-col gap-2">
-                      {(msg.toolCalls ?? []).map((tc) => (
+                      {/* The task list has its own place above the message box. */}
+                      {(msg.toolCalls ?? []).filter((tc) => tc.tool !== TASK_LIST_TOOL || !parseTaskList(tc.args)).map((tc) => (
                         <ToolCallCard key={tc.callId} toolCall={tc} onApprove={onApproveToolCall} />
                       ))}
                       {msg.content && (
@@ -420,6 +424,7 @@ export function AgentPanel({
 
       <div className="bg-[var(--m-bg)] px-6 pt-2 pb-4">
         <div className="mx-auto w-full max-w-[760px]">
+        {tasks && <AgentTaskList key={conversationId ?? ""} tasks={tasks} running={isRunning} />}
         <div
           className="@container relative flex flex-col rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-sm transition-colors focus-within:border-[var(--m-border)]"
           onDrop={async (e) => {

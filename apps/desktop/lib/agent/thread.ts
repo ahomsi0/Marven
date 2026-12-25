@@ -2,6 +2,7 @@
 // (used by hooks/useAgentStream). No Node or React imports: runs in the browser.
 
 import type { AgentMessage, ImageAttachment, ToolCallState } from "@/types";
+import { TASK_LIST_TOOL, lastTaskList, taskListText } from "./taskList";
 
 export const SUMMARIZE_THRESHOLD = 30; // auto-summarize when thread exceeds this many messages
 export const KEEP_RECENT = 10; // always keep this many recent messages uncompressed
@@ -78,9 +79,24 @@ function callOutcome(tc: ToolCallState): string {
  * went. Without it, "continue" starts from a list of tool names.
  */
 export function turnRecord(toolCalls: ToolCallState[] | undefined, limit = TURN_RECORD_CHARS): string {
-  const calls = (toolCalls ?? []).filter((tc) => tc.tool !== "__plan__");
-  if (calls.length === 0) return "";
-  const lines = calls.map((tc) => `- ${[tc.tool, callSubject(tc)].filter(Boolean).join(" ")}: ${callOutcome(tc)}`);
+  const lines = (toolCalls ?? [])
+    .filter((tc) => tc.tool !== "__plan__" && tc.tool !== TASK_LIST_TOOL)
+    .map(callRecord);
+  // Every update sends the whole list, so only the last one says anything.
+  const tasks = lastTaskList(toolCalls);
+  return [stepsRecord(lines, limit), tasks?.length ? `[Your task list at the end of that turn:\n${taskListText(tasks)}]` : ""]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** One call in a record: its target and how it went. */
+export function callRecord(tc: ToolCallState): string {
+  return `- ${[tc.tool, callSubject(tc)].filter(Boolean).join(" ")}: ${callOutcome(tc)}`;
+}
+
+/** The record of a series of calls, one line each (see callRecord), cut to `limit` characters. */
+export function stepsRecord(lines: string[], limit = TURN_RECORD_CHARS): string {
+  if (lines.length === 0) return "";
   // The latest steps matter most: drop the oldest until it fits.
   let from = 0;
   let size = lines.reduce((n, l) => n + l.length + 1, 0);

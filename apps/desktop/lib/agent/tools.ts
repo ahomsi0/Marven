@@ -14,6 +14,7 @@ import { untrustedBlock } from "./untrusted";
 import { searchText } from "@/lib/textSearch";
 import { isLongRunningServerCommand, killProcessTree, registerAgentProcess } from "./agentProcesses";
 import { shellInvocation } from "@/lib/shellInvocation";
+import { TASK_LIST_TOOL, taskListResult } from "./taskList";
 import { PATCH_EDITS_INVALID, parsePatchEdits, planApplyPatch, unescapeModelString } from "./applyPatch";
 
 const GIT_MUTATION_TOOLS = new Set(["git_commit", "git_branch", "git_checkout"]);
@@ -142,6 +143,28 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         scope: { type: "string", description: "Optional memory scope: global, project, or conversation." },
       },
       required: ["content"],
+    },
+  },
+  {
+    name: TASK_LIST_TOOL,
+    description: "Show the user your task list for a job with three or more steps, and keep it current. Send the WHOLE list every time: it replaces the last one. Call it once before starting, then each time a task is finished or the plan changes. Skip it for small jobs.",
+    parameters: {
+      type: "object",
+      properties: {
+        tasks: {
+          type: "array",
+          description: "Every task, in order. Exactly one is in_progress while you work.",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string", description: "What this task does, in a few words." },
+              status: { type: "string", description: "pending, in_progress or done." },
+            },
+            required: ["title", "status"],
+          },
+        },
+      },
+      required: ["tasks"],
     },
   },
   {
@@ -986,6 +1009,9 @@ export async function executeTool(
         return `Fetch failed: ${err instanceof Error ? err.message : String(err)}`;
       }
     }
+
+    case TASK_LIST_TOOL:
+      return taskListResult(args);
 
     case "remember": {
       const content = args.content as string;

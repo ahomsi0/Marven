@@ -16,7 +16,7 @@ export const OLLAMA_AGENT_NUM_CTX = 8192;
 // ollama.test.ts checks it does.
 export const KNOWN_TOOLS = new Set([
   "list_files", "read_file", "write_file", "apply_patch", "run_command", "search_files",
-  "web_search", "fetch_url", "remember",
+  "web_search", "fetch_url", "remember", "update_tasks",
   "git_status", "git_diff", "git_log", "git_commit", "git_branch", "git_checkout",
   "search_codebase",
   "browser_open", "browser_read", "browser_click", "browser_type", "browser_press", "browser_select",

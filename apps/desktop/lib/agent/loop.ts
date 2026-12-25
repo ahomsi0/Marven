@@ -1,6 +1,7 @@
 import type { AgentEvent, ApprovalScope, BrowserAction, BrowserResult, BrowserToolName, ImageAttachment, InternalMessage, ToolDefinition } from "@/types";
 import { executeTool, assertSafePath, READ_FILE_OUTPUT_CAP, rememberScope, writeFileRefusal } from "./tools";
 import type { ProviderStepResult } from "./groq";
+import { createHash } from "crypto";
 import { readFile, stat } from "fs/promises";
 import { registerApproval, registerScopedApproval } from "./approvals";
 import { clipMiddle } from "./clip";
@@ -15,8 +16,19 @@ import type { WritePreview } from "@/types";
 import { makeFullSystemPrompt } from "./systemPrompts";
 import { normalizeAgentSafetyProfile, type AgentSafetyProfile } from "./safety";
 import type { OnUsage, StepUsage } from "./stepStream";
+import { PAUSE_AFTER_STEPS, REPEATS_BEFORE_HINT, REPEATS_BEFORE_STOP } from "./limits";
+import { TASK_LIST_TOOL, parseTaskList, taskListText, type AgentTask } from "./taskList";
+import { callRecord, stepsRecord } from "./thread";
 
-const MAX_ITERATIONS = 20;
+// A run this short keeps every call it made, even over budget; past it, older
+// steps are folded into a record (see foldOldSteps).
+const WHOLE_HISTORY_STEPS = 20;
+// The most the record of folded steps may take, and its share of the budget.
+const RECORD_MAX_CHARS = 8_000;
+const RECORD_BUDGET_SHARE = 0.25;
+// Folding goes on until the history is this far under budget, so it isn't
+// needed again on the very next step.
+const FOLD_TARGET = 0.75;
 // History budget (estimated tokens, excluding the system prompt) when the
 // caller doesn't size one for the model: small enough for a 4k-context local
 // model. The stream route passes a per-model budget (contextBudget.ts).
@@ -253,9 +265,11 @@ async function* runAgentLoopBody(
   // For each path in recentReads that a read_file proved, the call whose
   // result showed the whole file. When context pruning cuts that result down,
   // the model no longer has the file in view, so the path stops counting as
-  // read. A successful write_file proves it too, and for good: the content is
-  // in the call's own arguments, and pruning only ever shortens tool results.
+  // read. A successful write_file proves it too: the content is in the call's
+  // own arguments, which pruning leaves alone. That lasts until the call itself
+  // is folded away (writtenCallIds).
   const fullReadCallIds = new Map<string, string>();
+  const writtenCallIds = new Map<string, string>();
   // Hosts the user let the agent act on for the rest of this run.
   const siteApprovals = new Set<string>();
   // Hosts the user let fetch_url read from for the rest of this run. A
@@ -326,6 +340,20 @@ async function* runAgentLoopBody(
     yield { type: "tool_result", callId, output: message, truncated: false };
     history.push({ role: "tool_result", callId, content: message });
   }
+
+  // Where this run's own steps start; everything before is the conversation.
+  const stepsStart = history.length;
+  // One line per finished call, kept from its whole output: by the time the
+  // call is folded away its result may have been cut down.
+  const callLines = new WeakMap<InternalMessage, string>();
+  // The lines of the calls folded away so far, and the message that holds them.
+  const foldedLines: string[] = [];
+  let recordMessage: { role: "user"; content: string } | null = null;
+  // The latest list from update_tasks, repeated to the model once its own call is folded away.
+  let taskList: AgentTask[] = [];
+  // How often each call came back with the same result, to notice a run going in circles.
+  const seenCalls = new Map<string, number>();
+  let repeatedSteps = 0;
 
   let toolCallCount = 0;
   let retryCount = 0;
@@ -702,12 +730,16 @@ async function* runAgentLoopBody(
           });
         } finally {
           if (trackedPath && tool === "read_file") {
-            if (recentReads.has(trackedPath)) fullReadCallIds.set(trackedPath, callId);
+            if (recentReads.has(trackedPath)) {
+              fullReadCallIds.set(trackedPath, callId);
+              writtenCallIds.delete(trackedPath);
+            }
             else if (wasRead) recentReads.add(trackedPath); // a partial re-read doesn't undo an earlier full one
           } else if (trackedPath && result.startsWith("Written:")) {
             // The executor marked it read; no read result can revoke that now.
             recentReads.add(trackedPath);
             fullReadCallIds.delete(trackedPath);
+            writtenCallIds.set(trackedPath, callId);
           }
         }
         output = result;
@@ -756,10 +788,11 @@ async function* runAgentLoopBody(
   // Never pruned: results the model hasn't been sent yet (index >= sentUpTo),
   // or the latest few. Cutting a result before the model ever saw it meant
   // parallel reads came back as 200-character stubs.
-  const contextBudget = options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS;
+  let contextBudget = options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS;
+  const historyTokens = () => Math.round(estimateTokens(history.filter((m) => m.role !== "system")) * tokenRatio);
   function pruneHistory(sentUpTo: number, budget = contextBudget, keepRecent = KEEP_RECENT_TOOL_RESULTS): void {
     // The character estimate, scaled by how far off it was on the last call.
-    let total = Math.round(estimateTokens(history.filter((m) => m.role !== "system")) * tokenRatio);
+    let total = historyTokens();
     if (total <= budget) return;
     const toolResultIdx: number[] = [];
     history.forEach((m, idx) => { if (m.role === "tool_result") toolResultIdx.push(idx); });
@@ -779,6 +812,85 @@ async function* runAgentLoopBody(
           fullReadCallIds.delete(readPath);
         }
       }
+    }
+  }
+
+  // Pruning only shortens results, so a long run still grows: the calls stay,
+  // some with a whole file in them. This takes out the oldest calls with their
+  // results, down to `target`, and leaves one message that says what they did.
+  // Same exceptions as pruning. Returns whether anything went.
+  function foldOldSteps(sentUpTo: number, target: number): boolean {
+    const from = stepsStart + (recordMessage ? 1 : 0);
+    const starts = history.flatMap((m, idx) => (idx >= from && m.role === "assistant_tool_call" ? [idx] : []));
+    const limit = Math.min(sentUpTo, starts.at(-KEEP_RECENT_TOOL_RESULTS) ?? from);
+    let total = historyTokens();
+    let end = from;
+    while (total > target && end < limit) {
+      const next = Math.min(starts.find((idx) => idx > end) ?? limit, limit);
+      total -= Math.round(estimateTokens(history.slice(end, next)) * tokenRatio);
+      end = next;
+    }
+    if (end === from) return false;
+
+    for (const msg of history.splice(from, end - from)) {
+      if (msg === lastScreenshot) lastScreenshot = null;
+      if (msg.role !== "assistant_tool_call") continue;
+      const line = callLines.get(msg);
+      if (line) foldedLines.push(line);
+      for (const proof of [fullReadCallIds, writtenCallIds]) {
+        for (const [readPath, callId] of proof) {
+          if (callId !== msg.callId) continue;
+          recentReads.delete(readPath);
+          proof.delete(readPath);
+        }
+      }
+    }
+    const room = Math.min(RECORD_MAX_CHARS, Math.round(contextBudget * 4 * RECORD_BUDGET_SHARE));
+    const content = [
+      stepsRecord(foldedLines, room),
+      taskList.length > 0 ? `[Your task list so far:\n${taskListText(taskList)}]` : "",
+      "[This is a note from Marven, not from the user. The work above is already done: carry on from where it stops.]",
+    ].filter(Boolean).join("\n");
+    if (recordMessage) {
+      recordMessage.content = content;
+    } else {
+      recordMessage = { role: "user", content };
+      history.splice(stepsStart, 0, recordMessage);
+    }
+    return true;
+  }
+
+  // Looks over the calls a step just made (history from `from` on): keeps the
+  // line each will leave in the record, and tells whether the step did anything
+  // new. Doing something a second time is fine: the first result may have been
+  // cut down since. Browser and connector calls act on something that keeps its
+  // own state, so repeating one can be progress.
+  function finishStep(from: number): void {
+    let didSomethingNew = false;
+    let call: Extract<InternalMessage, { role: "assistant_tool_call" }> | null = null;
+    for (const msg of history.slice(from)) {
+      if (msg.role === "assistant_tool_call") call = msg;
+      if (msg.role !== "tool_result" || !call) continue;
+      const { tool, args, callId } = call;
+      if (tool === TASK_LIST_TOOL) {
+        taskList = parseTaskList(args) ?? taskList;
+      } else {
+        const status = msg.content === REJECTED ? "rejected" : msg.content.startsWith("Error executing tool") ? "error" : "done";
+        callLines.set(call, callRecord({ callId, tool, args, status, output: msg.content }));
+      }
+      const signature = createHash("sha256").update(JSON.stringify([tool, args, msg.content])).digest("base64");
+      const timesBefore = seenCalls.get(signature) ?? 0;
+      if (isBrowserTool(tool) || options.mcpTools?.has(tool) || timesBefore < 2) didSomethingNew = true;
+      seenCalls.set(signature, timesBefore + 1);
+      call = null;
+    }
+    repeatedSteps = didSomethingNew ? 0 : repeatedSteps + 1;
+    if (didSomethingNew) retryCount = 0;
+    if (repeatedSteps === REPEATS_BEFORE_HINT) {
+      history.push({
+        role: "user",
+        content: `[Note from Marven, not from the user: your last ${repeatedSteps} steps repeated earlier ones and got the same results. Try something different. If you can't go on, stop and say what is in the way.]`,
+      });
     }
   }
 
@@ -870,12 +982,12 @@ async function* runAgentLoopBody(
   let activeStep = options.providerStep;
   let currentFrom = options.primaryLabel ?? "the selected model";
   let failoverIdx = 0;
-  // Set once the provider has said the request is too long and the history
-  // was cut down for one retry.
-  let overflowRetried = false;
 
-  for (let i = 0; i < MAX_ITERATIONS; i++) {
+  for (let i = 0; i < PAUSE_AFTER_STEPS; i++) {
     if (stopped()) return;
+    // How often the provider said this step's request is too long: first the
+    // older results are cut down, then the older steps are folded away.
+    let overflows = 0;
     // Provider step with failover: on a recoverable provider error, walk the
     // failover plan (each switch is surfaced as a model_fallback event) before
     // giving up. A switch does not consume an iteration.
@@ -894,11 +1006,17 @@ async function* runAgentLoopBody(
         yield* retractStreamed();
         const failoverErr = err instanceof Error ? err : new Error(String(err));
         // The request didn't fit the model's context: cut every older tool
-        // result down (all but the latest) and try the same model once more.
-        if (!overflowRetried && CONTEXT_OVERFLOW_RE.test(failoverErr.message)) {
-          overflowRetried = true;
-          pruneHistory(history.length, 0, 1);
-          continue;
+        // result down (all but the latest) and try the same model once more,
+        // then once again without the older steps. From here on the run keeps
+        // to a budget the model has room for.
+        if (overflows < 2 && CONTEXT_OVERFLOW_RE.test(failoverErr.message)) {
+          overflows++;
+          contextBudget = Math.min(contextBudget, Math.round(historyTokens() * FOLD_TARGET));
+          if (overflows === 1) {
+            pruneHistory(history.length, 0, 1);
+            continue;
+          }
+          if (foldOldSteps(history.length, 0)) continue;
         }
         const plan = options.failoverPlan;
         if (
@@ -1003,17 +1121,27 @@ async function* runAgentLoopBody(
         if (stopped()) return;
         yield* handleToolCall(call.callId, call.tool, call.args, call.malformedError, call.cutOff);
       }
-      pruneHistory(sentUpTo);
-      continue;
+    } else {
+      yield* handleToolCall(result.callId, result.tool, result.args, result.malformedError, result.cutOff);
     }
-
-    yield* handleToolCall(result.callId, result.tool, result.args, result.malformedError, result.cutOff);
+    finishStep(sentUpTo);
+    if (repeatedSteps >= REPEATS_BEFORE_STOP) {
+      yield {
+        type: "error",
+        code: "going_in_circles",
+        message: `Stopped: the last ${REPEATS_BEFORE_STOP} steps only repeated earlier ones.`,
+      };
+      return;
+    }
     pruneHistory(sentUpTo);
+    if (i + 1 >= WHOLE_HISTORY_STEPS && historyTokens() > contextBudget) {
+      foldOldSteps(sentUpTo, contextBudget * FOLD_TARGET);
+    }
   }
 
   yield {
     type: "error",
     code: "max_iterations",
-    message: `Agent stopped after ${MAX_ITERATIONS} iterations.`,
+    message: `Paused after ${PAUSE_AFTER_STEPS} steps. Send "continue" to carry on.`,
   };
 }
