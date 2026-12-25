@@ -1,5 +1,5 @@
 import type { ToolDefinition, InternalMessage } from "@/types";
-import type { ProviderStepResult } from "./groq";
+import { markCutOff, type ProviderStepResult } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { ollamaBaseUrl } from "@/lib/ollama";
@@ -215,7 +215,7 @@ export async function ollamaAgentStep(
     // Map ALL native tool calls (Ollama models can emit parallel calls), and
     // handle both argument shapes — some checkpoints return `arguments` as a
     // JSON string instead of an object.
-    const calls = msg.tool_calls.map((tc: { function?: { name?: string; arguments?: unknown } }) => {
+    const calls = markCutOff(msg.tool_calls.map((tc: { function?: { name?: string; arguments?: unknown } }) => {
       const raw = tc.function?.arguments;
       let args: Record<string, unknown> = {};
       let malformedError: string | undefined;
@@ -236,7 +236,7 @@ export async function ollamaAgentStep(
         args,
         ...(malformedError ? { malformedError } : {}),
       };
-    });
+    }), data.done_reason === "length");
     if (calls.length === 1) {
       // Keep malformedError: the loop reports it to the model instead of
       // running the tool with empty arguments.

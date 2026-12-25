@@ -68,7 +68,7 @@ interface StreamedToolCall {
  * Tool-call fragments are joined by index.
  */
 export async function readOpenAiChatStream(res: Response, onText: OnText): Promise<{
-  choices: Array<{ message: { content: string; tool_calls?: StreamedToolCall[] }; finish_reason: string | null }>;
+  choices: Array<{ message: { content: string; tool_calls?: StreamedToolCall[] }; finish_reason: string | null; cut_off?: true }>;
   usage?: unknown;
 }> {
   let content = "";
@@ -115,12 +115,14 @@ export async function readOpenAiChatStream(res: Response, onText: OnText): Promi
     if (choice.finish_reason) finish = choice.finish_reason;
   }
   const toolCalls = calls.filter(Boolean);
+  const cutOff = finish === "length";
   // Some servers end tool-call streams with finish_reason "stop".
   if (toolCalls.length > 0 && finish !== "tool_calls") finish = "tool_calls";
   return {
     choices: [{
       message: { content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
       finish_reason: finish,
+      ...(cutOff ? { cut_off: true as const } : {}),
     }],
     ...(usage ? { usage } : {}),
   };
@@ -132,16 +134,18 @@ export async function readOpenAiChatStream(res: Response, onText: OnText): Promi
  */
 export async function readOllamaChatStream(res: Response, onText: OnText): Promise<{
   message: { content: string; tool_calls?: unknown[] };
+  done_reason?: string;
   prompt_eval_count?: number;
   eval_count?: number;
 }> {
   let content = "";
   let promptEval: number | undefined;
   let evalCount: number | undefined;
+  let doneReason: string | undefined;
   const toolCalls: unknown[] = [];
   for await (const line of lines(res)) {
     if (!line.trim()) continue;
-    let chunk: { error?: unknown; message?: { content?: string; tool_calls?: unknown[] }; prompt_eval_count?: number; eval_count?: number };
+    let chunk: { error?: unknown; message?: { content?: string; tool_calls?: unknown[] }; done_reason?: string; prompt_eval_count?: number; eval_count?: number };
     try {
       chunk = JSON.parse(line);
     } catch {
@@ -156,9 +160,11 @@ export async function readOllamaChatStream(res: Response, onText: OnText): Promi
     if (Array.isArray(chunk.message?.tool_calls)) toolCalls.push(...chunk.message.tool_calls);
     if (typeof chunk.prompt_eval_count === "number") promptEval = chunk.prompt_eval_count;
     if (typeof chunk.eval_count === "number") evalCount = chunk.eval_count;
+    if (typeof chunk.done_reason === "string") doneReason = chunk.done_reason;
   }
   return {
     message: { content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
+    ...(doneReason ? { done_reason: doneReason } : {}),
     ...(promptEval !== undefined ? { prompt_eval_count: promptEval } : {}),
     ...(evalCount !== undefined ? { eval_count: evalCount } : {}),
   };

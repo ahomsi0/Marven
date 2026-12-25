@@ -18,10 +18,12 @@ export type PatchPlan =
 
 /**
  * The model's `edits` argument as search/replace pairs (literal \n etc.
- * unescaped the way write_file does), or null when it isn't a non-empty array.
+ * unescaped the way write_file does), or null when it isn't a non-empty array
+ * or an edit has no `replace`: deleting takes an explicit "".
  */
 export function parsePatchEdits(rawEdits: unknown): PatchEdit[] | null {
   if (!Array.isArray(rawEdits) || rawEdits.length === 0) return null;
+  if (rawEdits.some((e) => typeof (e as { replace?: unknown } | null)?.replace !== "string")) return null;
   const text = (s: unknown) => (typeof s === "string" ? unescapeModelString(s) : "");
   return rawEdits.map((e: unknown) => {
     const o = (e ?? {}) as { search?: unknown; replace?: unknown };
@@ -29,7 +31,7 @@ export function parsePatchEdits(rawEdits: unknown): PatchEdit[] | null {
   });
 }
 
-export const PATCH_EDITS_INVALID = "apply_patch failed: edits must be a non-empty array.";
+export const PATCH_EDITS_INVALID = "apply_patch failed: edits must be a non-empty array, and every edit needs both 'search' and 'replace' as text (to delete, set 'replace' to an empty string). No edits were made.";
 
 /**
  * Applies the edits to `content` in memory. Shared by the apply_patch executor

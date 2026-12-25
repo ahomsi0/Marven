@@ -41,6 +41,7 @@ import {
   upsertPersistedSession,
 } from "@/lib/agentSession";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
+import { ScreenCaptureModal } from "@/app/components/marven/ScreenCaptureModal";
 import { UnsavedChangesModal } from "@/app/components/marven/UnsavedChangesModal";
 import { createMessage, getGreeting, greetingLine, mergeUsage, zeroUsage } from "@/app/page/chatHelpers";
 import { useModelSelection } from "@/app/page/useModelSelection";
@@ -636,7 +637,7 @@ export default function Home() {
   }
 
   // ─── Core send logic ───────────────────────────────────────────────────────
-  const { sendMessage, handleStopChat, handleEditMessage, handleRetryMessage } = useChatSend({
+  const { sendMessage, handleStopChat, handleEditMessage, handleRetryMessage, screenPrompt } = useChatSend({
     activeConversationId,
     activeConversation,
     activeMode,
@@ -940,6 +941,15 @@ export default function Home() {
           onSave={() => unsavedPrompt.settle("save")}
           onDiscard={() => unsavedPrompt.settle("discard")}
           onCancel={() => unsavedPrompt.settle("cancel")}
+        />
+      )}
+      {screenPrompt && (
+        <ScreenCaptureModal
+          provider={screenPrompt.provider}
+          model={screenPrompt.model}
+          onSend={() => screenPrompt.settle("send")}
+          onSendWithout={() => screenPrompt.settle("without")}
+          onCancel={() => screenPrompt.settle("cancel")}
         />
       )}
       {diskConflictPath && (

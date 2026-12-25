@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import { useRef, useState, type MutableRefObject } from "react";
 import type {
   AIProvider,
   ChatRequest,
@@ -26,6 +26,8 @@ import { parseTimer, detectClipboardAction, clipboardPrompt } from "@/lib/chatIn
 import { buildSystemPrompt, type ScopedMemories } from "@/lib/chatPrompt";
 import { dispatchMemorySaved } from "@/lib/memoryEvents";
 import { notifyUser } from "@/lib/notify";
+import { showNotice } from "@/lib/notices";
+import i18n from "@/lib/i18n";
 import {
   beginNewVersion,
   settlePendingVersion,
@@ -43,6 +45,15 @@ import {
   type Setter,
   type WeatherInfo,
 } from "./chatHelpers";
+
+type ScreenAnswer = "send" | "without" | "cancel";
+
+/** A message that asks about the screen, waiting for the user to allow the picture. */
+export interface ScreenPrompt {
+  provider: AIProvider;
+  model: string;
+  settle: (answer: ScreenAnswer) => void;
+}
 
 interface ChatSendArgs {
   activeConversationId: string | null;
@@ -81,7 +92,7 @@ interface ChatSendArgs {
 
 /**
  * Sending a chat message and getting the reply: the client-side shortcuts
- * (memory, weather, screen, clipboard, timers, commands), the streamed model
+ * (memory, weather, clipboard, timers, commands), asking for the screen, the streamed model
  * reply, stopping it, and editing / retrying a message as a new version.
  */
 export function useChatSend({
@@ -118,6 +129,55 @@ export function useChatSend({
   addChatTokens,
   speakReply,
 }: ChatSendArgs) {
+  const [screenPrompt, setScreenPrompt] = useState<ScreenPrompt | null>(null);
+  const askingScreenRef = useRef<ScreenPrompt | null>(null);
+
+  function askForScreen(target: { provider: AIProvider; model: string }): Promise<ScreenAnswer> {
+    askingScreenRef.current?.settle("cancel"); // one question at a time
+    return new Promise((resolve) => {
+      const prompt: ScreenPrompt = {
+        ...target,
+        settle: (answer) => {
+          if (askingScreenRef.current === prompt) {
+            askingScreenRef.current = null;
+            setScreenPrompt(null);
+          }
+          resolve(answer);
+        },
+      };
+      askingScreenRef.current = prompt;
+      setScreenPrompt(prompt);
+    });
+  }
+
+  /**
+   * A picture of the screen for a message that asks about it, once the user
+   * agrees: null to send the message without one, "cancel" to not send it.
+   * It goes to the model that answers, so nothing is taken when that model
+   * can't see images.
+   */
+  async function screenPicture(target: { provider: AIProvider; model: string }): Promise<ImageAttachment | null | "cancel"> {
+    const failed = (text: string) => {
+      showNotice({ tone: "error", text });
+      speakReply(text);
+      return "cancel" as const;
+    };
+    const vision = await fetch(`/api/models/capabilities?${new URLSearchParams(target)}`)
+      .then((res) => res.json())
+      .then((data: { vision?: unknown }) => data.vision === true)
+      .catch(() => false);
+    if (!vision) return failed(i18n.t("screen.noVision", { model: target.model }));
+    const answer = await askForScreen(target);
+    if (answer !== "send") return answer === "without" ? null : "cancel";
+    try {
+      const res = await fetch("/api/screen-capture", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      return res.ok && data.image ? (data.image as ImageAttachment) : failed(data.error ?? i18n.t("screen.failed"));
+    } catch {
+      return failed(i18n.t("screen.failed"));
+    }
+  }
+
   // ─── Core send logic ───────────────────────────────────────────────────────
   async function sendMessage(text: string, opts?: ChatSendOptions) {
     if (!text || isLoading) return;
@@ -128,6 +188,21 @@ export function useChatSend({
         await agentStreamSend(text);
       }
       return;
+    }
+
+    // "What's on my screen?": off with a custom system prompt, like the other
+    // shortcuts. A message that brings its own pictures or files is about those.
+    const files = [...(opts?.attachments ?? chatAttachments), ...(opts?.docs ?? chatDocs)];
+    if (files.length === 0 && !getSystemPrompt().trim() && SCREEN_RE.test(text)) {
+      const picture = await screenPicture({
+        provider: opts?.modelOverride?.provider ?? provider,
+        model: opts?.modelOverride?.model ?? selectedModel,
+      });
+      if (picture === "cancel") {
+        if (!opts) setInput((typed) => typed || text); // a retry keeps its message in the chat
+        return;
+      }
+      if (picture) opts = { ...opts, attachments: [picture] };
     }
 
     const convId = ensureActiveConversation(text);
@@ -232,27 +307,6 @@ export function useChatSend({
         const reply = "I don't have weather data available right now.";
         addMessageToConversation(convId, createMessage("assistant", reply));
         speakReply(reply);
-      }
-      return;
-    }
-
-    // 0c. Screen awareness detection
-    if (useShortcuts && SCREEN_RE.test(text)) {
-      addMessageToConversation(convId, createMessage("user", text), { provider, model: selectedModel });
-      const streamingMsg = createMessage("assistant", "Analyzing your screen...", false);
-      addMessageToConversation(convId, streamingMsg);
-      try {
-        const res = await fetch("/api/vision", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: text }),
-        });
-        const data = await res.json();
-        const reply = data.reply ?? data.error ?? "Could not analyze screen.";
-        updateLastAssistantMessage(convId, (msg) => ({ ...msg, content: reply, isStreaming: false }));
-        speakReply(reply);
-      } catch {
-        updateLastAssistantMessage(convId, (msg) => ({ ...msg, content: "Could not analyze screen.", isStreaming: false }));
       }
       return;
     }
@@ -606,5 +660,5 @@ export function useChatSend({
     await resendAsNewVersion(userIdx, userContent, override ? { modelOverride: override } : undefined);
   }
 
-  return { sendMessage, handleStopChat, handleEditMessage, handleRetryMessage };
+  return { sendMessage, handleStopChat, handleEditMessage, handleRetryMessage, screenPrompt };
 }

@@ -78,7 +78,10 @@ export function greetingLine(timeOfDay: string, name: string): string {
 }
 
 // ─── Screen awareness regex ───────────────────────────────────────────────────
-export const SCREEN_RE = /^(?:what(?:'s| is) on (?:my )?(?:screen|display)|analyze (?:my )?screen|look at (?:my )?screen|describe (?:my )?screen)/i;
+// The whole message has to be the request, or go on after a comma, a full stop
+// or "and": "describe screen reader support" is not about the user's screen.
+export const SCREEN_RE =
+  /^(?:(?:what(?:['’]s| is) on|analy[sz]e|look at|describe) (?:my |the )?(?:screen|display)(?: right now| now| please)?[\s.?!]*$|(?:what(?:['’]s| is) on|analy[sz]e|look at|describe) my (?:screen|display)(?:[,.:?!]\s*| and )\S)/i;
 
 /** How long a Mini Me hand-off waits for its conversation to settle before falling back to filling in the input. */
 export const AUTOSTART_TIMEOUT_MS = 15_000;

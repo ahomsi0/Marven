@@ -10,14 +10,16 @@ import { isolate, marked } from "./browser/isolate";
 
 const APPROVAL_TIMEOUT_SECONDS = 60;
 
-function DiffBlock({ diff }: { diff: string }) {
+/** A file diff, or with `text` what a call without one would do: wrapped and never cut, so all of it can be read. */
+function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
   const lines = diff.split("\n");
   const [showAll, setShowAll] = useState(false);
   const COLLAPSE = 60;
-  const isLong = lines.length > COLLAPSE;
+  const isLong = !text && lines.length > COLLAPSE;
   const visible = isLong && !showAll ? lines.slice(0, COLLAPSE) : lines;
 
   function lineColor(line: string): string {
+    if (text) return "text-[var(--m-text)]";
     if (line.startsWith("+++") || line.startsWith("---")) return "text-[var(--m-text-faint)]";
     if (line.startsWith("+")) return "text-green-400/80";
     if (line.startsWith("-")) return "text-red-400/80";
@@ -27,8 +29,8 @@ function DiffBlock({ diff }: { diff: string }) {
 
   return (
     <div className="border-t border-[var(--m-border-subtle)]">
-      <div className="overflow-y-auto max-h-[300px] bg-[var(--m-bg)]">
-        <pre className="px-3 py-2 text-[10px] font-mono leading-relaxed select-text">
+      <div className={`overflow-y-auto bg-[var(--m-bg)] ${text ? "max-h-[60vh]" : "max-h-[300px]"}`}>
+        <pre dir="ltr" className={`px-3 py-2 text-[10px] font-mono leading-relaxed select-text ${text ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : ""}`}>
           {visible.map((line, i) => (
             <span key={i} className={lineColor(line)}>
               {line}
@@ -248,7 +250,7 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
       </button>
 
       {toolCall.status === "awaiting_approval" && toolCall.preview && (
-        <DiffBlock diff={toolCall.preview.diff} />
+        <DiffBlock diff={toolCall.preview.diff} text={tool !== "write_file" && tool !== "apply_patch"} />
       )}
 
       {toolCall.tool === "__plan__" && toolCall.status === "awaiting_approval" && (

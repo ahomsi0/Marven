@@ -4,9 +4,6 @@ import { isLikelyVisionModel } from "@/lib/visionModels";
 // openrouter excluded: vision support varies per routed model
 export const VISION_PROVIDERS = new Set<AIProvider>(["groq", "openai", "anthropic"]);
 
-/** Groq vision model used for screenshots and as the suggestion in the strip note. */
-export const GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
-
 /**
  * Groq chat completions only accept multipart image+text for its multimodal
  * models; text models require string content. Llama 4 is kept for Enterprise

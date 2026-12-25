@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 2026-11-10**
+**Last updated: 2026-12-25**
 
 Marven is built on a simple promise: **your code is yours.** This document
 explains exactly what data Marven handles, where it goes, and what it never
@@ -101,12 +101,27 @@ the browser"**.
 - **What the agent's provider receives:** The text of the pages the agent
   reads, and screenshots of them when the model can see images. Page content
   goes to your chosen AI provider in the same way as file content does.
+- **Asking first:** An address can carry information just by being opened, so
+  the agent asks before it opens a site for the first time in a run, showing
+  the full address. It doesn't ask for servers on your own computer, or when
+  you've set the workspace to trusted.
 - **Your sign-ins:** The agent's tabs use the same browser session as your own
   tabs, so on a site where you're signed in, the agent acts as you. It asks
   before acting on each new site and before every form it submits, showing
   what would be sent.
 - **Where it can't go:** The agent can't open addresses on your private
   network or Marven's own address, and it never downloads or uploads files.
+
+### 7. Pictures of your screen
+
+- **When:** Only when you ask about your screen in a chat ("What's on my
+  screen?"), on macOS, and only after you agree in the question Marven shows
+  each time. macOS also has to have given Marven Screen Recording permission.
+- **Sent over the network:** The picture goes to the model you've chosen for
+  that chat, named in the question, and nowhere else. With a local model it
+  stays on your machine. If the model can't see images, no picture is taken.
+- **Stored:** In that chat, like any image you attach. Deleting the chat
+  deletes it.
 
 ---
 
@@ -121,6 +136,7 @@ NVIDIA NIM, OpenRouter), Marven sends:
 - The workspace file tree (only when "Lite agent mode" is enabled, to
   prevent hallucinated paths)
 - Selected file content when you ask the agent to read or modify a file
+- A picture of your screen, when you ask about it and agree to send one
 - Page text, or a selection, when you ask Marven about a page in the in-app
   browser
 - Page text and screenshots from the pages the agent visits, when agent
@@ -171,7 +187,8 @@ Marven makes, and when it makes them.
   runs `npm install` to fetch it from the npm registry into `~/.marven/lsp/`.
 - **Clone repo** contacts the Git host you give it.
 - **Agent tools:** `web_search` sends your query to DuckDuckGo's Instant Answer
-  API; `fetch_url` fetches the address it's given. `run_command`, the git
+  API; `fetch_url` fetches the address it's given, after asking
+  once per site unless the workspace is trusted. `run_command`, the git
   tools, and any MCP servers you add can reach whatever the command or server
   connects to.
 - **Report a problem** sends nothing from the app. It opens a GitHub issue

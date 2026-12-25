@@ -1,6 +1,6 @@
 import type { ToolDefinition, InternalMessage } from "@/types";
 import type { ProviderStepResult } from "./groq";
-import { parseOpenAiStyleToolCall } from "./groq";
+import { hitLengthLimit, markCutOff, parseOpenAiStyleToolCall } from "./groq";
 import { stripAttachments } from "@/lib/imageHelpers";
 import { parseNarratedToolCall } from "./parseNarratedToolCall";
 import { readOpenAiChatStream, usageFromOpenAi, type OnText, type OnUsage } from "./stepStream";
@@ -81,10 +81,10 @@ export async function openrouterAgentStep(
   if (usage) onUsage?.(usage);
   const choice = data.choices?.[0];
 
-  if (choice?.finish_reason === "tool_calls" && choice.message?.tool_calls?.length) {
-    const calls = choice.message.tool_calls.map((tc: Parameters<typeof parseOpenAiStyleToolCall>[0]) =>
+  if ((choice?.finish_reason === "tool_calls" || hitLengthLimit(choice)) && choice.message?.tool_calls?.length) {
+    const calls = markCutOff(choice.message.tool_calls.map((tc: Parameters<typeof parseOpenAiStyleToolCall>[0]) =>
       parseOpenAiStyleToolCall(tc, "openrouter-call"),
-    );
+    ), hitLengthLimit(choice));
     if (calls.length === 1) {
       // Keep malformedError: the loop reports it to the model instead of
       // running the tool with empty arguments.
