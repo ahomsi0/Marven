@@ -51,7 +51,7 @@ export function WorkspaceAccessButton({ trusted, onChange }: WorkspaceAccessButt
         aria-expanded={open}
         title={t("agent.accessTitle")}
         className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] transition-colors hover:bg-[var(--m-surface-2)] ${
-          trusted ? "text-[var(--m-text-muted)] hover:text-[var(--m-text)]" : "text-amber-300"
+          trusted ? "text-[var(--m-text-muted)] hover:text-[var(--m-text)]" : "text-[var(--m-warn)]"
         }`}
       >
         <LockGlyph open={trusted} />
@@ -65,7 +65,7 @@ export function WorkspaceAccessButton({ trusted, onChange }: WorkspaceAccessButt
           className="absolute end-0 top-full z-50 mt-1.5 w-72 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] p-3 shadow-2xl"
         >
           <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-[var(--m-text)]">
-            <span className={trusted ? "text-[var(--m-text-muted)]" : "text-amber-300"}>
+            <span className={trusted ? "text-[var(--m-text-muted)]" : "text-[var(--m-warn)]"}>
               <LockGlyph open={trusted} />
             </span>
             {trusted ? t("agent.canEdit") : t("agent.readOnly")}

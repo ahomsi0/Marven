@@ -15,12 +15,12 @@ export function BrowserPage({ preferredBrowser, onSelectBrowser }: BrowserPagePr
     <div className="space-y-6">
       <div>
         <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.browser.searchEngine")}</h3>
-        <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">{tr("settings.browser.searchEngineHint")}</p>
+        <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.browser.searchEngineHint")}</p>
         <SearchEnginePicker />
       </div>
       <div>
         <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.browser.openLinks")}</h3>
-        <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">{tr("settings.browser.openLinksHint")}</p>
+        <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.browser.openLinksHint")}</p>
         <div className="space-y-4">
       {(
         [
@@ -60,19 +60,19 @@ export function BrowserPage({ preferredBrowser, onSelectBrowser }: BrowserPagePr
             onClick={() => onSelectBrowser(id)}
             className={`w-full flex items-center gap-3 rounded-lg border px-4 py-3 transition-all text-start ${
               active
-                ? "border-[#d19a66]/50 bg-[#d19a66]/08"
+                ? "border-[var(--m-accent)]/50 bg-[var(--m-accent)]/8"
                 : "border-[var(--m-border-subtle)] bg-[var(--m-surface)] hover:border-[var(--m-border)] hover:bg-[var(--m-surface-2)]"
             }`}
           >
             <span
               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
                 active
-                  ? "border-[#d19a66] bg-[#d19a66]/20"
+                  ? "border-[var(--m-accent)] bg-[var(--m-accent)]/20"
                   : "border-[var(--m-border)]"
               }`}
             >
               {active && (
-                <span className="h-2 w-2 rounded-full bg-[#d19a66]" />
+                <span className="h-2 w-2 rounded-full bg-[var(--m-accent)]" />
               )}
             </span>
             <span className="flex-1 min-w-0">
@@ -83,7 +83,7 @@ export function BrowserPage({ preferredBrowser, onSelectBrowser }: BrowserPagePr
               >
                 {label}
               </span>
-              <span className="block font-mono text-[10px] text-[var(--m-text-faint)] mt-0.5">
+              <span className="block font-mono text-[12px] text-[var(--m-text-faint)] mt-0.5">
                 {description}
               </span>
             </span>

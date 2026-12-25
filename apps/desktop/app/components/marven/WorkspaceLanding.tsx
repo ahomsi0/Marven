@@ -113,7 +113,7 @@ export function WorkspaceLanding({
         {/* Clone form */}
         {showCloneForm && (
           <div className="mb-10 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-3">
-            <div className="mb-2 text-[11px] uppercase tracking-widest text-[var(--m-text-faint)]">{t("landing.cloneRepository")}</div>
+            <div className="mb-2 text-[12px] uppercase tracking-widest text-[var(--m-text-faint)]">{t("landing.cloneRepository")}</div>
             <div className="flex gap-2">
               <input
                 autoFocus
@@ -126,13 +126,13 @@ export function WorkspaceLanding({
                 }}
                 placeholder="https://github.com/user/repo.git"
                 disabled={cloning}
-                className="flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none focus:border-[#d19a66]/50 disabled:opacity-50"
+                className="flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/50 disabled:opacity-50"
               />
               <button
                 type="button"
                 onClick={handleClone}
                 disabled={cloning || !cloneUrl.trim()}
-                className="rounded-md border border-[#d19a66]/30 bg-[#d19a66]/10 px-4 py-2 text-[11px] text-[#d19a66] hover:bg-[#d19a66]/20 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 {cloning ? t("landing.cloning") : t("landing.clone")}
               </button>
@@ -140,18 +140,18 @@ export function WorkspaceLanding({
                 type="button"
                 onClick={() => { setShowCloneForm(false); setCloneUrl(""); setCloneError(null); }}
                 disabled={cloning}
-                className="rounded-md border border-[var(--m-border)] px-3 py-2 text-[11px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+                className="rounded-md border border-[var(--m-border)] px-3 py-2 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
               >
                 {t("common.cancel")}
               </button>
             </div>
             {cloneError && (
-              <p className="mt-2 font-mono text-[10px] text-red-400">{cloneError}</p>
+              <p className="mt-2 font-mono text-[12px] text-[var(--m-danger)]">{cloneError}</p>
             )}
-            <p className="mt-2 text-[10px] text-[var(--m-text-faint)]">
+            <p className="mt-2 text-[12px] text-[var(--m-text-faint)]">
               <Trans
                 i18nKey="landing.clonesInto"
-                components={{ code: <code className="font-mono text-[10px] text-[var(--m-text-muted)]" dir="ltr" /> }}
+                components={{ code: <code className="font-mono text-[12px] text-[var(--m-text-muted)]" dir="ltr" /> }}
               />
             </p>
           </div>
@@ -165,7 +165,7 @@ export function WorkspaceLanding({
               <button
                 type="button"
                 onClick={() => setExpandedRecents((v) => !v)}
-                className="text-[11px] text-[#d19a66] hover:text-[#e0b890]"
+                className="text-[12px] text-[var(--m-accent)] hover:text-[var(--m-accent)]"
               >
                 {expandedRecents ? t("landing.showLess") : t("landing.viewAll", { count: recentWorkspaces.length })}
               </button>
@@ -184,8 +184,8 @@ export function WorkspaceLanding({
                       onClick={() => onSelectRecent(p)}
                       className="group flex w-full items-baseline justify-between gap-4 rounded-md px-3 py-2 text-start transition-colors hover:bg-[var(--m-surface-2)]"
                     >
-                      <span className="truncate text-[13px] text-[var(--m-text)] group-hover:text-[#d19a66]">{name}</span>
-                      <span className="truncate font-mono text-[11px] text-[var(--m-text-faint)]">{parent}</span>
+                      <span className="truncate text-[13px] text-[var(--m-text)] group-hover:text-[var(--m-accent)]">{name}</span>
+                      <span dir="ltr" className="truncate font-mono text-[12px] text-[var(--m-text-faint)]">{parent}</span>
                     </button>
                   </li>
                 );
@@ -203,9 +203,9 @@ function ActionCard({ icon, label, onClick }: { icon: React.ReactNode; label: st
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-start gap-3 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-4 py-4 text-start transition-colors hover:border-[#d19a66]/40 hover:bg-[var(--m-surface-2)]"
+      className="flex flex-col items-start gap-3 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-4 py-4 text-start transition-colors hover:border-[var(--m-accent)]/40 hover:bg-[var(--m-surface-2)]"
     >
-      <span className="text-[#d19a66]">{icon}</span>
+      <span className="text-[var(--m-accent)]">{icon}</span>
       <span className="text-[13px] text-[var(--m-text)]">{label}</span>
     </button>
   );

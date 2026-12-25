@@ -76,7 +76,7 @@ export function BackupSection({ appVersion }: { appVersion?: string }) {
   return (
     <div>
       <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{t("settings.general.yourData")}</h3>
-      <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">{t("settings.general.yourDataHint")}</p>
+      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{t("settings.general.yourDataHint")}</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} onClick={exportBackup} disabled={busy}>
           {t("settings.general.backupDownload")}
@@ -95,18 +95,18 @@ export function BackupSection({ appVersion }: { appVersion?: string }) {
           }}
         />
       </div>
-      <p className="mt-2 text-[10px] text-[var(--m-text-faint)]">{t("settings.general.backupRestoreNote")}</p>
+      <p className="mt-2 text-[12px] text-[var(--m-text-faint)]">{t("settings.general.backupRestoreNote")}</p>
       {status && (
         <p
           role="status"
-          className={`mt-2 text-[11px] ${status.kind === "error" ? "text-red-400" : "text-[var(--m-accent)]"}`}
+          className={`mt-2 text-[12px] ${status.kind === "error" ? "text-[var(--m-danger)]" : "text-[var(--m-accent)]"}`}
         >
           {status.text}
         </p>
       )}
       {damaged && (
-        <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
-          <p className="text-[11px] text-[var(--m-text-muted)]">{t("settings.general.backupDamaged")}</p>
+        <div className="mt-3 rounded-lg border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/5 px-3 py-2">
+          <p className="text-[12px] text-[var(--m-text-muted)]">{t("settings.general.backupDamaged")}</p>
           <button
             type="button"
             className={`${button} mt-2`}

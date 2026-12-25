@@ -1,11 +1,13 @@
 "use client";
 
-import type { Theme } from "@/lib/theme";
+import type { ThemeChoice } from "@/lib/theme";
+import { getStoredTheme } from "@/lib/theme";
+import { isMacPlatform } from "@/lib/keybindings";
 import { useT } from "@/lib/i18n";
 
 interface AppearanceSectionProps {
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
+  theme: ThemeChoice;
+  setTheme: (theme: ThemeChoice) => void;
 }
 
 export function AppearanceSection({ theme, setTheme }: AppearanceSectionProps) {
@@ -14,7 +16,16 @@ export function AppearanceSection({ theme, setTheme }: AppearanceSectionProps) {
   return (
     <div>
       <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.appearance")}</h3>
-      <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.appearanceHint")}</p>
+      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.appearanceHint")}</p>
+      <label className="mb-3 flex w-fit cursor-pointer items-center gap-2 text-[12px] text-[var(--m-text)]">
+        <input
+          type="checkbox"
+          checked={theme === "system"}
+          onChange={(e) => setTheme(e.target.checked ? "system" : getStoredTheme())}
+          className="accent-[var(--m-accent)]"
+        />
+        {tr("settings.general.themeSystem")}
+      </label>
       <div className="grid grid-cols-2 gap-3">
         {([
           {
@@ -35,9 +46,9 @@ export function AppearanceSection({ theme, setTheme }: AppearanceSectionProps) {
             surface: "#ffffff",
             surface2: "#f0f0f0",
             border: "#d4d4d4",
-            text: "#1f1f1f",
-            muted: "#6b6b6b",
-            accent: "#b87a3f",
+            text: "#181818",
+            muted: "#565656",
+            accent: "#81562c",
           },
           {
             id: "midnight" as const,
@@ -117,7 +128,7 @@ export function AppearanceSection({ theme, setTheme }: AppearanceSectionProps) {
                     : "border-[var(--m-border-subtle)] bg-[var(--m-surface)]"
                 }`}
               >
-                <span className={`text-[11px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+                <span className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
                   {tr(`settings.general.theme_${t.id}`)}
                 </span>
                 {active && (
@@ -130,6 +141,7 @@ export function AppearanceSection({ theme, setTheme }: AppearanceSectionProps) {
           );
         })}
       </div>
+      <p className="mt-3 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.textSizeHint", { mod: isMacPlatform() ? "⌘" : "Ctrl" })}</p>
     </div>
   );
 }

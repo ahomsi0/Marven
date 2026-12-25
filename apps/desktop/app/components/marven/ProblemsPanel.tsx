@@ -10,7 +10,7 @@ interface ProblemsPanelProps {
 export function ProblemsPanel({ problems, onSelect }: ProblemsPanelProps) {
   if (problems.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center px-4 py-6 font-mono text-[11px] text-[var(--m-text-faint)]">
+      <div className="flex h-full items-center justify-center px-4 py-6 font-mono text-[12px] text-[var(--m-text-faint)]">
         No problems — LSP diagnostics appear here when a language server is active.
       </div>
     );
@@ -18,7 +18,7 @@ export function ProblemsPanel({ problems, onSelect }: ProblemsPanelProps) {
 
   return (
     <div className="marven-scroll h-full min-h-0 overflow-y-auto">
-      <ul className="divide-y divide-[var(--m-border-subtle)] font-mono text-[11px]">
+      <ul className="divide-y divide-[var(--m-border-subtle)] font-mono text-[12px]">
         {problems.map((p, i) => (
           <li key={`${p.path}:${p.line}:${p.column}:${i}`}>
             <button
@@ -30,9 +30,9 @@ export function ProblemsPanel({ problems, onSelect }: ProblemsPanelProps) {
                 <span
                   className={
                     p.severity === "error"
-                      ? "text-red-400"
+                      ? "text-[var(--m-danger)]"
                       : p.severity === "warning"
-                        ? "text-[#d19a66]"
+                        ? "text-[var(--m-accent)]"
                         : "text-[var(--m-text-muted)]"
                   }
                 >

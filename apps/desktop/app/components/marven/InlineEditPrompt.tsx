@@ -164,11 +164,11 @@ export function InlineEditPrompt({
         >
           <path d="M3 7.5L7 11.5 13 4.5" />
         </svg>
-        <span className="text-[9px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+        <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
           Inline edit
         </span>
-        <span className="text-[10px] text-[var(--m-text-muted)]">{language || "auto"}</span>
-        <span className="ml-auto rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-1.5 py-[1px] font-mono text-[9px] text-[var(--m-text-muted)]">
+        <span className="text-[12px] text-[var(--m-text-muted)]">{language || "auto"}</span>
+        <span className="ml-auto rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-1.5 py-[1px] font-mono text-[12px] text-[var(--m-text-muted)]">
           {provider}
         </span>
         <button
@@ -205,18 +205,18 @@ export function InlineEditPrompt({
             type="button"
             onClick={submit}
             disabled={!instruction.trim()}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-accent)]/60 hover:text-[var(--m-text)] disabled:opacity-40 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
+            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-accent)]/60 hover:text-[var(--m-text)] disabled:opacity-40 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
           >
-            Rewrite <span className="ml-1 font-mono text-[9px]">⏎</span>
+            Rewrite <span className="ml-1 font-mono text-[12px]">⏎</span>
           </button>
         )}
         {phase === "streaming" && (
           <button
             type="button"
             onClick={cancelStream}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-red-400/40 hover:text-red-400"
+            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
           >
-            Cancel <span className="ml-1 font-mono text-[9px]">Esc</span>
+            Cancel <span className="ml-1 font-mono text-[12px]">Esc</span>
           </button>
         )}
         {phase === "review" && (
@@ -224,16 +224,16 @@ export function InlineEditPrompt({
             <button
               type="button"
               onClick={() => onAccept(cleanedStreamed)}
-              className="rounded border border-[var(--m-accent)]/60 bg-[var(--m-accent-soft)] px-2 py-1 text-[10px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/20"
+              className="rounded border border-[var(--m-accent)]/60 bg-[var(--m-accent-soft)] px-2 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/20"
             >
-              Accept <span className="ml-1 font-mono text-[9px]">⏎</span>
+              Accept <span className="ml-1 font-mono text-[12px]">⏎</span>
             </button>
             <button
               type="button"
               onClick={onReject}
-              className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
+              className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
             >
-              Reject <span className="ml-1 font-mono text-[9px]">Esc</span>
+              Reject <span className="ml-1 font-mono text-[12px]">Esc</span>
             </button>
           </div>
         )}
@@ -249,12 +249,12 @@ export function InlineEditPrompt({
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--m-accent)] opacity-60" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--m-accent)]" />
                 </span>
-                <span className="text-[9px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+                <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
                   AI is editing…
                 </span>
               </>
             ) : (
-              <span className="text-[9px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+              <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
                 Preview
               </span>
             )}
@@ -267,7 +267,7 @@ export function InlineEditPrompt({
 
       {/* Error state */}
       {phase === "error" && errorMsg && (
-        <div className="border-t border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-[11px] text-red-400">
+        <div className="border-t border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-2 font-mono text-[12px] text-[var(--m-danger)]">
           {errorMsg}
         </div>
       )}

@@ -22,22 +22,22 @@ export function DiskConflictModal({ path, onReloadDisk, onKeepLocal }: DiskConfl
         <h2 id="disk-conflict-title" className="font-mono text-[13px] text-[var(--m-text)]">
           File changed on disk
         </h2>
-        <p className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--m-text-muted)]">
-          <code className="rounded bg-[var(--m-surface-2)] px-1 py-0.5 text-[10px]">{path}</code> was
+        <p className="mt-2 font-mono text-[12px] leading-relaxed text-[var(--m-text-muted)]">
+          <code className="rounded bg-[var(--m-surface-2)] px-1 py-0.5 text-[12px]">{path}</code> was
           modified externally while you have unsaved edits in the editor.
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
             onClick={onKeepLocal}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[11px] text-[var(--m-text)] hover:border-[var(--m-text-faint)]"
+            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[12px] text-[var(--m-text)] hover:border-[var(--m-text-faint)]"
           >
             Keep mine
           </button>
           <button
             type="button"
             onClick={onReloadDisk}
-            className="rounded border border-[#d19a66]/50 bg-[#d19a66]/15 px-3 py-1.5 font-mono text-[11px] text-[#d19a66] hover:bg-[#d19a66]/25"
+            className="rounded border border-[var(--m-accent)]/50 bg-[var(--m-accent)]/15 px-3 py-1.5 font-mono text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/25"
           >
             Reload from disk
           </button>

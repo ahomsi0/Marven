@@ -83,7 +83,7 @@ export function AiBackendsPage({
     <div className="flex flex-col gap-0">
       {/* Cloud providers */}
       <div className="mb-2 px-1 pt-1">
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--m-cloud-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[var(--m-cloud)]">
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--m-cloud-soft)] px-2 py-0.5 text-[12px] font-bold uppercase tracking-widest text-[var(--m-cloud)]">
           <CloudIcon className="h-3 w-3" />
           {tr("settings.backends.cloud")}
         </span>
@@ -105,11 +105,11 @@ export function AiBackendsPage({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-[12px] font-semibold text-[var(--m-text)]">{label}</span>
-              <span className="rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
+              <span className="rounded px-1.5 py-px text-[12px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
                 {tr(`settings.backends.${badge}`)}
               </span>
             </div>
-            <div className="text-[10px] text-[var(--m-text-faint)]">{tr("settings.backends.models", { count: models })}</div>
+            <div className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.backends.models", { count: models })}</div>
           </div>
           <button
             type="button"
@@ -119,9 +119,11 @@ export function AiBackendsPage({
               await saveBackendSettings({ enabledProviders: next });
             }}
             className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
-              enabledProviders[id] ? "bg-[#d19a66]" : "bg-[#333]"
+              enabledProviders[id] ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
             }`}
-            aria-label={enabledProviders[id] ? `Disable ${label}` : `Enable ${label}`}
+            role="switch"
+            aria-checked={enabledProviders[id]}
+            aria-label={label}
           >
             <span
               className={`absolute top-[2px] h-[13px] w-[13px] rounded-full bg-white transition-all ${
@@ -141,12 +143,12 @@ export function AiBackendsPage({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="text-[12px] font-semibold text-[var(--m-text)]">{tr("settings.backends.claudeCode")}</span>
-              <span className="rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
+              <span className="rounded px-1.5 py-px text-[12px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
                 {tr("settings.backends.cloud")}
               </span>
             </div>
             {enabledProviders.claudecode && (
-              <div className="mt-0.5 text-[10px] text-[var(--m-text-faint)]">
+              <div className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
                 {claudeCodeState === "checking"
                   ? tr("settings.backends.checking")
                   : claudeCodeState === "ready"
@@ -165,7 +167,7 @@ export function AiBackendsPage({
               await saveBackendSettings({ enabledProviders: next });
             }}
             className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
-              enabledProviders.claudecode ? "bg-[#d19a66]" : "bg-[#333]"
+              enabledProviders.claudecode ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
             }`}
             aria-label={enabledProviders.claudecode ? "Disable Claude Code" : "Enable Claude Code"}
           >
@@ -176,12 +178,12 @@ export function AiBackendsPage({
             />
           </button>
         </div>
-        <p className="ps-11 text-[10px] leading-snug text-[var(--m-text-faint)]">{tr("settings.backends.claudeCodeHint")}</p>
+        <p className="ps-11 text-[12px] leading-snug text-[var(--m-text-faint)]">{tr("settings.backends.claudeCodeHint")}</p>
       </div>
 
       {/* Local backends */}
       <div className="mb-2 mt-5 px-1">
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--m-local-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[var(--m-local)]">
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--m-local-soft)] px-2 py-0.5 text-[12px] font-bold uppercase tracking-widest text-[var(--m-local)]">
           <HexagonIcon className="h-3 w-3" />
           {tr("settings.backends.local")}
         </span>
@@ -202,12 +204,12 @@ export function AiBackendsPage({
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-[12px] font-semibold text-[var(--m-text)]">{label}</span>
-                <span className="rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-widest bg-[var(--m-local-soft)] text-[var(--m-local)]">
+                <span className="rounded px-1.5 py-px text-[12px] font-bold uppercase tracking-widest bg-[var(--m-local-soft)] text-[var(--m-local)]">
                   {tr(`settings.backends.${badge}`)}
                 </span>
               </div>
               {backendStatus[id] && (
-                <div className="mt-0.5 inline-flex items-center gap-1.5 text-[10px] text-[var(--m-text-faint)]">
+                <div className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-[var(--m-text-faint)]">
                   <span
                     aria-hidden
                     className={`h-1.5 w-1.5 rounded-full ${
@@ -234,9 +236,11 @@ export function AiBackendsPage({
                 await saveBackendSettings({ enabledProviders: next });
               }}
               className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
-                enabledProviders[id] ? "bg-[#d19a66]" : "bg-[#333]"
+                enabledProviders[id] ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
               }`}
-              aria-label={enabledProviders[id] ? `Disable ${label}` : `Enable ${label}`}
+              role="switch"
+            aria-checked={enabledProviders[id]}
+            aria-label={label}
             >
               <span
                 className={`absolute top-[2px] h-[13px] w-[13px] rounded-full bg-white transition-all ${
@@ -249,6 +253,8 @@ export function AiBackendsPage({
             <>
               <input
                 type="text"
+                dir="ltr"
+                aria-label={`${label} URL`}
                 value={id === "lmstudio" ? lmStudioUrl : llamaServerUrl}
                 onChange={(e) => {
                   if (id === "lmstudio") setLmStudioUrl(e.target.value);
@@ -269,11 +275,11 @@ export function AiBackendsPage({
                     else setLlamaServerUrl(persistedLlamaServerUrlRef.current);
                   }
                 }}
-                className="ms-11 rounded border border-[var(--m-border)] bg-[var(--m-surface-raised)] px-2 py-1 font-mono text-[11px] text-[var(--m-text-muted)] focus:outline-none focus:border-[var(--m-accent)]"
+                className="ms-11 rounded border border-[var(--m-border)] bg-[var(--m-surface-raised)] px-2 py-1 font-mono text-[12px] text-[var(--m-text-muted)] focus:outline-none focus:border-[var(--m-accent)]"
                 spellCheck={false}
               />
               {urlError && (
-                <p className="ms-11 mt-0.5 text-[10px] text-[#e06c75]">{urlError}</p>
+                <p className="ms-11 mt-0.5 text-[12px] text-[var(--m-danger)]">{urlError}</p>
               )}
             </>
           )}

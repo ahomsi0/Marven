@@ -7,7 +7,7 @@ import type { AgentActivity, BrowserBridge } from "@/lib/inAppBrowser";
 import { MarvenLogo } from "../MarvenLogo";
 import { agentLine } from "./agentLine";
 
-const BUTTON = "shrink-0 rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[11px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)]";
+const BUTTON = "shrink-0 rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)]";
 
 /**
  * Between the toolbar and the page while an agent run uses the browser: what
@@ -32,7 +32,7 @@ export function AgentBrowserBar({ bridge, activity }: { bridge: BrowserBridge; a
       ) : null}
       <button
         type="button"
-        className={`${BUTTON} hover:border-red-400/40 hover:text-red-400`}
+        className={`${BUTTON} hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]`}
         onClick={() => window.dispatchEvent(new Event("marven:agent-stop"))}
       >
         {t("browser.agent.stop")}

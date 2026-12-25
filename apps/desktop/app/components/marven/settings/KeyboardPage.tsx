@@ -106,10 +106,10 @@ export function KeyboardPage() {
                   saveKeybindings(next);
                   setCapturingId(null);
                 }}
-                className={`inline-flex min-w-[64px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[11px] transition-all ${
+                className={`inline-flex min-w-[64px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[12px] transition-all ${
                   isCapturing
-                    ? "animate-pulse border-[#d19a66]/60 bg-[#d19a66]/10 text-[#d19a66] outline-none"
-                    : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text)] hover:border-[#d19a66]/40 hover:bg-[#d19a66]/5"
+                    ? "animate-pulse border-[var(--m-accent)]/60 bg-[var(--m-accent)]/10 text-[var(--m-accent)] outline-none"
+                    : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text)] hover:border-[var(--m-accent)]/40 hover:bg-[var(--m-accent)]/5"
                 }`}
               >
                 {isCapturing ? tr("settings.keyboard.pressKey") : current}
@@ -128,7 +128,7 @@ export function KeyboardPage() {
                       saveKeybindings(next);
                       if (capturingId === kb.id) setCapturingId(null);
                     }}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
+                    className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
                   >
                     {tr("settings.keyboard.reset")}
                   </button>
@@ -146,7 +146,7 @@ export function KeyboardPage() {
           setKbOverrides({});
           setCapturingId(null);
         }}
-        className="w-full rounded-lg border border-[var(--m-border)] py-2 text-[11px] text-[var(--m-text-faint)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+        className="w-full rounded-lg border border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
       >
         {tr("settings.keyboard.resetAll")}
       </button>

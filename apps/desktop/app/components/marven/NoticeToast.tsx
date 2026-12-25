@@ -59,7 +59,7 @@ export function NoticeToast() {
               setNotice(null);
               action.run();
             }}
-            className="text-[11px] font-medium text-[var(--m-accent)] hover:underline"
+            className="text-[12px] font-medium text-[var(--m-accent)] hover:underline"
           >
             {action.label}
           </button>

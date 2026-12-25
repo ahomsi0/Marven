@@ -111,7 +111,7 @@ export function ProfileSettingsPage() {
         <ProfileAvatar avatar={avatar} name={shownName} size={56} />
         <div className="min-w-0">
           <p className="truncate text-[15px] font-medium text-[var(--m-text)]">{shownName}</p>
-          <p className="mt-0.5 text-[11.5px] text-[var(--m-text-faint)]">{tr("settings.profile.previewHint")}</p>
+          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.profile.previewHint")}</p>
         </div>
       </div>
 
@@ -129,7 +129,7 @@ export function ProfileSettingsPage() {
           onBlur={() => save(name, avatar)}
           className="w-full rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2 text-[13px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]"
         />
-        {!name.trim() && loaded.current && <p className="text-[11px] text-[var(--m-text-faint)]">{tr("settings.profile.nameEmpty")}</p>}
+        {!name.trim() && loaded.current && <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.profile.nameEmpty")}</p>}
       </Card>
 
       <Card title={tr("settings.profile.picture")} hint={tr("settings.profile.pictureHint")}>
@@ -174,10 +174,10 @@ export function ProfileSettingsPage() {
             </div>
           </div>
         )}
-        {kind === "minime" && <p className="text-[11.5px] leading-snug text-[var(--m-text-faint)]">{tr("settings.profile.miniMeHint")}</p>}
+        {kind === "minime" && <p className="text-[12px] leading-snug text-[var(--m-text-faint)]">{tr("settings.profile.miniMeHint")}</p>}
         {kind === "photo" && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[11.5px] text-[var(--m-text-faint)]">{tr("settings.profile.photoHint")}</span>
+            <span className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.profile.photoHint")}</span>
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -187,7 +187,7 @@ export function ProfileSettingsPage() {
             </button>
           </div>
         )}
-        {photoError && <p className="text-[11.5px] text-red-400">{tr("settings.profile.photoError")}</p>}
+        {photoError && <p className="text-[12px] text-[var(--m-danger)]">{tr("settings.profile.photoError")}</p>}
         <input
           ref={fileRef}
           type="file"

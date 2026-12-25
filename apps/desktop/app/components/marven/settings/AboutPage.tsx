@@ -75,7 +75,7 @@ export function AboutPage({
             <h2 className="text-[18px] font-semibold tracking-tight text-[var(--m-text)]">
               Marven
             </h2>
-            <span className="rounded-sm border border-[#d19a66]/30 bg-[#d19a66]/10 px-2 py-0.5 font-mono text-[10px] text-[#d19a66]">
+            <span className="rounded-sm border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[12px] text-[var(--m-accent)]">
               v{packageJson.version}
             </span>
           </div>
@@ -89,7 +89,7 @@ export function AboutPage({
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <svg
-              className="h-3.5 w-3.5 text-[#d19a66]"
+              className="h-3.5 w-3.5 text-[var(--m-accent)]"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -101,7 +101,7 @@ export function AboutPage({
                 d="M3 12a9 9 0 0115.91-5.79M21 12a9 9 0 01-15.91 5.79M3 7v5h5M21 17v-5h-5"
               />
             </svg>
-            <span className="text-[11px] font-medium text-[var(--m-text)]">
+            <span className="text-[12px] font-medium text-[var(--m-text)]">
               {tr("settings.about.updates")}
             </span>
           </div>
@@ -112,7 +112,7 @@ export function AboutPage({
               type="button"
               onClick={onCheckUpdates}
               disabled={!hasElectron}
-              className="rounded-md border border-[#d19a66]/25 bg-[#d19a66]/8 px-3 py-1 text-[10px] text-[#d19a66] transition-colors hover:bg-[#d19a66]/15 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="rounded-md border border-[var(--m-accent)]/25 bg-[var(--m-accent)]/8 px-3 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {tr("settings.about.checkNow")}
             </button>
@@ -120,29 +120,29 @@ export function AboutPage({
         </div>
 
         {updateStatus === "idle" && (
-          <p className="text-[11px] text-[var(--m-text-muted)]">
+          <p className="text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.about.autoCheck")}
           </p>
         )}
         {updateStatus === "checking" && (
-          <p className="text-[11px] text-[var(--m-text-muted)]">
+          <p className="text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.about.checking")}
           </p>
         )}
         {updateStatus === "up-to-date" && (
-          <p className="text-[11px] text-[var(--m-text-muted)]">
+          <p className="text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.about.upToDate")}
           </p>
         )}
         {updateStatus === "error" && (
-          <p className="text-[11px] text-red-400/80 break-all">
+          <p className="text-[12px] text-[var(--m-danger)] break-all">
             {updateInfo?.message ?? tr("settings.about.failed")}
           </p>
         )}
 
         {(updateStatus === "progress" || updateStatus === "available") && (
           <div className="space-y-2">
-            <div className="flex justify-between text-[10px] text-[var(--m-text-muted)]">
+            <div className="flex justify-between text-[12px] text-[var(--m-text-muted)]">
               <span>
                 {updateStatus === "available"
                   ? tr("settings.about.starting", { version: updateInfo?.version })
@@ -156,13 +156,13 @@ export function AboutPage({
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--m-surface-2)]">
               <div
-                className="h-full rounded-full bg-[#d19a66] transition-all duration-300"
+                className="h-full rounded-full bg-[var(--m-accent)] transition-all duration-300"
                 style={{ width: `${updateInfo?.percent ?? 0}%` }}
               />
             </div>
             {updateStatus === "progress" &&
               updateInfo?.bytesPerSecond && (
-                <div className="flex justify-between font-mono text-[10px] text-[var(--m-text-faint)]">
+                <div className="flex justify-between font-mono text-[12px] text-[var(--m-text-faint)]">
                   <span>
                     {((updateInfo.transferred ?? 0) / 1024 / 1024).toFixed(
                       1
@@ -182,13 +182,13 @@ export function AboutPage({
 
         {updateStatus === "ready" && (
           <div className="space-y-2">
-            <p className="text-[11px] text-[#d19a66]">
+            <p className="text-[12px] text-[var(--m-accent)]">
               {tr("settings.about.ready", { version: updateInfo?.version })}
             </p>
             <button
               type="button"
               onClick={onInstallUpdate}
-              className="w-full rounded-md border border-[#d19a66]/30 bg-[#d19a66]/10 py-1.5 text-[11px] text-[#d19a66] transition-all hover:bg-[#d19a66]/20"
+              className="w-full rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 py-1.5 text-[12px] text-[var(--m-accent)] transition-all hover:bg-[var(--m-accent)]/20"
             >
               {tr("settings.about.restart")}
             </button>
@@ -212,14 +212,14 @@ export function AboutPage({
       <div className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[11px] font-medium text-[var(--m-text)]">{tr("settings.report.title")}</p>
-            <p className="mt-1 text-[10px] text-[var(--m-text-faint)]">{tr("settings.report.hint")}</p>
+            <p className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.report.title")}</p>
+            <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.hint")}</p>
           </div>
           {!reportOpen && (
             <button
               type="button"
               onClick={() => setReportOpen(true)}
-              className="shrink-0 rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[10px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+              className="shrink-0 rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
             >
               {tr("settings.report.open")}
             </button>
@@ -235,16 +235,16 @@ export function AboutPage({
       <div className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[11px] font-medium text-[var(--m-text)]">{tr("settings.about.diagnostics")}</p>
-            <p className="mt-1 text-[10px] text-[var(--m-text-faint)]">{tr("settings.about.diagnosticsHint")}</p>
+            <p className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.about.diagnostics")}</p>
+            <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.about.diagnosticsHint")}</p>
           </div>
-          <button type="button" onClick={handleExportDiagnostics} className="shrink-0 rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[10px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]">
+          <button type="button" onClick={handleExportDiagnostics} className="shrink-0 rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]">
             {tr("settings.about.exportJson")}
           </button>
         </div>
       </div>
 
-      <p className="pt-1 text-center text-[10px] text-[var(--m-text-faint)]">
+      <p className="pt-1 text-center text-[12px] text-[var(--m-text-faint)]">
         {tr("settings.about.madeBy")}
       </p>
     </div>

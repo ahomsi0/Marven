@@ -84,7 +84,7 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
       className="flex max-h-[320px] w-[260px] flex-col overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-2)] shadow-2xl"
     >
       <div className="shrink-0 border-b border-[var(--m-border-subtle)] px-3 pb-2 pt-2.5">
-        <p className="mb-1.5 text-[11px] font-semibold text-[var(--m-text-muted)]">{t("versions.retryWith")}</p>
+        <p className="mb-1.5 text-[12px] font-semibold text-[var(--m-text-muted)]">{t("versions.retryWith")}</p>
         <input
           autoFocus
           type="text"
@@ -105,7 +105,7 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {showCurrent && current && (
           <div className="mb-1">
-            <p className="px-2 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+            <p className="px-2 pb-0.5 pt-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
               {t("versions.currentModel")} · {PROVIDER_LABELS[current.provider]}
             </p>
             {item(current)}
@@ -113,19 +113,19 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
         )}
         {groups.map(([p, list]) => (
           <div key={p} className="mb-1 last:mb-0">
-            <p className="px-2 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+            <p className="px-2 pb-0.5 pt-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
               {PROVIDER_LABELS[p]}
             </p>
             {list.map(item)}
           </div>
         ))}
         {groups.length === 0 && (
-          <p className="px-2 py-3 text-center text-[11px] text-[var(--m-text-faint)]">
+          <p className="px-2 py-3 text-center text-[12px] text-[var(--m-text-faint)]">
             {isLoading ? t("versions.loadingModels") : t("versions.noModels")}
           </p>
         )}
         {groups.length > 0 && isLoading && (
-          <p className="px-2 py-1 text-[11px] text-[var(--m-text-faint)]">{t("versions.loadingModels")}</p>
+          <p className="px-2 py-1 text-[12px] text-[var(--m-text-faint)]">{t("versions.loadingModels")}</p>
         )}
       </div>
     </div>

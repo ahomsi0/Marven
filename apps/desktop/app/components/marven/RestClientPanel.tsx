@@ -8,11 +8,11 @@ import { Dropdown } from "./Dropdown";
 const REST_METHODS: RestMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 const METHOD_COLORS: Record<RestMethod, string> = {
-  GET: "text-emerald-400",
-  POST: "text-blue-400",
-  PUT: "text-amber-400",
-  PATCH: "text-purple-400",
-  DELETE: "text-red-400",
+  GET: "text-[var(--m-success)]",
+  POST: "text-[var(--m-cloud)]",
+  PUT: "text-[var(--m-warn)]",
+  PATCH: "text-[var(--m-violet)]",
+  DELETE: "text-[var(--m-danger)]",
   HEAD: "text-[var(--m-text-faint)]",
   OPTIONS: "text-[var(--m-text-faint)]",
 };
@@ -33,10 +33,10 @@ interface RestResponse {
 }
 
 function statusColor(status: number): string {
-  if (status >= 200 && status < 300) return "text-emerald-400";
-  if (status >= 300 && status < 400) return "text-blue-400";
-  if (status >= 400 && status < 500) return "text-amber-400";
-  return "text-red-400";
+  if (status >= 200 && status < 300) return "text-[var(--m-success)]";
+  if (status >= 300 && status < 400) return "text-[var(--m-cloud)]";
+  if (status >= 400 && status < 500) return "text-[var(--m-warn)]";
+  return "text-[var(--m-danger)]";
 }
 
 function formatBytes(bytes: number): string {
@@ -215,7 +215,7 @@ export function RestClientPanel({ requestId }: Props) {
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === "Escape") setEditingName(false);
             }}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-0.5 text-[11px] text-[var(--m-text)] outline-none focus:border-[#d19a66]/60"
+            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-0.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/60"
           />
         ) : (
           <button
@@ -224,7 +224,7 @@ export function RestClientPanel({ requestId }: Props) {
               setEditingName(true);
               requestAnimationFrame(() => nameInputRef.current?.select());
             }}
-            className="rounded px-1 py-0.5 text-[11px] text-[var(--m-text-muted)] hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)]"
+            className="rounded px-1 py-0.5 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)]"
             title="Click to rename"
           >
             {request.name}
@@ -250,14 +250,14 @@ export function RestClientPanel({ requestId }: Props) {
           onKeyDown={(e) => { if (e.key === "Enter") sendRequest(); }}
           placeholder="https://api.example.com/endpoint"
           spellCheck={false}
-          className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-1 text-[11px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[#d19a66]/60"
+          className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-1 text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
         />
 
         <button
           type="button"
           onClick={sendRequest}
           disabled={loading}
-          className="rounded border border-[#d19a66]/40 bg-[#d19a66]/10 px-3 py-1 text-[11px] font-medium text-[#d19a66] transition-colors hover:bg-[#d19a66]/20 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="rounded border border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] font-medium text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/20 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? "..." : "Send"}
         </button>
@@ -268,9 +268,9 @@ export function RestClientPanel({ requestId }: Props) {
         <button
           type="button"
           onClick={() => setRequestTab("headers")}
-          className={`px-3 py-1.5 text-[10px] uppercase tracking-wider transition-colors ${
+          className={`px-3 py-1.5 text-[12px] uppercase tracking-wider transition-colors ${
             requestTab === "headers"
-              ? "border-b-2 border-[#d19a66] text-[var(--m-text)]"
+              ? "border-b-2 border-[var(--m-accent)] text-[var(--m-text)]"
               : "text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
           }`}
         >
@@ -279,9 +279,9 @@ export function RestClientPanel({ requestId }: Props) {
         <button
           type="button"
           onClick={() => setRequestTab("body")}
-          className={`px-3 py-1.5 text-[10px] uppercase tracking-wider transition-colors ${
+          className={`px-3 py-1.5 text-[12px] uppercase tracking-wider transition-colors ${
             requestTab === "body"
-              ? "border-b-2 border-[#d19a66] text-[var(--m-text)]"
+              ? "border-b-2 border-[var(--m-accent)] text-[var(--m-text)]"
               : "text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
           }`}
         >
@@ -296,9 +296,9 @@ export function RestClientPanel({ requestId }: Props) {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-[var(--m-border-subtle)]">
-                  <th className="w-8 px-2 py-1 text-left text-[9px] uppercase tracking-wider text-[var(--m-text-faint)]" />
-                  <th className="px-2 py-1 text-left text-[9px] uppercase tracking-wider text-[var(--m-text-faint)]">Key</th>
-                  <th className="px-2 py-1 text-left text-[9px] uppercase tracking-wider text-[var(--m-text-faint)]">Value</th>
+                  <th className="w-8 px-2 py-1 text-left text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]" />
+                  <th className="px-2 py-1 text-left text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Key</th>
+                  <th className="px-2 py-1 text-left text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Value</th>
                   <th className="w-6 px-1 py-1" />
                 </tr>
               </thead>
@@ -310,7 +310,7 @@ export function RestClientPanel({ requestId }: Props) {
                         type="checkbox"
                         checked={header.enabled}
                         onChange={(e) => updateHeader(i, { enabled: e.target.checked })}
-                        className="accent-[#d19a66]"
+                        className="accent-[var(--m-accent)]"
                       />
                     </td>
                     <td className="px-1 py-0.5">
@@ -320,7 +320,7 @@ export function RestClientPanel({ requestId }: Props) {
                         onChange={(e) => updateHeader(i, { key: e.target.value })}
                         placeholder="Header-Name"
                         spellCheck={false}
-                        className={`w-full bg-transparent px-1 py-0.5 text-[11px] outline-none placeholder:text-[var(--m-text-faint)] focus:bg-[var(--m-bg)] focus:rounded ${
+                        className={`w-full bg-transparent px-1 py-0.5 text-[12px] outline-none placeholder:text-[var(--m-text-faint)] focus:bg-[var(--m-bg)] focus:rounded ${
                           header.enabled ? "text-[var(--m-text)]" : "text-[var(--m-text-faint)] line-through"
                         }`}
                       />
@@ -332,7 +332,7 @@ export function RestClientPanel({ requestId }: Props) {
                         onChange={(e) => updateHeader(i, { value: e.target.value })}
                         placeholder="value"
                         spellCheck={false}
-                        className={`w-full bg-transparent px-1 py-0.5 text-[11px] outline-none placeholder:text-[var(--m-text-faint)] focus:bg-[var(--m-bg)] focus:rounded ${
+                        className={`w-full bg-transparent px-1 py-0.5 text-[12px] outline-none placeholder:text-[var(--m-text-faint)] focus:bg-[var(--m-bg)] focus:rounded ${
                           header.enabled ? "text-[var(--m-text-muted)]" : "text-[var(--m-text-faint)] line-through"
                         }`}
                       />
@@ -341,7 +341,7 @@ export function RestClientPanel({ requestId }: Props) {
                       <button
                         type="button"
                         onClick={() => removeHeader(i)}
-                        className="rounded p-0.5 text-[var(--m-text-faint)] hover:text-red-400 hover:bg-red-400/10"
+                        className="rounded p-0.5 text-[var(--m-text-faint)] hover:text-[var(--m-danger)] hover:bg-[var(--m-danger)]/10"
                       >
                         <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -355,7 +355,7 @@ export function RestClientPanel({ requestId }: Props) {
             <button
               type="button"
               onClick={addHeader}
-              className="flex w-full items-center gap-1 px-3 py-1.5 text-[10px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
+              className="flex w-full items-center gap-1 px-3 py-1.5 text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
             >
               <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -366,7 +366,7 @@ export function RestClientPanel({ requestId }: Props) {
         ) : (
           <div className="flex flex-col gap-2 p-3" style={{ maxHeight: 200 }}>
             <div className="flex items-center gap-2">
-              <span id={`${request.id}-body-type`} className="text-[10px] uppercase tracking-wider text-[var(--m-text-faint)]">Type</span>
+              <span id={`${request.id}-body-type`} className="text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">Type</span>
               <Dropdown<RestRequest["bodyType"]>
                 size="sm"
                 aria-labelledby={`${request.id}-body-type`}
@@ -381,12 +381,12 @@ export function RestClientPanel({ requestId }: Props) {
                 onChange={(e) => updateRequest({ body: e.target.value })}
                 placeholder={request.bodyType === "json" ? '{\n  "key": "value"\n}' : "Request body..."}
                 spellCheck={false}
-                className="flex-1 resize-none rounded border border-[var(--m-border)] bg-[var(--m-bg)] p-2 text-[11px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[#d19a66]/60"
+                className="flex-1 resize-none rounded border border-[var(--m-border)] bg-[var(--m-bg)] p-2 text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
                 style={{ minHeight: 100 }}
               />
             )}
             {request.bodyType === "none" && (
-              <p className="text-[11px] text-[var(--m-text-faint)]">Select a body type to add a request body.</p>
+              <p className="text-[12px] text-[var(--m-text-faint)]">Select a body type to add a request body.</p>
             )}
           </div>
         )}
@@ -394,7 +394,7 @@ export function RestClientPanel({ requestId }: Props) {
 
       {/* Error */}
       {error && (
-        <div className="border-b border-red-500/30 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-400">
+        <div className="border-b border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-1.5 text-[12px] text-[var(--m-danger)]">
           {error}
         </div>
       )}
@@ -405,11 +405,11 @@ export function RestClientPanel({ requestId }: Props) {
           <>
             {/* Response status bar */}
             <div className="flex items-center gap-3 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-1.5">
-              <span className={`font-bold ${response.status > 0 ? statusColor(response.status) : "text-red-400"}`}>
+              <span className={`font-bold ${response.status > 0 ? statusColor(response.status) : "text-[var(--m-danger)]"}`}>
                 {response.status > 0 ? `${response.status} ${response.statusText}` : response.statusText}
               </span>
-              <span className="text-[10px] text-[var(--m-text-faint)]">{response.durationMs}ms</span>
-              <span className="text-[10px] text-[var(--m-text-faint)]">
+              <span className="text-[12px] text-[var(--m-text-faint)]">{response.durationMs}ms</span>
+              <span className="text-[12px] text-[var(--m-text-faint)]">
                 {formatBytes(new TextEncoder().encode(response.body).length)}
               </span>
 
@@ -418,7 +418,7 @@ export function RestClientPanel({ requestId }: Props) {
                 <button
                   type="button"
                   onClick={() => setResponseTab("body")}
-                  className={`px-2 py-0.5 text-[10px] uppercase tracking-wider rounded transition-colors ${
+                  className={`px-2 py-0.5 text-[12px] uppercase tracking-wider rounded transition-colors ${
                     responseTab === "body"
                       ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
                       : "text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
@@ -429,7 +429,7 @@ export function RestClientPanel({ requestId }: Props) {
                 <button
                   type="button"
                   onClick={() => setResponseTab("headers")}
-                  className={`px-2 py-0.5 text-[10px] uppercase tracking-wider rounded transition-colors ${
+                  className={`px-2 py-0.5 text-[12px] uppercase tracking-wider rounded transition-colors ${
                     responseTab === "headers"
                       ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
                       : "text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
@@ -443,7 +443,7 @@ export function RestClientPanel({ requestId }: Props) {
             {/* Response body / headers */}
             <div className="min-h-0 flex-1 overflow-y-auto">
               {responseTab === "body" ? (
-                <pre className="p-3 text-[11px] leading-relaxed text-[var(--m-text-muted)] whitespace-pre-wrap break-words">
+                <pre className="p-3 text-[12px] leading-relaxed text-[var(--m-text-muted)] whitespace-pre-wrap break-words">
                   {response.body || <span className="text-[var(--m-text-faint)]">(empty body)</span>}
                 </pre>
               ) : (
@@ -451,8 +451,8 @@ export function RestClientPanel({ requestId }: Props) {
                   <tbody>
                     {Object.entries(response.headers).map(([key, val]) => (
                       <tr key={key} className="border-b border-[var(--m-border-subtle)]/50 hover:bg-[var(--m-surface-2)]/50">
-                        <td className="px-3 py-1 text-[10px] text-[var(--m-text-faint)] whitespace-nowrap">{key}</td>
-                        <td className="px-3 py-1 text-[11px] text-[var(--m-text-muted)] break-all">{val}</td>
+                        <td className="px-3 py-1 text-[12px] text-[var(--m-text-faint)] whitespace-nowrap">{key}</td>
+                        <td className="px-3 py-1 text-[12px] text-[var(--m-text-muted)] break-all">{val}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -468,14 +468,14 @@ export function RestClientPanel({ requestId }: Props) {
                   <svg className="h-6 w-6 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
                   </svg>
-                  <span className="text-[11px]">Sending request...</span>
+                  <span className="text-[12px]">Sending request...</span>
                 </>
               ) : (
                 <>
                   <svg className="h-8 w-8 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                   </svg>
-                  <span className="text-[11px]">Enter a URL and press Send</span>
+                  <span className="text-[12px]">Enter a URL and press Send</span>
                 </>
               )}
             </div>

@@ -4,9 +4,9 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 
-const BUTTON = "rounded border px-3 py-1.5 font-mono text-[11px]";
+const BUTTON = "rounded border px-3 py-1.5 font-mono text-[12px]";
 const PLAIN = `${BUTTON} border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text)] hover:border-[var(--m-text-faint)]`;
-const PRIMARY = `${BUTTON} border-[#d19a66]/50 bg-[#d19a66]/15 text-[#d19a66] hover:bg-[#d19a66]/25`;
+const PRIMARY = `${BUTTON} border-[var(--m-accent)]/50 bg-[var(--m-accent)]/15 text-[var(--m-accent)] hover:bg-[var(--m-accent)]/25`;
 const MAX_LISTED = 8;
 
 interface AlertDialogProps {
@@ -75,7 +75,7 @@ export function AlertDialog({ title, children, confirm, other, onCancel, focusCa
 export function DialogFileList({ paths }: { paths: string[] }) {
   const { t } = useT();
   return (
-    <ul className="mt-2 max-h-40 overflow-y-auto font-mono text-[11px] text-[var(--m-text)]">
+    <ul className="mt-2 max-h-40 overflow-y-auto font-mono text-[12px] text-[var(--m-text)]">
       {paths.slice(0, MAX_LISTED).map((path) => (
         <li key={path} dir="ltr" className="break-all text-start">{path}</li>
       ))}

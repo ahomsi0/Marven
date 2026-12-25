@@ -44,7 +44,7 @@ export function BookmarksMenu({ bridge, onOpen, onChanged }: BookmarksMenuProps)
             <li key={b.id} className="group flex items-center rounded-md hover:bg-[var(--m-surface-2)]">
               <button type="button" onClick={() => onOpen(b.url)} className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-start">
                 <span className="w-full truncate text-[12px] text-[var(--m-text)]">{b.title || b.url}</span>
-                <span dir="ltr" className="w-full truncate text-[11px] text-[var(--m-text-faint)]">{hostOf(b.url)}</span>
+                <span dir="ltr" className="w-full truncate text-[12px] text-[var(--m-text-faint)]">{hostOf(b.url)}</span>
               </button>
               <button
                 type="button"
@@ -56,7 +56,7 @@ export function BookmarksMenu({ bridge, onOpen, onChanged }: BookmarksMenuProps)
                     onChanged();
                   })
                 }
-                className="me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--m-text-faint)] opacity-0 hover:text-[var(--m-text)] focus-visible:opacity-100 group-hover:opacity-100"
+                className="me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--m-text-faint)] opacity-0 hover:text-[var(--m-text)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
               >
                 <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden>
                   <path d="M6 6l12 12M18 6 6 18" />

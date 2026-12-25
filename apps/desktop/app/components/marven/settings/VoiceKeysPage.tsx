@@ -27,7 +27,7 @@ export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, ke
       )}
 
       <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)]/80 px-4 py-3">
-        <p className="text-[11px] leading-relaxed text-[var(--m-text-muted)]">
+        <p className="text-[12px] leading-relaxed text-[var(--m-text-muted)]">
           <Trans
             i18nKey="settings.keys.groqStt"
             components={{
@@ -40,15 +40,15 @@ export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, ke
 
       <section className="space-y-3">
         <div>
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+          <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
             ElevenLabs
           </h3>
-          <p className="mt-1 text-[11px] text-[var(--m-text-muted)]">
+          <p className="mt-1 text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.keys.elevenLabsRequired")}
           </p>
         </div>
         <div>
-          <label className="mb-2 block text-[11px] font-medium text-[var(--m-text)]" htmlFor="key-elevenlabs">
+          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-elevenlabs">
             {tr("settings.keys.apiKey")}
           </label>
           <input
@@ -60,7 +60,7 @@ export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, ke
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[10px] text-[var(--m-text-faint)]">{tr("settings.keys.elevenLabsSite")}</p>
+          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.keys.elevenLabsSite")}</p>
         </div>
       </section>
 
@@ -68,7 +68,7 @@ export function VoiceKeysPage({ hasElectron, elevenLabsKey, setElevenLabsKey, ke
         type="button"
         onClick={onSave}
         disabled={!hasElectron}
-        className="w-full rounded-lg border border-[#d19a66]/30 bg-[#d19a66]/10 py-2.5 text-[12px] font-medium text-[#d19a66] transition-all hover:border-[#d19a66]/50 hover:bg-[#d19a66]/15 disabled:cursor-not-allowed disabled:opacity-40"
+        className="w-full rounded-lg border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 py-2.5 text-[12px] font-medium text-[var(--m-accent)] transition-all hover:border-[var(--m-accent)]/50 hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {keysSaved ? (
           <span className="inline-flex items-center justify-center gap-1.5">

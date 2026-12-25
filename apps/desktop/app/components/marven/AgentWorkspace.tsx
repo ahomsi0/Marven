@@ -23,6 +23,7 @@ import { QuickOpenModal } from "./QuickOpenModal";
 import type { PaletteCommand } from "./CommandPalette";
 import type { CodeEditorActions } from "./CodeEditor";
 import { useBindingLabels } from "@/hooks/useBindingLabels";
+import { Splitter } from "./Splitter";
 import { useEditorShortcuts } from "@/hooks/useEditorShortcuts";
 import { SymbolOutline } from "./SymbolOutline";
 import { lspClient } from "@/lib/editor/lspClient";
@@ -85,7 +86,7 @@ function BackgroundTasksPopover({
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2.5">
-        <span className="text-[10px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
+        <span className="text-[12px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
           Background tasks
         </span>
       </div>
@@ -98,18 +99,18 @@ function BackgroundTasksPopover({
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[12px] text-[var(--m-text)]">Agent run in progress</div>
-              <div className="font-mono text-[10px] text-[var(--m-text-muted)]">{elapsedLabel}</div>
+              <div className="font-mono text-[12px] text-[var(--m-text-muted)]">{elapsedLabel}</div>
             </div>
             <button
               type="button"
               onClick={onStop}
-              className="shrink-0 rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[10px] text-[var(--m-text-muted)] transition-colors hover:border-red-400/40 hover:text-red-400"
+              className="shrink-0 rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
             >
               Stop
             </button>
           </div>
         ) : (
-          <p className="p-4 text-center text-[11px] text-[var(--m-text-faint)]">
+          <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">
             No active background tasks.
           </p>
         )}
@@ -156,31 +157,31 @@ function MemoryPopover({
       style={{ left, top, width }}
     >
       <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2.5">
-        <span className="text-[10px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
+        <span className="text-[12px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
           Agent Memory
         </span>
         <button
           type="button"
           onClick={() => onClear()}
-          className="rounded px-1.5 py-0.5 text-[10px] text-[var(--m-text-muted)] transition-colors hover:bg-red-500/10 hover:text-red-400"
+          className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
         >
           Clear all
         </button>
       </div>
       <div className="max-h-72 overflow-y-auto divide-y divide-[var(--m-surface-2)]">
         {visibleSections.length === 0 ? (
-          <p className="p-4 text-center text-[11px] text-[var(--m-text-faint)]">No memories yet.</p>
+          <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">No memories yet.</p>
         ) : (
           visibleSections.map((section) => (
             <div key={section.key} className="px-3 py-2.5">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="text-[9px] uppercase tracking-wider text-[var(--m-text-faint)]">
+                <div className="text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
                   {section.label}
                 </div>
                 <button
                   type="button"
                   onClick={() => onClear(section.key)}
-                  className="rounded px-1.5 py-0.5 text-[9px] text-[var(--m-text-faint)] transition-colors hover:bg-red-500/10 hover:text-red-400"
+                  className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
                 >
                   Clear
                 </button>
@@ -242,10 +243,10 @@ function ViewMenu({ anchor, items, onClose }: { anchor: HTMLElement | null; item
           >
             <span className="relative flex h-4 w-4 shrink-0 items-center justify-center text-[var(--m-text-muted)] [&_svg]:h-3.5 [&_svg]:w-3.5">
               {it.icon}
-              {it.badge && <span className="absolute -end-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#5b9cf6]" />}
+              {it.badge && <span className="absolute -end-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--m-cloud)]" />}
             </span>
             <span className="flex-1">{it.label}</span>
-            {it.hint && <span dir="ltr" className="font-mono text-[11px] text-[var(--m-text-muted)]">{it.hint}</span>}
+            {it.hint && <span dir="ltr" className="font-mono text-[12px] text-[var(--m-text-muted)]">{it.hint}</span>}
           </button>
         </div>
       ))}
@@ -706,7 +707,8 @@ export function AgentWorkspace({
   useEffect(() => {
     function onMouseMove(e: MouseEvent) {
       if (!isExplorerDragging.current) return;
-      const delta = e.clientX - explorerDragStartX.current;
+      const rtl = document.documentElement.dir === "rtl";
+      const delta = rtl ? explorerDragStartX.current - e.clientX : e.clientX - explorerDragStartX.current;
       const next = Math.min(500, Math.max(180, explorerDragStartWidth.current + delta));
       setExplorerWidth(next);
     }
@@ -1030,7 +1032,7 @@ export function AgentWorkspace({
                       <button
                         type="button"
                         onClick={() => setShowOutline((v) => !v)}
-                        className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[10px] uppercase tracking-wider text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+                        className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
                       >
                         <svg
                           className={`h-2.5 w-2.5 transition-transform ${showOutline ? "" : "-rotate-90"}`}
@@ -1061,15 +1063,14 @@ export function AgentWorkspace({
               )}
             </div>
             {/* Drag handle 1 — between Explorer and Editor */}
-            <div
+            <Splitter
+              label={t("access.resizeFiles")}
+              value={explorerWidth}
+              min={180}
+              max={500}
+              onChange={setExplorerWidth}
               onMouseDown={startExplorerDrag}
-              className="group relative z-10 -ml-px w-1 cursor-col-resize bg-transparent hover:bg-[#d19a66]/40 active:bg-[#d19a66]/60 transition-colors"
-              title="Drag to resize"
-            >
-              <div className="absolute inset-y-0 left-0 right-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                <div className="h-8 w-0.5 rounded-full bg-[#d19a66]/60" />
-              </div>
-            </div>
+            />
           </>
         )}
 
@@ -1207,7 +1208,7 @@ export function AgentWorkspace({
           </svg>
           {t("agent.changes")}
           {checkpoints.length > 0 && (
-            <span className="rounded-sm bg-[var(--m-accent-soft)] px-1.5 text-[10px] font-medium text-[var(--m-accent)]">{checkpoints.length}</span>
+            <span className="rounded-sm bg-[var(--m-accent-soft)] px-1.5 text-[12px] font-medium text-[var(--m-accent)]">{checkpoints.length}</span>
           )}
         </button>
         <button
@@ -1258,9 +1259,9 @@ export function AgentWorkspace({
               type="button"
               onClick={() => setMemoryOpen((v) => !v)}
               title="Agent memory"
-              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] transition-colors ${
+              className={`flex items-center gap-1 rounded border px-2 py-1 text-[12px] transition-colors ${
                 memoryOpen
-                  ? "border-[#d19a66]/40 bg-[#d19a66]/10 text-[#d19a66]"
+                  ? "border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 text-[var(--m-accent)]"
                   : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
               }`}
             >
@@ -1535,10 +1536,17 @@ export function AgentWorkspace({
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">{codeView}</div>
             {editorLayout === "hybrid" && (
               <>
-                <div
+                <Splitter
+                  label={t("agent.resizePanel")}
+                  value={chatWidth}
+                  min={320}
+                  max={640}
+                  growsTowardStart
+                  onChange={(next) => {
+                    setChatWidth(next);
+                    localStorage.setItem("marven-agent-chat-width", String(next));
+                  }}
                   onMouseDown={startChatDrag}
-                  className="group relative z-10 -ms-px w-1 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-transparent after:transition-colors hover:after:bg-[var(--m-accent)]/70 active:after:bg-[var(--m-accent)]"
-                  title={t("agent.resizePanel")}
                 />
                 {/* Agent chat — docked beside the editor */}
                 <aside

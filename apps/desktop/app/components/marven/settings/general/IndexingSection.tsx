@@ -103,13 +103,14 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
           <h3 className="text-[13px] font-medium text-[var(--m-text)]">
             {tr("settings.general.indexing")}
           </h3>
-          <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.general.indexingHint")}
           </p>
         </div>
         <button
           type="button"
           role="switch"
+          aria-label={tr("settings.general.indexing")}
           aria-checked={codebaseIndexEnabled}
           onClick={async () => {
             const next = !codebaseIndexEnabled;
@@ -134,7 +135,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
             }
           }}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-            codebaseIndexEnabled ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+            codebaseIndexEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
           }`}
         >
           <span
@@ -144,7 +145,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
           />
         </button>
       </div>
-      <div className="mt-3 text-[11px] text-[var(--m-text-faint)]">
+      <div className="mt-3 text-[12px] text-[var(--m-text-faint)]">
         {tr("settings.general.indexStatus")}{" "}
         {indexStatus.running
           ? tr("settings.general.indexRunning")
@@ -163,7 +164,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
         )}
       </div>
       <div className="mt-3">
-        <label className="mb-1 block text-[11px] text-[var(--m-text-muted)]" htmlFor="index-exclude-patterns">
+        <label className="mb-1 block text-[12px] text-[var(--m-text-muted)]" htmlFor="index-exclude-patterns">
           {tr("settings.general.exclusions")}
         </label>
         <textarea
@@ -181,14 +182,14 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
           }}
           rows={3}
           placeholder={"coverage/\n*.generated.*\nlocal-notes/"}
-          className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[11px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+          className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
         />
-        <p className="mt-1 text-[10px] text-[var(--m-text-faint)]">{tr("settings.general.exclusionsHint")}</p>
+        <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.exclusionsHint")}</p>
       </div>
       <div className="mt-2 flex gap-2">
         <button
           type="button"
-          className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[11px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
+          className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
           disabled={!workspaceRoot}
           onClick={() => {
             if (!workspaceRoot) return;
@@ -203,7 +204,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
         </button>
         <button
           type="button"
-          className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[11px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
+          className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
           disabled={!workspaceRoot}
           onClick={async () => {
             if (!workspaceRoot) return;

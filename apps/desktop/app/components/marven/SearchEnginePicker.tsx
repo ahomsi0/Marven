@@ -46,25 +46,25 @@ export function SearchEnginePicker() {
             onClick={() => choose(engine.id)}
             className={`flex w-full items-center gap-3 rounded-lg border px-4 py-2.5 text-start transition-colors ${
               active
-                ? "border-[#d19a66]/50 bg-[#d19a66]/[0.08]"
+                ? "border-[var(--m-accent)]/50 bg-[var(--m-accent)]/[0.08]"
                 : "border-[var(--m-border-subtle)] bg-[var(--m-surface)] hover:border-[var(--m-border)] hover:bg-[var(--m-surface-2)]"
             }`}
           >
             <span
               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                active ? "border-[#d19a66] bg-[#d19a66]/20" : "border-[var(--m-border)]"
+                active ? "border-[var(--m-accent)] bg-[var(--m-accent)]/20" : "border-[var(--m-border)]"
               }`}
             >
-              {active && <span className="h-2 w-2 rounded-full bg-[#d19a66]" />}
+              {active && <span className="h-2 w-2 rounded-full bg-[var(--m-accent)]" />}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] text-[var(--m-text)]">
                 {engine.name}
                 {engine.id === DEFAULT_SEARCH_ENGINE.id && (
-                  <span className="ms-2 text-[11px] text-[var(--m-text-faint)]">{t("searchEngines.default")}</span>
+                  <span className="ms-2 text-[12px] text-[var(--m-text-faint)]">{t("searchEngines.default")}</span>
                 )}
               </span>
-              <span className="mt-0.5 block text-[11px] text-[var(--m-text-faint)]">{t(`searchEngines.${engine.id}`)}</span>
+              <span className="mt-0.5 block text-[12px] text-[var(--m-text-faint)]">{t(`searchEngines.${engine.id}`)}</span>
             </span>
           </button>
         );

@@ -95,7 +95,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
             </span>
             <span dir="ltr" className="block truncate font-mono text-[12px] text-[var(--m-text-faint)]">{server.command}</span>
             {errors[server.id] && mcpStatuses[server.id] !== "connected" && mcpLoading !== server.id && (
-              <span dir="ltr" className="block whitespace-pre-wrap break-words text-[12px] text-[var(--m-danger)]">{errors[server.id]}</span>
+              <span dir="ltr" className="mt-1 block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-[12px] text-[var(--m-danger)]">{errors[server.id]}</span>
             )}
           </span>
           {!mcpStatuses[server.id] && (
@@ -129,7 +129,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
               }
             }}
             aria-label={tr("settings.connectors.remove", { name: server.name })}
-            className="text-[var(--m-text-faint)] hover:text-red-400 text-[12px] shrink-0 disabled:opacity-30"
+            className="text-[var(--m-text-faint)] hover:text-[var(--m-danger)] text-[12px] shrink-0 disabled:opacity-30"
           >
             ×
           </button>
@@ -140,7 +140,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
         <button
           type="button"
           onClick={() => setShowAddMCP(true)}
-          className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[11px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+          className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
         >
           {tr("settings.connectors.addServer")}
         </button>
@@ -150,16 +150,16 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
             value={newMcpName}
             onChange={(e) => setNewMcpName(e.target.value)}
             placeholder={tr("settings.connectors.namePlaceholder")}
-            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[11px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           />
           <input
             value={newMcpCommand}
             onChange={(e) => setNewMcpCommand(e.target.value)}
             placeholder={tr("settings.connectors.commandPlaceholder")}
-            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[11px] font-mono text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] font-mono text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
           />
           {mcpError && (
-            <p className="text-[10px] text-red-400">{mcpError}</p>
+            <p className="text-[12px] text-[var(--m-danger)]">{mcpError}</p>
           )}
           <div className="flex justify-end gap-2">
             <button
@@ -170,7 +170,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                 setNewMcpCommand("");
                 setMcpError("");
               }}
-              className="text-[11px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
+              className="text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
             >
               {tr("settings.cancel")}
             </button>
@@ -213,7 +213,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                 setMcpError("");
                 setMcpLoading(null);
               }}
-              className="rounded border border-[#d19a66]/30 bg-[#d19a66]/10 px-3 py-1 text-[11px] text-[#d19a66] hover:bg-[#d19a66]/20"
+              className="rounded border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
             >
               {tr("settings.connectors.saveConnect")}
             </button>

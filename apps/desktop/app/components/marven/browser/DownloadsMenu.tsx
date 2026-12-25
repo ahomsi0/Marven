@@ -44,7 +44,7 @@ export function DownloadsMenu({ bridge, downloads }: { bridge: BrowserBridge; do
                     <div className="h-full bg-[var(--m-accent)] transition-[width]" style={{ width: `${pct ?? 0}%` }} />
                   </div>
                 )}
-                <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--m-text-faint)]">
+                <div className="mt-1 flex items-center justify-between text-[12px] text-[var(--m-text-faint)]">
                   <span className="tabular-nums">{status}</span>
                   {d.state === "progressing" ? (
                     <button type="button" onClick={() => bridge.cancelDownload(d.id)} className="hover:text-[var(--m-text)]">

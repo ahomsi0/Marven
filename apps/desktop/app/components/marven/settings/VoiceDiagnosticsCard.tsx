@@ -31,9 +31,9 @@ export function VoiceDiagnosticsCard({
   ];
 
   const toneClass = (tone: NonNullable<(typeof rows)[0]["tone"]>) => {
-    if (tone === "ok") return "bg-emerald-500/12 text-emerald-300/95";
-    if (tone === "warn") return "bg-amber-500/12 text-amber-200/95";
-    if (tone === "bad") return "bg-red-500/12 text-red-300/95";
+    if (tone === "ok") return "bg-[var(--m-success)]/12 text-[var(--m-success)]";
+    if (tone === "warn") return "bg-[var(--m-warn)]/12 text-[var(--m-warn)]";
+    if (tone === "bad") return "bg-[var(--m-danger)]/12 text-[var(--m-danger)]";
     return "bg-[var(--m-surface-2)] text-[var(--m-text-muted)]";
   };
 
@@ -43,7 +43,7 @@ export function VoiceDiagnosticsCard({
         <div
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
             err
-              ? "border-red-500/25 bg-red-500/10"
+              ? "border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10"
               : micOk
                 ? "border-[var(--m-accent)]/25 bg-[var(--m-accent)]/8"
                 : "border-[var(--m-border-subtle)] bg-[var(--m-surface-2)]"
@@ -57,13 +57,13 @@ export function VoiceDiagnosticsCard({
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.voice.pipeline")}</p>
-          <p className="truncate text-[10px] text-[var(--m-text-faint)]">
+          <p className="truncate text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.voice.pipelineHint")}
           </p>
         </div>
         <span
-          className={`shrink-0 rounded-sm px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-            err ? "bg-red-500/15 text-red-300" : micOk ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]" : "bg-[var(--m-surface-2)] text-[var(--m-text-faint)]"
+          className={`shrink-0 rounded-sm px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide ${
+            err ? "bg-[var(--m-danger)]/15 text-[var(--m-danger)]" : micOk ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]" : "bg-[var(--m-surface-2)] text-[var(--m-text-faint)]"
           }`}
         >
           {err ? tr("settings.voice.issue") : micOk ? tr("settings.voice.ready") : tr("settings.voice.limited")}
@@ -72,9 +72,9 @@ export function VoiceDiagnosticsCard({
       <dl className="divide-y divide-[var(--m-border-subtle)] px-1">
         {rows.map(({ k, v, tone = "neutral" }) => (
           <div key={k} className="flex items-center justify-between gap-3 px-3 py-2">
-            <dt className="shrink-0 text-[11px] text-[var(--m-text-faint)]">{k}</dt>
+            <dt className="shrink-0 text-[12px] text-[var(--m-text-faint)]">{k}</dt>
             <dd className="min-w-0 text-end">
-              <span className={`inline-block max-w-[min(200px,55vw)] truncate rounded-md px-2 py-0.5 text-[11px] font-medium ${toneClass(tone)}`}>
+              <span className={`inline-block max-w-[min(200px,55vw)] truncate rounded-md px-2 py-0.5 text-[12px] font-medium ${toneClass(tone)}`}>
                 {v}
               </span>
             </dd>
@@ -83,8 +83,8 @@ export function VoiceDiagnosticsCard({
       </dl>
       {d.lastHeard ? (
         <div className="border-t border-[var(--m-border-subtle)] bg-[var(--m-surface)]/60 px-3.5 py-2.5">
-          <p className="text-[9px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">{tr("settings.voice.lastCapture")}</p>
-          <p className="mt-1 font-mono text-[11px] leading-snug text-[var(--m-text-muted)]">&ldquo;{d.lastHeard}&rdquo;</p>
+          <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">{tr("settings.voice.lastCapture")}</p>
+          <p className="mt-1 font-mono text-[12px] leading-snug text-[var(--m-text-muted)]">&ldquo;{d.lastHeard}&rdquo;</p>
         </div>
       ) : null}
     </div>

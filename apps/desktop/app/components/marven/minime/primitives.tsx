@@ -14,7 +14,7 @@ export function Card({ title, hint, children }: { title: string; hint?: string; 
   return (
     <section className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
       <h3 className="text-[13px] font-medium text-[var(--m-text)]">{title}</h3>
-      {hint && <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{hint}</p>}
       <div className="mt-3 space-y-3 border-t border-[var(--m-border-subtle)] pt-3">{children}</div>
     </section>
   );
@@ -36,7 +36,7 @@ export function Row({
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         <div id={id} className="text-[12px] text-[var(--m-text)]">{label}</div>
-        {hint && <p className="mt-0.5 text-[11px] leading-snug text-[var(--m-text-faint)]">{hint}</p>}
+        {hint && <p className="mt-0.5 text-[12px] leading-snug text-[var(--m-text-faint)]">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>

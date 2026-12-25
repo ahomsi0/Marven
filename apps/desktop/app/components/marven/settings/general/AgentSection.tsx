@@ -105,13 +105,14 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.requireApproval")}</h3>
-            <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.requireApprovalHint")}
             </p>
           </div>
           <button
             type="button"
             role="switch"
+            aria-label={tr("settings.general.requireApproval")}
             aria-checked={requireWriteApproval}
             onClick={() => {
               const next = !requireWriteApproval;
@@ -119,7 +120,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
               setRequireWriteApproval(next);
             }}
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              requireWriteApproval ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+              requireWriteApproval ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
             }`}
           >
             <span
@@ -137,7 +138,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h3 id="agent-browsing-label" className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.agentBrowsing")}</h3>
-              <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+              <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
                 {tr("settings.general.agentBrowsingHint")}
               </p>
             </div>
@@ -169,7 +170,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
         <label id="agent-safety-profile-label" className="block text-[13px] font-medium text-[var(--m-text)]" htmlFor="agent-safety-profile">
           {tr("settings.general.safetyProfile")}
         </label>
-        <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
           {tr("settings.general.safetyProfileHint")}
         </p>
         <Dropdown<AgentSafetyProfile>
@@ -194,13 +195,14 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.autoVerify")}</h3>
-            <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.autoVerifyHint")}
             </p>
           </div>
           <button
             type="button"
             role="switch"
+            aria-label={tr("settings.general.autoVerify")}
             aria-checked={agentAutoVerifyEnabled}
             onClick={async () => {
               const next = !agentAutoVerifyEnabled;
@@ -209,7 +211,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
               window.dispatchEvent(new CustomEvent("marven:settings-changed"));
             }}
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              agentAutoVerifyEnabled ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+              agentAutoVerifyEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
             }`}
           >
             <span
@@ -220,7 +222,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
           </button>
         </div>
         <div className="mt-3">
-          <label className="mb-1 block text-[11px] text-[var(--m-text-muted)]">
+          <label className="mb-1 block text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.general.verifyCommands")}
           </label>
           <textarea
@@ -232,9 +234,9 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
             }}
             rows={3}
             placeholder={tr("settings.general.verifyPlaceholder")}
-            className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[11px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+            className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
           />
-          <p className="mt-1 text-[10px] text-[var(--m-text-faint)]">
+          <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.general.verifyHint")}
           </p>
         </div>
@@ -242,13 +244,13 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
         <div className={`mt-3 flex items-start justify-between gap-4 ${agentAutoVerifyEnabled ? "" : "opacity-50"}`}>
           <div className="min-w-0">
             <h4 className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.general.autoFix")}</h4>
-            <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">{tr("settings.general.autoFixHint")}</p>
+            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.autoFixHint")}</p>
           </div>
           <button
             type="button"
             role="switch"
-            aria-checked={agentAutoFixEnabled}
             aria-label={tr("settings.general.autoFix")}
+            aria-checked={agentAutoFixEnabled}
             disabled={!agentAutoVerifyEnabled}
             onClick={async () => {
               const next = !agentAutoFixEnabled;
@@ -257,7 +259,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
               window.dispatchEvent(new CustomEvent("marven:settings-changed"));
             }}
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              agentAutoFixEnabled ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+              agentAutoFixEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
             }`}
           >
             <span
@@ -275,7 +277,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
       {/* Model fallback chain */}
       <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
         <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.failover")}</h3>
-        <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
           {tr("settings.general.failoverHint")}
         </p>
         <div className="mt-3">
@@ -292,9 +294,9 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
             }}
             rows={3}
             placeholder={tr("settings.general.failoverPlaceholder")}
-            className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[11px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+            className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
           />
-          <p className="mt-1 text-[10px] text-[var(--m-text-faint)]">
+          <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.general.failoverProviders")}
           </p>
         </div>
@@ -305,13 +307,14 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.liteMode")}</h3>
-            <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">
+            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
               {tr("settings.general.liteModeHint")}
             </p>
           </div>
           <button
             type="button"
             role="switch"
+            aria-label={tr("settings.general.liteMode")}
             aria-checked={liteAgentMode}
             onClick={async () => {
               const next = !liteAgentMode;
@@ -320,7 +323,7 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
               window.dispatchEvent(new CustomEvent("marven:settings-changed"));
             }}
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              liteAgentMode ? "bg-[#d19a66]" : "bg-[var(--m-border)]"
+              liteAgentMode ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
             }`}
           >
             <span

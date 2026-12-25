@@ -167,7 +167,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
               onClick={goBack}
               aria-label={t("palette.back")}
               title={t("palette.back")}
-              className="flex shrink-0 items-center gap-1 rounded-md bg-[var(--m-surface-2)] px-1.5 py-0.5 text-[11px] text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)]"
+              className="flex shrink-0 items-center gap-1 rounded-md bg-[var(--m-surface-2)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)]"
             >
               <svg className="h-3 w-3 rtl:-scale-x-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -219,7 +219,7 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
               return (
                 <Fragment key={cmd.id}>
                   {header && (
-                    <div className="px-4 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)] first:pt-1.5">
+                    <div className="px-4 pb-1 pt-2.5 text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)] first:pt-1.5">
                       {header}
                     </div>
                   )}
@@ -244,10 +244,10 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
                       <span dir="auto" className="truncate text-[13px] text-[var(--m-text)]">
                         <Highlighted text={cmd.label} indices={match.indices} />
                       </span>
-                      {cmd.hint && <span className="shrink-0 text-[11px] text-[var(--m-text-faint)]">{cmd.hint}</span>}
+                      {cmd.hint && <span className="shrink-0 text-[12px] text-[var(--m-text-faint)]">{cmd.hint}</span>}
                     </span>
                     {cmd.keybinding && (
-                      <kbd dir="ltr" className="shrink-0 rounded border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] px-1.5 py-px font-mono text-[10px] text-[var(--m-text-muted)]">
+                      <kbd dir="ltr" className="shrink-0 rounded border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] px-1.5 py-px font-mono text-[12px] text-[var(--m-text-muted)]">
                         {cmd.keybinding}
                       </kbd>
                     )}
@@ -262,12 +262,12 @@ export function CommandPalette({ commands, onClose }: CommandPaletteProps) {
             })
           )}
           {parent?.childrenLoading && ranked.length > 0 && (
-            <div className="px-4 py-1.5 text-[11px] text-[var(--m-text-faint)]">{t("palette.loading")}</div>
+            <div className="px-4 py-1.5 text-[12px] text-[var(--m-text-faint)]">{t("palette.loading")}</div>
           )}
         </div>
 
         {/* Footer hint */}
-        <div className="flex items-center gap-3 border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-1 text-[10px] text-[var(--m-text-faint)]">
+        <div className="flex items-center gap-3 border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-1 text-[12px] text-[var(--m-text-faint)]">
           <span><kbd className="font-mono">↑↓</kbd> {t("palette.navigate")}</span>
           <span><kbd className="font-mono">↵</kbd> {t("palette.run")}</span>
           {parent && <span><kbd className="font-mono">⌫</kbd> {t("palette.goBack")}</span>}

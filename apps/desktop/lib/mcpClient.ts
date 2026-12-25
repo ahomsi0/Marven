@@ -4,6 +4,16 @@ import { killProcessTree } from "./agent/agentProcesses";
 import { shellInvocation } from "./shellInvocation";
 import { sanitizedChildEnv } from "./agent/sanitizedEnv";
 
+/** What a program printed as it failed, without colour codes and stack traces. */
+function readableError(output: string): string {
+  return output
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .split("\n")
+    .filter((line) => line.trim() && !/^\s+at |^\s*\^+\s*$/.test(line))
+    .join("\n")
+    .slice(0, 500);
+}
+
 interface MCPTool {
   name: string;
   description?: string;
@@ -140,7 +150,7 @@ class MCPClient {
       killProcessTree(proc, "SIGTERM");
       this.servers.delete(server.id);
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`MCP initialize failed: ${msg}${stderrOutput ? `\nServer stderr: ${stderrOutput.slice(0, 500)}` : ""}`);
+      throw new Error(`MCP initialize failed: ${msg}${stderrOutput ? `\nServer stderr: ${readableError(stderrOutput)}` : ""}`);
     }
     const failure = spawnError as unknown as Error | null;
     if (failure) {

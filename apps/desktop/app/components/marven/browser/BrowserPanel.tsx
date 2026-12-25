@@ -66,7 +66,7 @@ export function BrowserPanel({ expanded, resizing = false, onToggleExpand, onClo
     let last = "";
     const sync = () => {
       const b = rectOf();
-      const key = `${b.x},${b.y},${b.width},${b.height}`;
+      const key = `${b.x},${b.y},${b.width},${b.height},${window.devicePixelRatio}`; // the last one changes with the zoom
       if (key === last) return;
       last = key;
       bridge.setBounds(b);

@@ -13,6 +13,7 @@ describe("validate", () => {
 
   it("cleans bounds or rejects them", () => {
     expect(cleanBounds({ x: 1.6, y: -3, width: 200.2, height: 100 })).toEqual({ x: 2, y: 0, width: 200, height: 100 });
+    expect(cleanBounds({ x: 100, y: 40, width: 801, height: 10 }, 1.25)).toEqual({ x: 125, y: 50, width: 1001, height: 13 });
     expect(cleanBounds({ x: 1, y: 2, width: NaN, height: 4 })).toBeNull();
     expect(cleanBounds(null)).toBeNull();
     expect(cleanBounds("0,0,1,1")).toBeNull();

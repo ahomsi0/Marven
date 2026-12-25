@@ -35,7 +35,7 @@ export function useGeneralSettings({
   elevenLabsKey,
   setKeysSaved,
 }: UseGeneralSettingsOptions) {
-  const { theme, setTheme } = useTheme();
+  const { choice: theme, setTheme } = useTheme();
   const browserBridge = useMemo(getBrowserBridge, []);
   const systemPrompt = useSystemPromptSettings();
   const browsingData = useBrowsingDataSettings();
@@ -89,7 +89,7 @@ export function GeneralPage({ settings, voiceDiagnostics }: GeneralPageProps) {
               <span className="text-[16px] font-semibold text-[var(--m-text)]">
                 Marven
               </span>
-              <span className="rounded-sm border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[10px] text-[var(--m-accent)]">
+              <span className="rounded-sm border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[12px] text-[var(--m-accent)]">
                 v{packageJson.version}
               </span>
             </div>

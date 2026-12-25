@@ -31,13 +31,13 @@ export function MarkdownView({
     <div className="flex h-full w-full flex-col">
       {/* Mode toggle strip */}
       <div className="flex shrink-0 items-center justify-end gap-1 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-1">
-        <span className="mr-auto text-[9px] uppercase tracking-[0.15em] text-[var(--m-text-faint)]">
+        <span className="mr-auto text-[12px] uppercase tracking-[0.15em] text-[var(--m-text-faint)]">
           Markdown
         </span>
         <button
           type="button"
           onClick={onTogglePreview}
-          className={`rounded px-2 py-0.5 text-[10px] transition-colors ${
+          className={`rounded px-2 py-0.5 text-[12px] transition-colors ${
             preview
               ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
               : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"

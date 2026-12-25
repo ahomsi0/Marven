@@ -76,7 +76,7 @@ function Preview({ look }: { look: Look }) {
 
 function GroupTitle({ children, id }: { children: string; id?: string }) {
   return (
-    <h4 id={id} className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--m-text-faint)]">
+    <h4 id={id} className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--m-text-faint)]">
       {children}
     </h4>
   );

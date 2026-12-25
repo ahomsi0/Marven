@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { CustomShortcut, MCPServer, PromptTemplate } from "@/types";
 import { useT } from "@/lib/i18n";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useOverlayGuard } from "@/lib/overlays";
 import { MemoryManager } from "./MemoryManager";
 import {
@@ -76,6 +77,8 @@ export function SettingsModal({
 }: SettingsModalProps) {
   // The full-window overlay hides the in-app browser's native view while open.
   useOverlayGuard(!inline);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onDialogKey = useDialogFocus(dialogRef, onClose, !inline);
   // `tr`, not `t`: several loops in this file already use `t` as a variable.
   const { t: tr } = useT();
   const [activePage, setActivePage] = useState<SettingsPage>("general");
@@ -378,7 +381,7 @@ export function SettingsModal({
       <aside className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-e border-[var(--m-border-subtle)] bg-[var(--m-surface)] py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {SECTIONS.map((section) => ({ ...section, items: section.items.filter(isPageAvailable) })).map((section) => (
           <div key={section.heading} className="mb-3 last:mb-0">
-            <p className="px-4 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--m-accent)]/85">
+            <p className="px-4 pb-1.5 pt-1 text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--m-accent)]">
               {tr(`settings.nav.${section.heading}`)}
             </p>
             {section.items.map((item) => {
@@ -388,6 +391,7 @@ export function SettingsModal({
                   key={item}
                   type="button"
                   onClick={() => setActivePage(item)}
+                  aria-current={isActive ? "page" : undefined}
                   className={`relative w-full px-4 py-1.5 text-start text-[13px] transition-colors ${
                     isActive
                       ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
@@ -428,6 +432,7 @@ export function SettingsModal({
   return (
     <div
       className="fixed inset-0 z-50 flex"
+      onKeyDown={onDialogKey}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -436,7 +441,14 @@ export function SettingsModal({
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative z-10 m-auto flex h-[min(680px,92vh)] w-[min(880px,96vw)] flex-col overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-bg)] shadow-[0_0_60px_rgba(0,0,0,0.9)]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-dialog-title"
+        tabIndex={-1}
+        className="relative z-10 m-auto flex outline-none h-[min(680px,92vh)] w-[min(880px,96vw)] flex-col overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-bg)] shadow-[0_0_60px_rgba(0,0,0,0.5)]"
+      >
         <div className="flex shrink-0 items-center gap-3 border-b border-[var(--m-border-subtle)] px-6 py-4">
           <button
             type="button"
@@ -458,7 +470,7 @@ export function SettingsModal({
               />
             </svg>
           </button>
-          <h1 className="text-[15px] font-semibold text-[var(--m-text)]">{tr("settings.title")}</h1>
+          <h1 id="settings-dialog-title" className="text-[15px] font-semibold text-[var(--m-text)]">{tr("settings.title")}</h1>
         </div>
         {innerLayout}
       </div>

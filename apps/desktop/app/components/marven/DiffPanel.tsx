@@ -181,7 +181,7 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
               value={selected ?? ""}
               onChange={(e) => { setSelected(e.target.value); setChangedSince(null); setMessage(null); }}
               aria-label="Agent turn"
-              className="min-w-0 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-1.5 py-0.5 text-[11px] text-[var(--m-text-muted)] outline-none"
+              className="min-w-0 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] outline-none"
             >
               {turns.map((t, i) => (
                 <option key={t.id} value={t.id}>
@@ -207,10 +207,10 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
 
       {turn && diffs.length > 0 && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] px-3 py-2">
-          <span className="text-[11.5px] text-[var(--m-text-muted)]">
+          <span className="text-[12px] text-[var(--m-text-muted)]">
             {diffs.length} file{diffs.length === 1 ? "" : "s"} changed
-            <span className="ms-2 text-green-400">+{totals.added}</span>
-            <span className="ms-1 text-red-400">−{totals.removed}</span>
+            <span className="ms-2 text-[var(--m-success)]">+{totals.added}</span>
+            <span className="ms-1 text-[var(--m-danger)]">−{totals.removed}</span>
           </span>
           {isLatest ? (
             <button
@@ -218,33 +218,33 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
               onClick={() => void undoTurn(false)}
               disabled={busy || turn.running}
               title={turn.running ? "The agent is still working" : "Put every file back the way it was before this turn"}
-              className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[11px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)] disabled:opacity-40"
+              className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)] disabled:opacity-40"
             >
               {busy ? "Undoing…" : "Undo turn"}
             </button>
           ) : (
-            <span className="text-[10.5px] text-[var(--m-text-faint)]">Undo the later turns first</span>
+            <span className="text-[12px] text-[var(--m-text-faint)]">Undo the later turns first</span>
           )}
         </div>
       )}
 
       {changedSince && (
-        <div role="alert" className="shrink-0 border-b border-amber-700/30 bg-amber-950/20 px-3 py-2 text-[11.5px] text-amber-200">
+        <div role="alert" className="shrink-0 border-b border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-3 py-2 text-[12px] text-[var(--m-warn)]">
           <p>These files changed after this turn. Undoing will also discard those edits:</p>
-          <ul className="my-1 list-disc ps-4 font-mono text-[11px]">
+          <ul className="my-1 list-disc ps-4 font-mono text-[12px]">
             {changedSince.map((p) => <li key={p}>{relPath(p, workspaceRoot)}</li>)}
           </ul>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void undoTurn(true)} className="rounded bg-amber-600/30 px-2 py-0.5 text-[11px] hover:bg-amber-600/40">
+            <button type="button" onClick={() => void undoTurn(true)} className="rounded bg-[var(--m-warn)]/30 px-2 py-0.5 text-[12px] hover:bg-[var(--m-warn)]/40">
               Undo anyway
             </button>
-            <button type="button" onClick={() => setChangedSince(null)} className="rounded px-2 py-0.5 text-[11px] hover:bg-[var(--m-surface-2)]">
+            <button type="button" onClick={() => setChangedSince(null)} className="rounded px-2 py-0.5 text-[12px] hover:bg-[var(--m-surface-2)]">
               Cancel
             </button>
           </div>
         </div>
       )}
-      {message && <p role="status" className="shrink-0 px-3 pt-2 text-[11.5px] text-[var(--m-text-muted)]">{message}</p>}
+      {message && <p role="status" className="shrink-0 px-3 pt-2 text-[12px] text-[var(--m-text-muted)]">{message}</p>}
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {loading && <p className="text-[12px] text-[var(--m-text-faint)]">Loading changes…</p>}
@@ -256,21 +256,21 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
         {diffs.map((d) => (
           <div key={d.path} className="overflow-hidden rounded border border-[var(--m-border)]">
             <div className="flex items-center justify-between gap-2 bg-[var(--m-surface)] px-2 py-1.5">
-              <span className="min-w-0 truncate font-mono text-[11.5px] text-[var(--m-text)]" title={d.path}>
+              <span className="min-w-0 truncate font-mono text-[12px] text-[var(--m-text)]" title={d.path}>
                 {relPath(d.path, workspaceRoot)}
                 {d.status !== "modified" && (
-                  <span className="ms-2 font-sans text-[10px] text-[var(--m-text-faint)]">{d.status === "added" ? "new" : "deleted"}</span>
+                  <span className="ms-2 font-sans text-[12px] text-[var(--m-text-faint)]">{d.status === "added" ? "new" : "deleted"}</span>
                 )}
               </span>
               <span className="flex shrink-0 items-center gap-2">
-                <span className="text-[10.5px]">
-                  <span className="text-green-400">+{d.added}</span> <span className="text-red-400">−{d.removed}</span>
+                <span className="text-[12px]">
+                  <span className="text-[var(--m-success)]">+{d.added}</span> <span className="text-[var(--m-danger)]">−{d.removed}</span>
                 </span>
                 {isLatest && !turn?.running && (
                   <button
                     type="button"
                     onClick={() => void revertFile(d.path)}
-                    className="rounded px-1.5 py-0.5 text-[11px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                    className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                   >
                     Revert
                   </button>
@@ -280,11 +280,11 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
             <pre className="overflow-x-auto bg-[var(--m-bg)] px-3 py-2 font-mono text-[12px] leading-relaxed">
               {d.patch.split("\n").slice(4).map((line, i) => {
                 const color = line.startsWith("+")
-                  ? "text-green-400"
+                  ? "text-[var(--m-success)]"
                   : line.startsWith("-")
-                  ? "text-red-400"
+                  ? "text-[var(--m-danger)]"
                   : line.startsWith("@@")
-                  ? "text-cyan-400"
+                  ? "text-[var(--m-cloud)]"
                   : "text-[var(--m-text-faint)]";
                 return <div key={i} className={color}>{line}</div>;
               })}

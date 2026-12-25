@@ -98,8 +98,8 @@ export function SetupModal({ onSave }: SetupModalProps) {
   if (step === "done") return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1a1a1a]">
-      <div className="relative flex w-full max-w-[460px] flex-col gap-6 rounded-2xl border border-[var(--m-border)] bg-[#1e1e1e] px-8 py-9 text-[#d4d4d4] mx-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--m-bg)]">
+      <div className="relative flex w-full max-w-[460px] flex-col gap-6 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] px-8 py-9 text-[var(--m-text)] mx-4">
         {/* Step indicator */}
         <div className="flex items-center justify-center gap-1.5">
           {(["welcome", "backend", "search", "model"] as Step[]).map((s) => (
@@ -107,8 +107,8 @@ export function SetupModal({ onSave }: SetupModalProps) {
               key={s}
               className={`h-[3px] w-6 rounded-full transition-colors ${
                 step === s
-                  ? "bg-[#d19a66]"
-                  : "bg-[#333]"
+                  ? "bg-[var(--m-accent)]"
+                  : "bg-[var(--m-border)]"
               }`}
             />
           ))}
@@ -118,7 +118,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
           <>
             <div className="text-center">
               <h1 className="text-[20px] font-semibold">{t("setup.welcomeTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[#888]">
+              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">
                 {t("setup.welcomeBody")}
               </p>
             </div>
@@ -130,13 +130,13 @@ export function SetupModal({ onSave }: SetupModalProps) {
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleNameSubmit()}
                 placeholder={t("setup.namePlaceholder")}
-                className="border-b border-[var(--m-border)] bg-transparent pb-2 text-[15px] outline-none placeholder:text-[#555] focus:border-[#d19a66] transition-colors"
+                className="border-b border-[var(--m-border)] bg-transparent pb-2 text-[15px] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)] transition-colors"
               />
               <button
                 type="button"
                 onClick={handleNameSubmit}
                 disabled={!name.trim()}
-                className="w-full rounded-xl border border-[#d19a66]/30 bg-[#d19a66]/10 px-6 py-2.5 text-[14px] text-[#d19a66] transition-all hover:bg-[#d19a66]/20 disabled:cursor-not-allowed disabled:opacity-30"
+                className="w-full rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-6 py-2.5 text-[14px] text-[var(--m-accent)] transition-all hover:bg-[var(--m-accent)]/20 disabled:cursor-not-allowed disabled:opacity-30"
               >
                 {t("setup.continue")}
               </button>
@@ -148,7 +148,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
           <>
             <div className="text-center">
               <h1 className="text-[18px] font-semibold">{t("setup.backendTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[#888]">
+              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">
                 {t("setup.backendBody")}
               </p>
             </div>
@@ -160,12 +160,12 @@ export function SetupModal({ onSave }: SetupModalProps) {
             </div>
 
             {Object.values(probes).every((s) => s === "down") && (
-              <div className="rounded-lg border border-[var(--m-border)] bg-[#262626] px-3 py-2.5 text-[11.5px] leading-relaxed text-[#aaa]">
+              <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--m-text-muted)]">
                 <Trans
                   i18nKey="setup.noBackend"
                   components={{
-                    link: <a className="text-[#d19a66] hover:underline" href="https://ollama.com" target="_blank" rel="noreferrer" />,
-                    code: <code className="text-[#d19a66]" dir="ltr" />,
+                    link: <a className="text-[var(--m-accent)] hover:underline" href="https://ollama.com" target="_blank" rel="noreferrer" />,
+                    code: <code className="text-[var(--m-accent)]" dir="ltr" />,
                   }}
                 />
               </div>
@@ -175,14 +175,14 @@ export function SetupModal({ onSave }: SetupModalProps) {
               <button
                 type="button"
                 onClick={handleSkip}
-                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[#888] hover:bg-[#262626]"
+                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
               >
                 {t("setup.skip")}
               </button>
               <button
                 type="button"
                 onClick={() => setStep("search")}
-                className="flex-1 rounded-xl border border-[#d19a66]/30 bg-[#d19a66]/10 px-4 py-2 text-[13px] text-[#d19a66] hover:bg-[#d19a66]/20"
+                className="flex-1 rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[13px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
               >
                 {t("setup.next")}
               </button>
@@ -194,7 +194,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
           <>
             <div className="text-center">
               <h1 className="text-[18px] font-semibold">{t("setup.searchTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[#888]">{t("setup.searchBody")}</p>
+              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">{t("setup.searchBody")}</p>
             </div>
 
             <SearchEnginePicker />
@@ -203,14 +203,14 @@ export function SetupModal({ onSave }: SetupModalProps) {
               <button
                 type="button"
                 onClick={handleSkip}
-                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[#888] hover:bg-[#262626]"
+                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
               >
                 {t("setup.skip")}
               </button>
               <button
                 type="button"
                 onClick={() => setStep("model")}
-                className="flex-1 rounded-xl border border-[#d19a66]/30 bg-[#d19a66]/10 px-4 py-2 text-[13px] text-[#d19a66] hover:bg-[#d19a66]/20"
+                className="flex-1 rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[13px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
               >
                 {t("setup.next")}
               </button>
@@ -222,12 +222,12 @@ export function SetupModal({ onSave }: SetupModalProps) {
           <>
             <div className="text-center">
               <h1 className="text-[18px] font-semibold">{t("setup.recommendedTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[#888]">
+              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">
                 {t("setup.recommendedBody")}
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 text-[12.5px] leading-relaxed text-[#bbb]">
+            <div className="flex flex-col gap-3 text-[12.5px] leading-relaxed text-[var(--m-text-muted)]">
               {probes.ollama === "live" ? (
                 <Recommendation
                   Icon={CubeIcon}
@@ -235,15 +235,15 @@ export function SetupModal({ onSave }: SetupModalProps) {
                   body={
                     <>
                       {t("setup.ollamaTry")}
-                      <ul className="mt-1.5 list-disc ps-5 text-[#999]">
+                      <ul className="mt-1.5 list-disc ps-5 text-[var(--m-text-muted)]">
                         <li>
-                          <code className="text-[#d19a66]" dir="ltr">qwen2.5-coder:7b</code> — {t("setup.modelFastest")}
+                          <code className="text-[var(--m-accent)]" dir="ltr">qwen2.5-coder:7b</code> — {t("setup.modelFastest")}
                         </li>
                         <li>
-                          <code className="text-[#d19a66]" dir="ltr">deepseek-coder-v2:16b</code> — {t("setup.modelReasoning")}
+                          <code className="text-[var(--m-accent)]" dir="ltr">deepseek-coder-v2:16b</code> — {t("setup.modelReasoning")}
                         </li>
                         <li>
-                          <code className="text-[#d19a66]" dir="ltr">nomic-embed-text</code> — {t("setup.modelEmbeddings")}
+                          <code className="text-[var(--m-accent)]" dir="ltr">nomic-embed-text</code> — {t("setup.modelEmbeddings")}
                         </li>
                       </ul>
                     </>
@@ -256,7 +256,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
                   body={
                     <>
                       <Trans i18nKey="setup.cloudAddKey" components={{ strong: <strong /> }} />
-                      <ul className="mt-1.5 list-disc ps-5 text-[#999]">
+                      <ul className="mt-1.5 list-disc ps-5 text-[var(--m-text-muted)]">
                         <li>
                           <Trans i18nKey="setup.cloudGroq" components={{ strong: <strong />, em: <em /> }} />
                         </li>
@@ -269,10 +269,10 @@ export function SetupModal({ onSave }: SetupModalProps) {
                 />
               )}
 
-              <div className="rounded-lg border border-[var(--m-border)] bg-[#262626] px-3 py-2.5">
+              <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5">
                 <Trans
                   i18nKey="setup.tip"
-                  components={{ strong: <strong className="text-[#d4d4d4]" />, em: <strong /> }}
+                  components={{ strong: <strong className="text-[var(--m-text)]" />, em: <strong /> }}
                 />
               </div>
             </div>
@@ -280,7 +280,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
             <button
               type="button"
               onClick={handleFinish}
-              className="w-full rounded-xl border border-[#d19a66]/30 bg-[#d19a66]/10 px-6 py-2.5 text-[14px] text-[#d19a66] hover:bg-[#d19a66]/20"
+              className="w-full rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-6 py-2.5 text-[14px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
             >
               {t("setup.gotIt")}
             </button>
@@ -302,13 +302,13 @@ function BackendRow({
 }) {
   const { t } = useT();
   return (
-    <div className="flex items-center justify-between rounded-lg border border-[var(--m-border-subtle)] bg-[#242424] px-3 py-2">
+    <div className="flex items-center justify-between rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] px-3 py-2">
       <div>
-        <div className="font-medium text-[#d4d4d4]">{name}</div>
-        <div className="text-[11px] text-[#666]">{hint}</div>
+        <div className="font-medium text-[var(--m-text)]">{name}</div>
+        <div className="text-[12px] text-[var(--m-text-faint)]">{hint}</div>
       </div>
       <span
-        className={`inline-flex shrink-0 items-center gap-1.5 text-[11px] ${
+        className={`inline-flex shrink-0 items-center gap-1.5 text-[12px] ${
           status === "live" ? "text-[var(--m-text-muted)]" : "text-[var(--m-text-faint)]"
         }`}
       >
@@ -338,9 +338,9 @@ function Recommendation({
   body: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-[var(--m-border)] bg-[#222] px-3 py-2.5">
-      <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#d4d4d4]">
-        <Icon className="h-3.5 w-3.5 text-[#d19a66]" />
+    <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5">
+      <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[var(--m-text)]">
+        <Icon className="h-3.5 w-3.5 text-[var(--m-accent)]" />
         {title}
       </div>
       <div>{body}</div>

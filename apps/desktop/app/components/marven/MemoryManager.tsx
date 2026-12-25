@@ -36,8 +36,8 @@ function recentWorkspaces(): string[] {
 }
 
 const smallButton =
-  "rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[10px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40";
-const linkButton = "text-[10px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-text)]";
+  "rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40";
+const linkButton = "text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-text)]";
 
 /**
  * Settings → Memory: view, add, edit, delete, export and clear what Marven
@@ -73,7 +73,7 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
   }, [reload]);
 
   if (loadError && !entries) {
-    return <p className="text-[12px] text-red-400/80">{tr("settings.memory.loadFailed")}</p>;
+    return <p className="text-[12px] text-[var(--m-danger)]">{tr("settings.memory.loadFailed")}</p>;
   }
   if (!entries) {
     return <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.memory.loading")}</p>;
@@ -90,7 +90,7 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
         onChanged={reload}
       />
       {!openRoot && recents.length > 0 && (
-        <div className="flex items-center gap-2 text-[11px] text-[var(--m-text-muted)]">
+        <div className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
           <span id="memory-project-picker-label">{tr("settings.memory.pickProject")}</span>
           <Dropdown
             size="sm"
@@ -115,7 +115,7 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
           onChanged={reload}
         />
       ) : recents.length === 0 ? (
-        <p className="text-[11px] text-[var(--m-text-faint)]">{tr("settings.memory.noProject")}</p>
+        <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.memory.noProject")}</p>
       ) : null}
     </div>
   );
@@ -189,7 +189,7 @@ function MemorySection({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[13px] font-medium text-[var(--m-text)]">{title}</h3>
-          <p className="mt-0.5 text-[11px] text-[var(--m-text-faint)]">{hint}</p>
+          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{hint}</p>
         </div>
         <div className="flex shrink-0 gap-2">
           <button type="button" onClick={exportSection} disabled={entries.length === 0} className={smallButton}>
@@ -207,8 +207,8 @@ function MemorySection({
       </div>
 
       {confirmClear && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-400/30 bg-red-400/5 px-3 py-2">
-          <span className="text-[11px] text-[var(--m-text)]">{tr("settings.memory.confirmClear")}</span>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/5 px-3 py-2">
+          <span className="text-[12px] text-[var(--m-text)]">{tr("settings.memory.confirmClear")}</span>
           <div className="flex gap-2">
             <button type="button" onClick={() => setConfirmClear(false)} className={linkButton}>
               {tr("settings.cancel")}
@@ -219,7 +219,7 @@ function MemorySection({
               onClick={async () => {
                 if (await run(() => clearMemoryScope(scope, ctx))) setConfirmClear(false);
               }}
-              className="rounded-md border border-red-400/40 px-2.5 py-1 text-[10px] text-red-400 hover:bg-red-400/10 disabled:opacity-40"
+              className="rounded-md border border-[var(--m-danger)]/40 px-2.5 py-1 text-[12px] text-[var(--m-danger)] hover:bg-[var(--m-danger)]/10 disabled:opacity-40"
             >
               {tr("settings.memory.confirmClearYes")}
             </button>
@@ -228,7 +228,7 @@ function MemorySection({
       )}
 
       {entries.length === 0 ? (
-        <p className="mt-3 text-[11px] text-[var(--m-text-faint)]">{tr("settings.memory.empty")}</p>
+        <p className="mt-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.memory.empty")}</p>
       ) : (
         <ul className="mt-3 divide-y divide-[var(--m-border-subtle)]">
           {entries.map((entry) => {
@@ -262,7 +262,7 @@ function MemorySection({
                         type="button"
                         onClick={() => void saveEdit(entry.id)}
                         disabled={busy || !editText.trim()}
-                        className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-2.5 py-1 text-[10px] font-medium text-[var(--m-accent)] disabled:opacity-40"
+                        className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--m-accent)] disabled:opacity-40"
                       >
                         {tr("settings.save")}
                       </button>
@@ -275,7 +275,7 @@ function MemorySection({
                         {entry.text}
                       </p>
                       {date && (
-                        <p className="mt-0.5 text-[10px] text-[var(--m-text-faint)]" title={entry.timestamp ?? undefined}>
+                        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]" title={entry.timestamp ?? undefined}>
                           {date}
                         </p>
                       )}
@@ -295,7 +295,7 @@ function MemorySection({
                         type="button"
                         disabled={busy}
                         onClick={() => void run(() => deleteMemoryEntry(scope, entry.id, ctx))}
-                        className="text-[10px] text-[var(--m-text-faint)] transition-colors hover:text-red-400 disabled:opacity-40"
+                        className="text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-danger)] disabled:opacity-40"
                       >
                         {tr("settings.memory.delete")}
                       </button>
@@ -330,7 +330,7 @@ function MemorySection({
         </button>
       </form>
 
-      {error && <p className="mt-2 text-[11px] text-red-400/80">{tr("settings.memory.saveFailed")}</p>}
+      {error && <p className="mt-2 text-[12px] text-[var(--m-danger)]">{tr("settings.memory.saveFailed")}</p>}
     </section>
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { LANGUAGE_BOOT_SCRIPT } from "@/lib/i18n/boot";
+import { ThemeBoot } from "@/app/components/marven/ThemeBoot";
 import { LanguageBoot } from "@/app/components/marven/LanguageBoot";
 
 // Inter ships with the app (npm @fontsource-variable/inter, OFL-1.1) rather than
@@ -30,13 +31,14 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem("marven-theme");if(t&&t!=="dark")document.documentElement.setAttribute("data-theme",t);}catch{}`,
+            __html: `try{var t=localStorage.getItem("marven-theme");if(t==="system")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";if(t&&t!=="dark")document.documentElement.setAttribute("data-theme",t);}catch{}`,
           }}
         />
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
       </head>
       <body className={inter.variable}>
         <LanguageBoot />
+        <ThemeBoot />
         {children}
       </body>
     </html>

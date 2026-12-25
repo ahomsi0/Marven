@@ -103,7 +103,7 @@ export function MemoryToast() {
             type="button"
             onClick={() => void undo()}
             disabled={toast.status === "undoing"}
-            className="text-[11px] font-medium text-[var(--m-accent)] hover:underline disabled:opacity-50"
+            className="text-[12px] font-medium text-[var(--m-accent)] hover:underline disabled:opacity-50"
           >
             {t("memoryToast.undo")}
           </button>
@@ -111,7 +111,7 @@ export function MemoryToast() {
         <button
           type="button"
           onClick={manage}
-          className="text-[11px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+          className="text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
         >
           {t("memoryToast.manage")}
         </button>

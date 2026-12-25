@@ -65,7 +65,7 @@ export function FindBar({
         aria-label={t("browser.findPlaceholder")}
         className="h-7 min-w-0 flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/60"
       />
-      <span aria-live="polite" className="shrink-0 px-1 text-[11px] tabular-nums text-[var(--m-text-faint)]">
+      <span aria-live="polite" className="shrink-0 px-1 text-[12px] tabular-nums text-[var(--m-text-faint)]">
         {count}
       </span>
       <button type="button" onClick={() => step(false)} disabled={total === 0} aria-label={t("browser.findPrevious")} title={t("browser.findPrevious")} className={iconButton}>

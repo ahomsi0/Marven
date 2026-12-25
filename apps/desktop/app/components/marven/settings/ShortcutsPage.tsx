@@ -113,7 +113,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
         <button
           type="button"
           onClick={() => setShowAddForm(true)}
-          className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#d19a66]/30 bg-[#d19a66]/10 px-4 py-2.5 font-mono text-[11px] uppercase tracking-wider text-[#d19a66] transition-all hover:border-[#d19a66]/50 hover:bg-[#d19a66]/15"
+          className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2.5 font-mono text-[12px] uppercase tracking-wider text-[var(--m-accent)] transition-all hover:border-[var(--m-accent)]/50 hover:bg-[var(--m-accent)]/15"
         >
           <svg
             className="h-3.5 w-3.5"
@@ -132,7 +132,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
         </button>
       ) : (
         <div className="mb-4 space-y-2.5 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] p-4">
-          <p className="mb-3 font-mono text-[9px] uppercase tracking-[0.2em] text-[var(--m-text-muted)]">
+          <p className="mb-3 font-mono text-[12px] uppercase tracking-[0.2em] text-[var(--m-text-muted)]">
             {tr("settings.shortcuts.newShortcut")}
           </p>
           <input
@@ -160,7 +160,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
             }}
           />
           {addError && (
-            <p className="text-[11px] text-red-400 font-mono">
+            <p className="text-[12px] text-[var(--m-danger)] font-mono">
               {addError}
             </p>
           )}
@@ -168,7 +168,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
             <button
               type="button"
               onClick={handleAdd}
-              className="flex-1 rounded-lg bg-[#d19a66/12] border border-[#d19a66/35] py-2 font-mono text-[11px] tracking-wider text-[#d19a66] uppercase transition-all hover:bg-[#d19a66/20]"
+              className="flex-1 rounded-lg bg-[var(--m-accent)]/12 border border-[var(--m-accent)]/35 py-2 font-mono text-[12px] tracking-wider text-[var(--m-accent)] uppercase transition-all hover:bg-[var(--m-accent)]/20"
             >
               {tr("settings.shortcuts.add")}
             </button>
@@ -181,7 +181,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                 setAddTrigger("");
                 setAddUrl("");
               }}
-              className="rounded-lg px-4 py-2 font-mono text-[11px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
+              className="rounded-lg px-4 py-2 font-mono text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
             >
               {tr("settings.cancel")}
             </button>
@@ -206,10 +206,10 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
               />
             </svg>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--m-text-faint)]">
+          <p className="font-mono text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
             {tr("settings.shortcuts.empty")}
           </p>
-          <p className="mt-1 font-mono text-[10px] text-[var(--m-text-faint)]">
+          <p className="mt-1 font-mono text-[12px] text-[var(--m-text-faint)]">
             {tr("settings.shortcuts.emptyHint")}
           </p>
         </div>
@@ -225,7 +225,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                   key={i}
                   className="space-y-2.5 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] p-4"
                 >
-                  <p className="mb-3 font-mono text-[9px] uppercase tracking-[0.2em] text-[var(--m-text-muted)]">
+                  <p className="mb-3 font-mono text-[12px] uppercase tracking-[0.2em] text-[var(--m-text-muted)]">
                     {tr("settings.shortcuts.edit")}
                   </p>
                   <input
@@ -262,7 +262,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                     }}
                   />
                   {editError && (
-                    <p className="text-[11px] text-red-400 font-mono">
+                    <p className="text-[12px] text-[var(--m-danger)] font-mono">
                       {editError}
                     </p>
                   )}
@@ -270,7 +270,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                     <button
                       type="button"
                       onClick={handleEditSave}
-                      className="flex-1 rounded-lg bg-[#d19a66/12] border border-[#d19a66/35] py-2 font-mono text-[11px] tracking-wider text-[#d19a66] uppercase transition-all hover:bg-[#d19a66/20]"
+                      className="flex-1 rounded-lg bg-[var(--m-accent)]/12 border border-[var(--m-accent)]/35 py-2 font-mono text-[12px] tracking-wider text-[var(--m-accent)] uppercase transition-all hover:bg-[var(--m-accent)]/20"
                     >
                       {tr("settings.save")}
                     </button>
@@ -280,7 +280,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                         setEditState(null);
                         setEditError("");
                       }}
-                      className="rounded-lg px-4 py-2 font-mono text-[11px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
+                      className="rounded-lg px-4 py-2 font-mono text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
                     >
                       {tr("settings.cancel")}
                     </button>
@@ -294,17 +294,17 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                 key={i}
                 className="flex items-center gap-3 rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] px-4 py-3"
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--m-border)] bg-[#d19a66]/10 font-mono text-[12px] font-medium text-[#d19a66]">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--m-border)] bg-[var(--m-accent)]/10 font-mono text-[12px] font-medium text-[var(--m-accent)]">
                   {avatarChar}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-medium text-[var(--m-text)] truncate">
                     {displayName}
                   </p>
-                  <p className="font-mono text-[10px] text-[var(--m-text-muted)] truncate">
+                  <p className="font-mono text-[12px] text-[var(--m-text-muted)] truncate">
                     {item.trigger}
                   </p>
-                  <p className="font-mono text-[10px] text-[var(--m-text-faint)] truncate">
+                  <p className="font-mono text-[12px] text-[var(--m-text-faint)] truncate">
                     {item.url}
                   </p>
                 </div>
@@ -332,7 +332,7 @@ export function ShortcutsPage({ items, onItemsChange: saveItems }: ShortcutsPage
                   <button
                     type="button"
                     onClick={() => handleDelete(i)}
-                    className="rounded-lg p-1.5 text-[var(--m-text-faint)] transition-colors hover:bg-red-950/30 hover:text-red-500/80"
+                    className="rounded-lg p-1.5 text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
                     aria-label={tr("settings.shortcuts.deleteAria")}
                   >
                     <svg

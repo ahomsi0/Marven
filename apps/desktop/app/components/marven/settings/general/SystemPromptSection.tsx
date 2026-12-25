@@ -31,7 +31,7 @@ export function SystemPromptSection({ settings }: { settings: SystemPromptSettin
   return (
     <div>
       <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.systemPrompt")}</h3>
-      <p className="mb-3 text-[11px] text-[var(--m-text-faint)]">
+      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">
         {tr("settings.general.systemPromptHint")}
       </p>
       <textarea
@@ -48,12 +48,12 @@ export function SystemPromptSection({ settings }: { settings: SystemPromptSettin
         className="w-full resize-y rounded-lg border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-2 text-[12px] leading-5 text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
       />
       <div className="mt-2 flex items-center justify-end gap-2">
-        <span className="text-[10px] text-[var(--m-text-faint)]">{tr("settings.general.saveShortcut")}</span>
+        <span className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.saveShortcut")}</span>
         <button
           type="button"
           onClick={saveSystemPrompt}
           disabled={!systemPromptDirty}
-          className={`rounded-md px-3 py-1 text-[11px] transition-colors ${
+          className={`rounded-md px-3 py-1 text-[12px] transition-colors ${
             systemPromptDirty
               ? "bg-[var(--m-accent)] text-[var(--m-bg)] hover:opacity-90"
               : "border border-[var(--m-border-subtle)] text-[var(--m-text-faint)]"

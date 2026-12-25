@@ -18,7 +18,7 @@ export function ErrorState({ error, onRetry }: { error: BrowserError; onRetry: (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
       <GlobeIcon className="h-8 w-8 text-[var(--m-text-faint)]" />
       <p className="text-[14px] font-medium text-[var(--m-text)]">{title}</p>
-      <p dir="ltr" className="max-w-[320px] break-words font-mono text-[11px] text-[var(--m-text-faint)]">
+      <p dir="ltr" className="max-w-[320px] break-words font-mono text-[12px] text-[var(--m-text-faint)]">
         {error.description}
       </p>
       {error.kind !== "certificate" && (

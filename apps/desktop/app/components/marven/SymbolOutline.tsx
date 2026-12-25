@@ -52,10 +52,10 @@ function extractSymbols(content: string, ext: string): Symbol[] {
 
 const KIND_COLORS: Record<Symbol["kind"], string> = {
   function:  "text-[var(--m-accent)]",
-  component: "text-blue-400/80",
-  class:     "text-yellow-400/80",
-  interface: "text-purple-400/80",
-  type:      "text-green-400/80",
+  component: "text-[var(--m-cloud)]",
+  class:     "text-[var(--m-warn)]",
+  interface: "text-[var(--m-violet)]",
+  type:      "text-[var(--m-success)]",
   const:     "text-[var(--m-text-faint)]",
 };
 
@@ -80,7 +80,7 @@ export function SymbolOutline({ content, filePath, onJumpToLine }: SymbolOutline
 
   if (symbols.length === 0) {
     return (
-      <div className="px-3 py-2 text-[11px] text-[var(--m-text-faint)]">No symbols found</div>
+      <div className="px-3 py-2 text-[12px] text-[var(--m-text-faint)]">No symbols found</div>
     );
   }
 
@@ -91,13 +91,13 @@ export function SymbolOutline({ content, filePath, onJumpToLine }: SymbolOutline
           key={`${sym.name}-${sym.line}-${i}`}
           type="button"
           onClick={() => onJumpToLine(sym.line)}
-          className="flex items-center gap-2 px-3 py-1 text-left text-[11px] hover:bg-[var(--m-surface-2)]"
+          className="flex items-center gap-2 px-3 py-1 text-left text-[12px] hover:bg-[var(--m-surface-2)]"
         >
-          <span className={`w-3 shrink-0 font-mono text-[10px] ${KIND_COLORS[sym.kind]}`}>
+          <span className={`w-3 shrink-0 font-mono text-[12px] ${KIND_COLORS[sym.kind]}`}>
             {KIND_ICON[sym.kind]}
           </span>
           <span className="truncate text-[var(--m-text-muted)]">{sym.name}</span>
-          <span className="ml-auto shrink-0 text-[9px] text-[var(--m-text-faint)]">{sym.line}</span>
+          <span className="ml-auto shrink-0 text-[12px] text-[var(--m-text-faint)]">{sym.line}</span>
         </button>
       ))}
     </div>

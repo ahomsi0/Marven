@@ -57,8 +57,8 @@ export interface DropdownProps<V extends string = string> {
 
 const SIZES = {
   sm: {
-    trigger: "gap-1.5 rounded-md px-2 py-1 text-[11px]",
-    option: "px-2 py-1 text-[11px]",
+    trigger: "gap-1.5 rounded-md px-2 py-1 text-[12px]",
+    option: "px-2 py-1 text-[12px]",
     chevron: "h-3 w-3",
   },
   md: {
