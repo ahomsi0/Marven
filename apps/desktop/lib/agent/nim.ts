@@ -47,7 +47,7 @@ export async function nimAgentStep(
   onUsage?: OnUsage,
 ): Promise<ProviderStepResult> {
   const key = process.env.NIM_API_KEY;
-  if (!key) throw new Error("NIM_API_KEY is not set. Add it in Settings → API Keys.");
+  if (!key) throw new Error("NIM_API_KEY is not set. Add it in Settings → Model APIs.");
 
   const res = await fetch(NIM_API_URL, {
     method: "POST",

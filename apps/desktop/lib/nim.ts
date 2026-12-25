@@ -29,7 +29,7 @@ export function streamNim(
   signal?: AbortSignal
 ): ReadableStream<Uint8Array> {
   const key = process.env.NIM_API_KEY;
-  if (!key) throw new Error("NIM_API_KEY is not set. Add it in Settings → API Keys.");
+  if (!key) throw new Error("NIM_API_KEY is not set. Add it in Settings → Model APIs.");
 
   return providerStream({ provider: "NVIDIA NIM", model, signal }, async (emit, signal) => {
     const res = await fetch(`${NIM_BASE_URL}/chat/completions`, {
@@ -51,6 +51,7 @@ export function streamNim(
         ],
         temperature: 0.7,
         stream: true,
+        stream_options: { include_usage: true },
       }),
       signal,
     });

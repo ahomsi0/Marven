@@ -15,7 +15,7 @@ export function setPlanMode(value: boolean): void {
 
 const BROWSING_KEY = "agentBrowsing";
 
-/** Settings → General → "Let the agent use the browser". Off by default. */
+/** Settings → Agent → "Let the agent use the browser". Off by default. */
 export function getAgentBrowsing(): boolean {
   if (typeof window === "undefined") return false;
   return localStorage.getItem(BROWSING_KEY) === "true";

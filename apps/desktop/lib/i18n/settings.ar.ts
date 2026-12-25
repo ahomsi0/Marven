@@ -7,6 +7,8 @@ const settingsAr = {
   save: "حفظ",
   saved: "تم الحفظ",
   cancel: "إلغاء",
+  search: "ابحث في الإعدادات",
+  searchNone: "لا توجد إعدادات مطابقة",
   nav: {
     workspace: "مساحة العمل",
     integrations: "التكاملات",
@@ -15,7 +17,12 @@ const settingsAr = {
   },
   pages: {
     profile: { title: "الملف الشخصي", description: "اسمك وصورتك كما يعرضهما Marven. يُحفظان على هذا الحاسوب." },
-    general: { title: "عام", description: "نظرة عامة والتفضيلات الأساسية لـ Marven." },
+    general: { title: "عام", description: "ما هو Marven، وتعليمات تُضاف إلى كل محادثة." },
+    appearance: { title: "المظهر", description: "السمة وحجم النص." },
+    voice: { title: "الصوت", description: "كيف يستمع Marven وكيف يتكلم." },
+    agent: { title: "الوكيل", description: "ما يُسمح للوكيل بفعله، وكيف يتحقق من عمله." },
+    editor: { title: "المحرّر", description: "التنسيق، والاقتراحات أثناء الكتابة، وفهرسة الشيفرة." },
+    data: { title: "بياناتك", description: "النسخ الاحتياطية، ومسح ما يحتفظ به المتصفح المدمج." },
     memory: {
       title: "الذاكرة",
       description: "ما يتذكره Marven عنك وعن مشاريعك. قل \"تذكّر أن …\" في المحادثة لإضافة المزيد.",

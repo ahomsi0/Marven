@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → General → "Your data": download a backup of everything the user
+// Settings → "Your data": download a backup of everything the user
 // has written in Marven, or restore one (lib/backup.ts). The main window does
 // the work; this asks it through window events.
 

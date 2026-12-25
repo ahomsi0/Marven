@@ -25,7 +25,7 @@ interface UseGeneralSettingsOptions {
   setKeysSaved: Dispatch<SetStateAction<boolean>>;
 }
 
-// The General page's state. SettingsModal calls this rather than the page
+// The state of the preference pages below. SettingsModal calls this rather than the page
 // itself, so the state (drafts, in-progress downloads, the index status poll)
 // lives as long as Settings is open, not just while this page is shown.
 export function useGeneralSettings({
@@ -70,14 +70,43 @@ export function useGeneralSettings({
 
 export type GeneralSettings = ReturnType<typeof useGeneralSettings>;
 
-interface GeneralPageProps {
+/** The pages made of the settings above; SettingsModal shows one at a time. */
+export const PREFERENCE_PAGES = ["general", "appearance", "voice", "agent", "editor", "data"] as const;
+export type PreferencePage = (typeof PREFERENCE_PAGES)[number];
+
+interface PreferencesPageProps {
+  page: PreferencePage;
   settings: GeneralSettings;
   voiceDiagnostics?: VoiceDiagnostics;
 }
 
-export function GeneralPage({ settings, voiceDiagnostics }: GeneralPageProps) {
+export function PreferencesPage({ page, settings, voiceDiagnostics }: PreferencesPageProps) {
   const { t: tr } = useT();
   const { theme, setTheme, browserBridge } = settings;
+
+  switch (page) {
+    case "appearance":
+      return <AppearanceSection theme={theme} setTheme={setTheme} />;
+    case "voice":
+      return <div className="space-y-5"><VoiceSection settings={settings.voice} voiceDiagnostics={voiceDiagnostics} /></div>;
+    case "agent":
+      return <div className="space-y-5"><AgentSection settings={settings.agent} browserBridge={browserBridge} /></div>;
+    case "editor":
+      return (
+        <div className="space-y-5">
+          <EditorSection settings={settings.editor} />
+          <InlineCompletionsSection settings={settings.inlineCompletions} />
+          <IndexingSection settings={settings.indexing} />
+        </div>
+      );
+    case "data":
+      return (
+        <div className="space-y-5">
+          <BackupSection appVersion={packageJson.version} />
+          {browserBridge && <BrowsingDataSection browserBridge={browserBridge} settings={settings.browsingData} />}
+        </div>
+      );
+  }
 
   return (
     <div className="space-y-5">
@@ -102,27 +131,6 @@ export function GeneralPage({ settings, voiceDiagnostics }: GeneralPageProps) {
 
       {/* System prompt — added to every chat */}
       <SystemPromptSection settings={settings.systemPrompt} />
-
-      {/* In-app browser data */}
-      {browserBridge && <BrowsingDataSection browserBridge={browserBridge} settings={settings.browsingData} />}
-
-      {/* Theme selector — visual preview tiles */}
-      <AppearanceSection theme={theme} setTheme={setTheme} />
-
-      <VoiceSection settings={settings.voice} voiceDiagnostics={voiceDiagnostics} />
-
-      {/* Format on save toggle */}
-      <EditorSection settings={settings.editor} />
-
-      <AgentSection settings={settings.agent} browserBridge={browserBridge} />
-
-      {/* Codebase Indexing */}
-      <IndexingSection settings={settings.indexing} />
-
-      {/* Inline Completions */}
-      <InlineCompletionsSection settings={settings.inlineCompletions} />
-
-      <BackupSection appVersion={packageJson.version} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   OPEN_SETTINGS_EVENT,
   clearPendingSettingsRequest,
   registerSettingsMount,
+  searchSettings,
   takePendingSettingsRequest,
   type SettingsRequest,
   type SettingsRequestPage,
@@ -28,7 +29,7 @@ import { KeyboardPage } from "./settings/KeyboardPage";
 import { TemplatesPage } from "./settings/TemplatesPage";
 import { CommandsPage } from "./settings/CommandsPage";
 import { AboutPage } from "./settings/AboutPage";
-import { GeneralPage, useGeneralSettings } from "./settings/general/GeneralPage";
+import { PREFERENCE_PAGES, PreferencesPage, useGeneralSettings, type PreferencePage } from "./settings/general/GeneralPage";
 
 // Loaded on demand: it pulls in the Mini Me art (~530 KB of JSON) that nothing else in this window needs.
 const MiniMeSettingsPage = dynamic(() => import("./minime/MiniMeSettingsPage").then((m) => m.MiniMeSettingsPage), { ssr: false });
@@ -56,7 +57,7 @@ const SECTIONS: Array<{
   heading: "workspace" | "integrations" | "customization" | "help";
   items: SettingsPage[];
 }> = [
-  { heading: "workspace", items: ["profile", "general", "memory"] },
+  { heading: "workspace", items: ["profile", "general", "appearance", "voice", "agent", "editor", "memory", "data"] },
   { heading: "integrations", items: ["ai-backends", "keys-ai", "keys-voice", "connectors", "browser"] },
   { heading: "customization", items: ["shortcuts", "keyboard", "terminal", "templates", "mini-me"] },
   { heading: "help", items: ["commands", "about"] },
@@ -82,6 +83,7 @@ export function SettingsModal({
   // `tr`, not `t`: several loops in this file already use `t` as a variable.
   const { t: tr } = useT();
   const [activePage, setActivePage] = useState<SettingsPage>("general");
+  const [search, setSearch] = useState("");
   // "Report a problem" panel on the About page.
   const [reportOpen, setReportOpen] = useState(false);
   // Workspace passed along with a "Manage memory" request, for when this
@@ -279,8 +281,10 @@ export function SettingsModal({
           <p className="mt-1 text-[12px] text-[var(--m-text-muted)]">{tr(`settings.pages.${activePage}.description`)}</p>
         </div>
 
-        {/* ── General ── */}
-        {activePage === "general" && <GeneralPage settings={general} voiceDiagnostics={voiceDiagnostics} />}
+        {/* ── General, Appearance, Voice, Agent, Editor, Your data ── */}
+        {PREFERENCE_PAGES.includes(activePage as PreferencePage) && (
+          <PreferencesPage page={activePage as PreferencePage} settings={general} voiceDiagnostics={voiceDiagnostics} />
+        )}
 
         {/* ── AI Backends ── */}
         {activePage === "ai-backends" && (
@@ -376,34 +380,66 @@ export function SettingsModal({
     return page !== "mini-me" || !!electron;
   }
 
-  function renderSidebar() {
+  function navButton(item: SettingsPage, found: string[] = []) {
+    const isActive = activePage === item;
     return (
-      <aside className="flex w-[220px] shrink-0 flex-col overflow-y-auto border-e border-[var(--m-border-subtle)] bg-[var(--m-surface)] py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {SECTIONS.map((section) => ({ ...section, items: section.items.filter(isPageAvailable) })).map((section) => (
-          <div key={section.heading} className="mb-3 last:mb-0">
-            <p className="px-4 pb-1.5 pt-1 text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--m-accent)]">
-              {tr(`settings.nav.${section.heading}`)}
-            </p>
-            {section.items.map((item) => {
-              const isActive = activePage === item;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setActivePage(item)}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`relative w-full px-4 py-1.5 text-start text-[13px] transition-colors ${
-                    isActive
-                      ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
-                      : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface)] hover:text-[var(--m-text)]"
-                  }`}
-                >
-                  {tr(`settings.pages.${item}.title`)}
-                </button>
-              );
-            })}
-          </div>
+      <button
+        key={item}
+        type="button"
+        onClick={() => setActivePage(item)}
+        aria-current={isActive ? "page" : undefined}
+        className={`relative w-full px-4 py-1.5 text-start text-[13px] transition-colors ${
+          isActive
+            ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
+            : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface)] hover:text-[var(--m-text)]"
+        }`}
+      >
+        {tr(`settings.pages.${item}.title`)}
+        {found.map((name) => (
+          <span key={name} className="block truncate ps-2 text-[12px] text-[var(--m-text-faint)]">{name}</span>
         ))}
+      </button>
+    );
+  }
+
+  function renderSidebar() {
+    const sections = SECTIONS.map((section) => ({ ...section, items: section.items.filter(isPageAvailable) }));
+    const results = search.trim() ? searchSettings(search, sections.flatMap((s) => s.items), (key) => tr(key as "settings.title")) : null;
+    return (
+      <aside className="flex w-[220px] shrink-0 flex-col border-e border-[var(--m-border-subtle)] bg-[var(--m-surface)]">
+        <div className="shrink-0 px-3 pb-2 pt-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && results?.[0]) setActivePage(results[0].page);
+              if (e.key === "Escape" && search) {
+                e.preventDefault(); // clears the search instead of closing Settings
+                setSearch("");
+              }
+            }}
+            placeholder={tr("settings.search")}
+            aria-label={tr("settings.search")}
+            dir="auto"
+            className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2.5 py-1.5 text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-text-faint)] [&::-webkit-search-cancel-button]:hidden"
+          />
+        </div>
+        <nav aria-label={tr("settings.title")} className="min-h-0 flex-1 overflow-y-auto pb-3">
+          {results
+            ? results.map(({ page, found }) => navButton(page, found))
+            : sections.map((section) => (
+              <div key={section.heading} className="mb-3 last:mb-0">
+                <p className="px-4 pb-1.5 pt-1 text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--m-accent)]">
+                  {tr(`settings.nav.${section.heading}`)}
+                </p>
+                {section.items.map((item) => navButton(item))}
+              </div>
+            ))}
+          {results?.length === 0 && (
+            <p role="status" className="px-4 py-1.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.searchNone")}</p>
+          )}
+        </nav>
       </aside>
     );
   }

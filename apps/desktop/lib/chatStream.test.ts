@@ -183,3 +183,24 @@ describe("parseChatStream", () => {
     expect(parseChatStream(`x${ERROR_SENTINEL}{"provid`, true).error).not.toBeNull();
   });
 });
+
+describe("local servers", () => {
+  it.each(["lmstudio", "llamaserver"] as const)("%s reports how many tokens a reply used", async (provider) => {
+    let asked: { stream_options?: unknown } = {};
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => {
+      asked = JSON.parse(String(init.body));
+      const chunks = [
+        { choices: [{ index: 0, delta: { content: "hi" } }] },
+        { choices: [], usage: { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9 } },
+      ];
+      return new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n", {
+        headers: { "content-type": "text/event-stream" },
+      });
+    }));
+    const { PROVIDER_STREAMERS } = await import("@/lib/providerStreams");
+    const raw = await new Response(PROVIDER_STREAMERS[provider].start([{ role: "user", content: "hello" }], "m", undefined)).text();
+    vi.unstubAllGlobals();
+    expect(asked.stream_options).toEqual({ include_usage: true });
+    expect(parseChatStream(raw, true)).toMatchObject({ text: "hi", usage: { prompt_tokens: 7, total_tokens: 9 } });
+  });
+});

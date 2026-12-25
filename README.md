@@ -53,7 +53,7 @@ If full privacy matters, use a local provider (Ollama, LM Studio, or llama-serve
 - **⌘P quick file open** with fuzzy filename search
 - **⌘⇧P command palette** for all editor actions
 - **Multi-tab editor** with drag-reorder and per-tab buffer cache
-- **Format-on-save** via Prettier (toggle in Settings → General)
+- **Format-on-save** via Prettier (toggle in Settings → Editor)
 - **Breadcrumbs** showing path segments
 - **Markdown split preview** — open a `.md` file and the right pane renders rich GFM live as you type
 - **Image previews** — `.png/.jpg/.svg/.webp/.gif` open inline with natural dimensions
@@ -89,7 +89,7 @@ If full privacy matters, use a local provider (Ollama, LM Studio, or llama-serve
 - **Ask about this page** — hands the page's text, or your selection, to the chat
 
 ### Agent browsing (v2.15+)
-- Turn it on in **Settings → General → "Let the agent use the browser"** (off by default)
+- Turn it on in **Settings → Agent → "Let the agent use the browser"** (off by default)
 - The agent opens pages in **tabs of its own** and reads, clicks, types, and scrolls while you watch in the side panel, with tools `browser_open`, `browser_read`, `browser_click`, `browser_type`, `browser_press`, `browser_select`, `browser_scroll`, `browser_screenshot`, `browser_tabs`, `browser_history`, and `browser_wait`
 - It **asks before acting on each new site and before every form it submits**, showing what would be sent; you can **Take over** or **Stop** at any time
 - It never types passwords, card numbers, or one-time codes, never downloads or uploads files, and stays off your local network and Marven itself
@@ -98,18 +98,18 @@ If full privacy matters, use a local provider (Ollama, LM Studio, or llama-serve
 - **Eight providers**: Groq, OpenAI, Anthropic, OpenRouter (free models), NVIDIA NIM, and three that run locally: Ollama, LM Studio, and llama-server
 - **Conversation management**: pin, search by title, per-conversation system prompt, markdown export
 - **Message versions** — edited and retried messages keep every version, and you can retry with a different model
-- **Voice**: "Hey Marven" wake word + TTS (English + Arabic via macOS `Maged` voice), with optional ElevenLabs speech output. Speech recognition runs locally (Parakeet / Whisper on your GPU, or Whisper-tiny in the browser) so no API key is needed; switch to Groq Whisper in Settings → General if you'd prefer cloud speed.
+- **Voice**: "Hey Marven" wake word + TTS (English + Arabic via macOS `Maged` voice), with optional ElevenLabs speech output. Speech recognition runs locally (Parakeet / Whisper on your GPU, or Whisper-tiny in the browser) so no API key is needed; switch to Groq Whisper in Settings → Voice if you'd prefer cloud speed.
 - **Image attachments** for vision-capable models (paperclip, paste, drag-drop) — non-vision providers get a graceful note
 - **Slash commands** + user-defined prompt templates
 - **Natural-language actions**: "open Spotify", "open github", "what's the weather", "set a timer", "search Google for…", etc. App / website / search commands work on macOS, Windows, and Linux (Windows uses `start`, Linux uses `xdg-open`). Volume / media / screenshot / DND commands are macOS-only for now.
 
 ### Local voice (v2.1+)
 - **Offline by default** — "Hey Marven" is transcribed on your machine.
-- **On-device models** run on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), the engine behind [Handy](https://github.com/cjpais/Handy), with Metal on Apple Silicon and Vulkan on Windows/Linux. Download one in **Settings → General → Voice recognition**: Parakeet V3 (recommended, ~740MB, 25 European languages), Whisper Large v3 Turbo (~620MB, 99 languages including Arabic), Whisper Small.en (~270MB) or Parakeet 110M (~135MB). The engine runs in its own process, so a native crash can't take Marven down.
+- **On-device models** run on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), the engine behind [Handy](https://github.com/cjpais/Handy), with Metal on Apple Silicon and Vulkan on Windows/Linux. Download one in **Settings → Voice → Voice recognition**: Parakeet V3 (recommended, ~740MB, 25 European languages), Whisper Large v3 Turbo (~620MB, 99 languages including Arabic), Whisper Small.en (~270MB) or Parakeet 110M (~135MB). The engine runs in its own process, so a native crash can't take Marven down.
 - **In-browser fallback**: until an on-device model is downloaded (or if the engine is unavailable), Whisper Tiny.en / Base.en / Distil-Small.en run in WASM via `transformers.js`, downloaded once and cached in IndexedDB.
-- Switch to Groq Whisper for lower latency in **Settings → General → Voice recognition**.
+- Switch to Groq Whisper for lower latency in **Settings → Voice → Voice recognition**.
 - The input bar shows a **LOCAL** or **GROQ** chip so you can tell at a glance which backend is handling voice.
-- Speech output can use either the system voice or ElevenLabs in **Settings → General → Speech output**. ElevenLabs sends reply text to ElevenLabs and falls back to the system voice if unavailable.
+- Speech output can use either the system voice or ElevenLabs in **Settings → Voice → Speech output**. ElevenLabs sends reply text to ElevenLabs and falls back to the system voice if unavailable.
 - Wake listener pauses automatically while Marven is speaking, so the mic doesn't pick up the TTS audio and re-trigger itself.
 
 ### Mini Me (desktop companion)
@@ -205,7 +205,7 @@ Open Settings (⌘, or the sidebar gear). Under **Integrations**, use **Model AP
 | **Ollama** | [ollama.com](https://ollama.com) — install locally | Free, fully offline |
 | **LM Studio** / **llama-server** | [lmstudio.ai](https://lmstudio.ai) / [llama.cpp](https://github.com/ggml-org/llama.cpp) — run locally | Free, fully offline |
 
-You only need **one** to get started. Voice features ("Hey Marven", dictation) run on your machine by default — no API key required. If you'd rather use Groq's cloud Whisper (lower latency), flip the provider in **Settings → General → Voice recognition** and make sure your Groq key is filled in. If Groq blocks `whisper-large-v3-turbo` for your org, Marven falls back to `whisper-large-v3` and `distil-whisper-large-v3-en` automatically.
+You only need **one** to get started. Voice features ("Hey Marven", dictation) run on your machine by default — no API key required. If you'd rather use Groq's cloud Whisper (lower latency), flip the provider in **Settings → Voice → Voice recognition** and make sure your Groq key is filled in. If Groq blocks `whisper-large-v3-turbo` for your org, Marven falls back to `whisper-large-v3` and `distil-whisper-large-v3-en` automatically.
 
 ### Picking a model
 

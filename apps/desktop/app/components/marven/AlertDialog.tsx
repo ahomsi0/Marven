@@ -7,12 +7,13 @@ import { useOverlayGuard } from "@/lib/overlays";
 const BUTTON = "rounded border px-3 py-1.5 font-mono text-[12px]";
 const PLAIN = `${BUTTON} border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text)] hover:border-[var(--m-text-faint)]`;
 const PRIMARY = `${BUTTON} border-[var(--m-accent)]/50 bg-[var(--m-accent)]/15 text-[var(--m-accent)] hover:bg-[var(--m-accent)]/25`;
+const DANGER = `${BUTTON} border-[var(--m-danger)]/50 bg-[var(--m-danger)]/10 text-[var(--m-danger)] hover:bg-[var(--m-danger)]/20`;
 const MAX_LISTED = 8;
 
 interface AlertDialogProps {
   title: string;
   children: ReactNode;
-  confirm: { label: string; run: () => void };
+  confirm: { label: string; run: () => void; danger?: boolean };
   /** A second way to go on, between Cancel and the main button. */
   other?: { label: string; run: () => void };
   onCancel: () => void;
@@ -64,7 +65,7 @@ export function AlertDialog({ title, children, confirm, other, onCancel, focusCa
         <div className="mt-4 flex justify-end gap-2">
           <button ref={focusCancel ? firstRef : undefined} type="button" onClick={onCancel} className={`${PLAIN} me-auto`}>{t("common.cancel")}</button>
           {other && <button type="button" onClick={other.run} className={PLAIN}>{other.label}</button>}
-          <button ref={focusCancel ? undefined : firstRef} type="button" onClick={confirm.run} className={PRIMARY}>{confirm.label}</button>
+          <button ref={focusCancel ? undefined : firstRef} type="button" onClick={confirm.run} className={confirm.danger ? DANGER : PRIMARY}>{confirm.label}</button>
         </div>
       </div>
     </div>

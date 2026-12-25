@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { WorkspaceFile } from "@/types";
+import { useOverlayGuard } from "@/lib/overlays";
 
 interface QuickOpenModalProps {
   files: WorkspaceFile[];
@@ -49,6 +50,7 @@ function scoreMatch(query: string, file: WorkspaceFile): number {
 }
 
 export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) {
+  useOverlayGuard();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -109,7 +111,7 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
       <div className="absolute inset-0 bg-black/60" />
 
       {/* Modal */}
-      <div className="relative z-10 w-full max-w-xl rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label="Go to file" className="relative z-10 w-full max-w-xl rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl overflow-hidden">
         {/* Search input */}
         <div className="flex items-center border-b border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2">
           <svg

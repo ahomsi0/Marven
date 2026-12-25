@@ -5,8 +5,10 @@ import i18n from "@/lib/i18n";
 /** Options for one chat send. Edit / retry pass the thread and the original turn's files. */
 export interface ChatSendOptions {
   messagesOverride?: Message[];
-  /** Answer this turn with another model, without changing the selected one. */
-  modelOverride?: { provider: AIProvider; model: string };
+  /** Send into this conversation, whether or not it's the one shown (a queued message). */
+  convId?: string;
+  /** Answer this turn with another model. The conversation keeps its own unless `select` is set. */
+  modelOverride?: { provider: AIProvider; model: string; select?: boolean };
   attachments?: ImageAttachment[];
   docs?: DocAttachment[];
 }
@@ -36,6 +38,45 @@ export function createMessage(role: Message["role"], content: string, streaming 
 /** Room for the text of documents attached earlier in the chat. The current message's own always go whole. */
 export const EARLIER_DOCS_CHARS = 40_000;
 
+/** How many messages, with the newest, are sent to the model. */
+export const HISTORY_TURNS = 20;
+
+/**
+ * The thread as the model gets it: without notices of failed replies. A
+ * question that only got such a notice joins the next one, so that messages
+ * still alternate (some local models refuse anything else).
+ */
+function sentMessages(messages: Message[]): Message[] {
+  const sent: Message[] = [];
+  let failed = false;
+  for (const m of messages) {
+    if (m.error) {
+      failed = true;
+      continue;
+    }
+    const last = sent[sent.length - 1];
+    if (failed && m.role === "user" && last?.role === "user") {
+      sent[sent.length - 1] = {
+        ...last,
+        content: `${last.content}\n\n${m.content}`,
+        attachments: last.attachments || m.attachments ? [...(last.attachments ?? []), ...(m.attachments ?? [])] : undefined,
+        docs: last.docs || m.docs ? [...(last.docs ?? []), ...(m.docs ?? [])] : undefined,
+      };
+    } else {
+      sent.push(m);
+    }
+    failed = false;
+  }
+  return sent;
+}
+
+/** The oldest message that goes along with the next one, once older ones no longer do; null while all of them go. */
+export function firstSentMessageId(messages: Message[]): string | null {
+  const sent = sentMessages(messages);
+  const from = sent.length + 1 - HISTORY_TURNS;
+  return from > 0 ? sent[from].id : null;
+}
+
 const docText = (name: string, text: string) => `---\n[Document: ${name}]\n${text}\n---`;
 
 /**
@@ -45,7 +86,8 @@ const docText = (name: string, text: string) => `---\n[Document: ${name}]\n${tex
  * questions have to be able to use them. One that doesn't fit is named, so the
  * model can say it no longer has it.
  */
-export function buildHistory(messages: Message[], maxTurns = 20): HistoryMessage[] {
+export function buildHistory(thread: Message[], maxTurns = HISTORY_TURNS): HistoryMessage[] {
+  const messages = sentMessages(thread);
   const from = Math.max(0, messages.length - maxTurns);
   const last = messages.length - 1;
   const blocks = new Map<number, string[]>(); // index of the message that carries them → documents

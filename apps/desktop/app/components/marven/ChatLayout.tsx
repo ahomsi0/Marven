@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentSafetyProfile,
   AIProvider,
@@ -44,7 +44,10 @@ import type { ProfileAvatar } from "@/lib/userProfile";
 import { eventMatchesCombo, formatBinding, getBindingCombo, isMacPlatform, loadKeybindings } from "@/lib/keybindings";
 import { getBrowserBridge, hostOf, type Bookmark } from "@/lib/inAppBrowser";
 import { versionControls } from "@/lib/messageVersions";
-import { OPEN_SETTINGS_EVENT, SETTINGS_PAGES, openSettingsPage, type SettingsRequestPage } from "@/lib/settingsNav";
+import { useStickToBottom } from "@/hooks/useStickToBottom";
+import { firstSentMessageId } from "@/app/page/chatHelpers";
+import { JumpToLatest } from "./JumpToLatest";
+import { OPEN_SETTINGS_EVENT, SETTINGS_PAGES, SETTINGS_TERMS, openSettingsPage, type SettingsRequestPage } from "@/lib/settingsNav";
 
 interface ChatLayoutProps {
   mode: ConversationMode;
@@ -128,7 +131,10 @@ interface ChatLayoutProps {
   onRefreshAgentFiles: () => void;
   onEditMessage: (id: string, newContent: string) => void;
   /** Regenerate a reply; `override` answers with another model for this reply only. */
-  onRetryMessage: (id: string, override?: { provider: AIProvider; model: string }) => void;
+  onRetryMessage: (id: string, override?: { provider: AIProvider; model: string; select?: boolean }) => void;
+  queuedMessages: { id: string; text: string }[];
+  onEditQueued: (id: string) => void;
+  onRemoveQueued: (id: string) => void;
   onSwitchVersion?: (userMessageId: string, version: number) => void;
   onBranchFromMessage?: (messageId: string) => void;
   // Multi-tab props
@@ -169,12 +175,13 @@ interface ChatLayoutProps {
 const THEMES: Theme[] = ["dark", "light", "midnight", "aurora"];
 
 function TypingRow() {
+  const { t } = useT();
   return (
     <div className="message-in flex justify-start">
       <div className="border-s border-[var(--m-border)] ps-3 py-2">
         <div className="flex items-center gap-2">
           <span className="text-[12px] text-[var(--m-text-muted)]">
-            Thinking
+            {t("chat.thinking")}
           </span>
           <span className="dot-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-text-faint)]" />
           <span className="dot-2 inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-text-faint)]" />
@@ -266,6 +273,9 @@ export function ChatLayout({
   onRefreshAgentFiles,
   onEditMessage,
   onRetryMessage,
+  queuedMessages,
+  onEditQueued,
+  onRemoveQueued,
   onSwitchVersion,
   onBranchFromMessage,
   openTabs,
@@ -299,7 +309,6 @@ export function ChatLayout({
   onEditAgentUserMessage,
 }: ChatLayoutProps) {
   const { t } = useT();
-  const messagesViewportRef = useRef<HTMLElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The in-app browser's bookmarks for the palette; null until first loaded.
@@ -496,6 +505,7 @@ export function ChatLayout({
         children: SETTINGS_PAGES.map((page) => ({
           id: page,
           label: t(`settings.pages.${page}.title`),
+          keywords: (SETTINGS_TERMS[page] ?? []).map((key) => t(`settings.${key}` as "settings.title")),
           action: () => openSettingsAt(page),
         })),
       },
@@ -594,31 +604,9 @@ export function ChatLayout({
     return commands;
   }
 
-  // Auto-scroll only when the user is already near the bottom — otherwise
-  // streaming deltas yank the viewport down while they're scrolling up to
-  // re-read earlier messages.
-  const nearBottomRef = useRef(true);
-  useEffect(() => {
-    const viewport = messagesViewportRef.current;
-    if (!viewport) return;
-    const update = () => {
-      nearBottomRef.current =
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120;
-    };
-    update();
-    viewport.addEventListener("scroll", update, { passive: true });
-    return () => viewport.removeEventListener("scroll", update);
-  }, []);
-
-  useEffect(() => {
-    if (!nearBottomRef.current) return;
-    const viewport = messagesViewportRef.current;
-    if (!viewport) return;
-    viewport.scrollTo({
-      top: viewport.scrollHeight,
-      behavior: "smooth",
-    });
-  }, [messages, isLoading]);
+  const scroll = useStickToBottom(activeConversationId, isLoading);
+  // Older messages than this one no longer go to the model.
+  const firstSentId = useMemo(() => firstSentMessageId(messages), [messages]);
 
   const activeConversation = conversations.find((c) => c.id === activeConversationId);
   // Where to draw ‹ n/m › switchers for edited / retried messages.
@@ -655,6 +643,7 @@ export function ChatLayout({
           onDeleteFolder={onDeleteFolder}
           onMoveConversation={onMoveConversation}
           onCloseSidebar={() => setSidebarOpen(false)}
+          agentWaiting={!!waitingApproval}
         />
 
         {/* Main panel */}
@@ -838,8 +827,9 @@ export function ChatLayout({
                 {waitingApproval && onReviewApproval && <ApprovalBar action={waitingApproval} onReview={onReviewApproval} />}
                 {/* Messages */}
                 <ReplyAnnouncer messages={messages} busy={isLoading} />
+                <div className="relative flex min-h-0 flex-1 flex-col">
                 <main
-                  ref={messagesViewportRef}
+                  ref={scroll.ref}
                   aria-label={t("access.conversation")}
                   tabIndex={0}
                   className="min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none sm:px-6"
@@ -854,14 +844,29 @@ export function ChatLayout({
                     {messages.map((message) => {
                       const switcher = versionSwitchers.get(message.id);
                       return (
+                        <Fragment key={message.id}>
+                        {message.id === firstSentId && (
+                          <div role="separator" className="flex items-center gap-3 text-[12px] text-[var(--m-text-faint)]">
+                            <span className="h-px flex-1 bg-[var(--m-border)]" />
+                            {t("chat.notSentAbove")}
+                            <span className="h-px flex-1 bg-[var(--m-border)]" />
+                          </div>
+                        )}
                         <Message
-                          key={message.id}
                           message={message}
                           disabled={isLoading}
                           onEdit={message.role === "user" ? (content) => onEditMessage(message.id, content) : undefined}
                           onRetry={message.role === "assistant" ? () => onRetryMessage(message.id) : undefined}
                           onRetryWith={
                             message.role === "assistant" ? (p, m) => onRetryMessage(message.id, { provider: p, model: m }) : undefined
+                          }
+                          onChangeModel={
+                            message.error
+                              ? (p, m) => {
+                                  onModelSelect(p, m);
+                                  onRetryMessage(message.id, { provider: p, model: m, select: true });
+                                }
+                              : undefined
                           }
                           currentProvider={provider}
                           currentModel={selectedModel}
@@ -876,6 +881,7 @@ export function ChatLayout({
                               : undefined
                           }
                         />
+                        </Fragment>
                       );
                     })}
                     {isLoading && messages[messages.length - 1]?.role !== "assistant" && (
@@ -883,6 +889,8 @@ export function ChatLayout({
                     )}
                   </div>
                 </main>
+                <JumpToLatest show={scroll.away} onClick={scroll.toLatest} />
+                </div>
 
                 {/* Input bar */}
                 <footer className="mt-auto bg-[var(--m-bg)] px-4 pb-4 pt-2 sm:px-6">
@@ -909,6 +917,9 @@ export function ChatLayout({
                       onChange={onInputChange}
                       onSend={onSend}
                       onStop={onStop}
+                      queued={queuedMessages}
+                      onEditQueued={onEditQueued}
+                      onRemoveQueued={onRemoveQueued}
                       onVoiceClick={onVoiceClick}
                       onSlashCommand={handleSlashCommand}
                       onModelSelect={onModelSelect}

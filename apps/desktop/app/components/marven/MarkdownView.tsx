@@ -6,7 +6,10 @@
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { CodeBlock } from "./CodeBlock";
 import { CodeEditor, type CodeEditorActions } from "@/app/components/marven/CodeEditor";
+
+const PREVIEW_COMPONENTS = { pre: CodeBlock };
 
 interface MarkdownViewProps {
   value: string;
@@ -65,7 +68,7 @@ export function MarkdownView({
         {preview && (
           <div className="min-w-0 flex-1 overflow-auto bg-[var(--m-bg)] px-6 py-5">
             <article className="prose prose-invert prose-sm max-w-none">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{value || "*Empty document*"}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={PREVIEW_COMPONENTS}>{value || "*Empty document*"}</ReactMarkdown>
             </article>
           </div>
         )}

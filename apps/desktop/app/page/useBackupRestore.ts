@@ -40,7 +40,7 @@ interface BackupRestoreArgs {
 }
 
 /**
- * Backup & restore (Settings → General → Your data): answers the export and
+ * Backup & restore (Settings → Your data): answers the export and
  * restore requests Settings sends as window events.
  */
 export function useBackupRestore({

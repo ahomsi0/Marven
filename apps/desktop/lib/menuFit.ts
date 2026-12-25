@@ -17,3 +17,12 @@ export function fitMenu(
   const shift = Math.min(Math.max(0, width - room), Math.max(0, startEdge - MENU_MARGIN));
   return { width, shift };
 }
+
+/**
+ * Whether a menu `height` tall should open above its button instead of below:
+ * there's no room under it in the scrolling area, and more above.
+ */
+export function opensUp(trigger: { top: number; bottom: number }, area: { top: number; bottom: number }, height: number): boolean {
+  const below = area.bottom - trigger.bottom - MENU_MARGIN;
+  return below < height && trigger.top - area.top - MENU_MARGIN > below;
+}

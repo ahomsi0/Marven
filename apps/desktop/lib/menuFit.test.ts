@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitMenu, MENU_MARGIN } from "./menuFit";
+import { fitMenu, MENU_MARGIN, opensUp } from "./menuFit";
 
 const W = 420;
 
@@ -27,5 +27,18 @@ describe("fitMenu", () => {
     const { width, shift } = fitMenu({ left: 60, right: 160 }, 1000, W, true);
     expect(width).toBe(W);
     expect(shift).toBe(W - (160 - MENU_MARGIN));
+  });
+});
+
+describe("opensUp", () => {
+  const area = { top: 50, bottom: 600 };
+  it("opens below while the menu fits there", () => {
+    expect(opensUp({ top: 100, bottom: 124 }, area, 300)).toBe(false);
+  });
+  it("opens above near the end of the conversation", () => {
+    expect(opensUp({ top: 560, bottom: 584 }, area, 80)).toBe(true);
+  });
+  it("stays below when there is even less room above", () => {
+    expect(opensUp({ top: 60, bottom: 84 }, area, 900)).toBe(false);
   });
 });

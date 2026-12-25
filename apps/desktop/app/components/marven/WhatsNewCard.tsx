@@ -7,6 +7,7 @@ import type { ChangeTag } from "@/lib/changelog";
 import { SparkleIcon } from "./Icons";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
+import { loadProfile } from "@/lib/userProfile";
 
 const STORAGE_KEY = "marven_last_seen_version";
 
@@ -29,14 +30,15 @@ export function WhatsNewCard() {
   useEffect(() => {
     if (!release) return;
     const seen = localStorage.getItem(STORAGE_KEY);
-    if (seen !== version) {
-      setVisible(true);
-    }
+    if (seen === version) return;
+    // Nothing is new to someone who has just installed Marven.
+    if (!seen && !loadProfile()) localStorage.setItem(STORAGE_KEY, version);
+    else setVisible(true);
   }, [version, release]);
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  // The card sits bottom-end, where the browser panel is; the native page
+  // The card sits at the end side, where the browser panel is; the native page
   // would draw over it, so the browser hides while the card is shown.
   useOverlayGuard(visible && !!release);
 
@@ -50,8 +52,8 @@ export function WhatsNewCard() {
 
   return (
     <div
-      className={`fixed bottom-5 end-5 z-50 flex w-64 max-h-[calc(100vh-2.5rem)] flex-col rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] shadow-2xl transition-all duration-150 ${
-        dismissing ? "opacity-0 translate-y-1" : "opacity-100 translate-y-0"
+      className={`fixed end-5 top-24 z-50 flex w-64 max-h-[calc(100vh-17rem)] flex-col rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] shadow-2xl transition-all duration-150 ${
+        dismissing ? "opacity-0 -translate-y-1" : "opacity-100 translate-y-0"
       }`}
       style={{ animation: dismissing ? undefined : "whatsNewIn 0.2s ease-out" }}
     >
@@ -78,7 +80,7 @@ export function WhatsNewCard() {
           return (
             <div key={i} className="flex items-center gap-2">
               <span
-                className={`shrink-0 rounded px-1.5 py-px text-[12px] font-semibold tracking-widest ${s.bg} ${s.text}`}
+                className={`w-11 shrink-0 rounded py-px text-center text-[12px] font-semibold tracking-widest ${s.bg} ${s.text}`}
               >
                 {s.label}
               </span>

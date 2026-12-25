@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import type { Conversation, ConversationFolder } from "@/types";
 import { MarvenLogo } from "./MarvenLogo";
+import { AlertDialog } from "./AlertDialog";
 import { AccountBar } from "./AccountBar";
 import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { ChatBubbleIcon, CodeIcon, DotsIcon, PencilIcon, PinIcon, SidebarIcon, TrashIcon } from "./Icons";
@@ -30,6 +31,8 @@ interface SidebarProps {
   onDeleteFolder: (id: string) => void;
   onMoveConversation: (convId: string, folderId: string | null) => void;
   onCloseSidebar: () => void;
+  /** An agent is waiting for the user's answer. */
+  agentWaiting?: boolean;
 }
 
 // Shared row styles — icon rows up top, plain-case section labels below.
@@ -246,6 +249,8 @@ function FolderRow({
   );
 }
 
+type Side = "chat" | "agent";
+
 type ContextMenuState =
   | { kind: "conversation"; convId: string; x: number; y: number }
   | { kind: "folder"; folderId: string; x: number; y: number }
@@ -271,14 +276,13 @@ export function Sidebar({
   onDeleteFolder,
   onMoveConversation,
   onCloseSidebar,
+  agentWaiting = false,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
-  // Which list the sidebar shows: plain chats or agent sessions.
-  const [view, setView] = useState<"chat" | "agent">("chat");
   const contextMenuRef = useRef<HTMLDivElement>(null);
 
   // Clip the content only while closed or sliding — once fully open the
@@ -414,12 +418,25 @@ export function Sidebar({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [contextMenu]);
 
-  // Follow the open conversation, so starting a new agent (or opening a chat)
-  // switches the list to where that conversation lives.
-  const activeMode = conversations.find((c) => c.id === activeConversationId)?.mode;
+  // Chats and agents are two separate sides; the open conversation says which one is shown.
+  const view: Side = conversations.find((c) => c.id === activeConversationId)?.mode === "agent" ? "agent" : "chat";
+  const lastOpen = useRef<Partial<Record<Side, string>>>({});
   useEffect(() => {
-    if (activeMode) setView(activeMode === "agent" ? "agent" : "chat");
-  }, [activeConversationId, activeMode]);
+    if (activeConversationId) lastOpen.current[view] = activeConversationId;
+  }, [activeConversationId, view]);
+
+  /** Go to the other side: what was last open there, else its latest, else a new one. */
+  function switchTo(side: Side) {
+    if (side === view) return;
+    setSearchQuery("");
+    const there = conversations.filter((c) => (c.mode === "agent") === (side === "agent"));
+    const target =
+      there.find((c) => c.id === lastOpen.current[side]) ??
+      there.reduce<Conversation | undefined>((latest, c) => (latest && latest.updatedAt > c.updatedAt ? latest : c), undefined);
+    if (target) onSelectConversation(target.id);
+    else if (side === "agent") onNewAgent();
+    else onNewChat();
+  }
 
   const visibleConvs = conversations.filter((c) => (c.mode === "agent") === (view === "agent"));
   const pinnedConvs = visibleConvs.filter((c) => c.pinned);
@@ -547,41 +564,38 @@ export function Sidebar({
               <SidebarIcon className="h-[18px] w-[18px] rtl:-scale-x-100" />
             </button>
             <MarvenLogo size={22} />
-            <span className="text-[15px] font-semibold text-[var(--m-text)]">Marven</span>
-          </div>
-
-          {/* Chats / agent sessions switcher — underline tabs, full width */}
-          <div
-            role="tablist"
-            aria-label={t("sidebar.showConversations")}
-            className="flex shrink-0 border-b border-[var(--m-border-subtle)] px-2"
-          >
-            {([
-              { id: "chat", label: t("sidebar.chats"), full: t("sidebar.chats"), Icon: ChatBubbleIcon },
-              { id: "agent", label: t("sidebar.agentsTab"), full: t("sidebar.agentSessions"), Icon: CodeIcon },
-            ] as const).map(({ id, label, full, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                onClick={() => setView(id)}
-                aria-selected={view === id}
-                title={full}
-                className={`-mb-px flex h-9 flex-1 items-center justify-center gap-1.5 border-b-2 text-[12px] font-medium transition-colors ${
-                  view === id
-                    ? "border-[var(--m-accent)] text-[var(--m-text)]"
-                    : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
-              </button>
-            ))}
+            <div role="group" aria-label={t("sidebar.switchSide")} className="ms-auto flex shrink-0 gap-0.5">
+              {([
+                { id: "chat", label: t("sidebar.chats"), Icon: ChatBubbleIcon },
+                { id: "agent", label: t("sidebar.agentsTab"), Icon: CodeIcon },
+              ] as const).map(({ id, label, Icon }) => {
+                const waiting = id === "agent" && agentWaiting && view !== "agent";
+                const name = waiting ? t("sidebar.agentsWaiting") : label;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => switchTo(id)}
+                    aria-pressed={view === id}
+                    aria-label={name}
+                    title={name}
+                    className={`relative flex h-[30px] w-[34px] items-center justify-center rounded-md transition-colors ${
+                      view === id
+                        ? "bg-[var(--m-surface-3)] text-[var(--m-text)]"
+                        : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                    }`}
+                  >
+                    <Icon className="h-[17px] w-[17px]" />
+                    {waiting && <span className="absolute end-[3px] top-[3px] h-[7px] w-[7px] rounded-full bg-[var(--m-accent)]" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Primary actions — icon rows, no borders */}
           <nav className="flex flex-col px-2 pb-2 pt-2">
-            {/* One "new" action, matching the list the switcher above is showing */}
+            {/* One "new" action, for the side the icons above are on */}
             {view === "agent" ? (
               <button type="button" onClick={onNewAgent} className={NAV_ROW}>
                 <svg className={`${NAV_ICON} text-[var(--m-accent)]`} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
@@ -774,6 +788,7 @@ export function Sidebar({
                       )}
                       {unfiledConvs.length > 0 && (
                         <div className="mb-3">
+                          <p className={SECTION_LABEL}>{t("sidebar.recents")}</p>
                           {unfiledConvs.map((conv) => (
                             <ConvRow
                               key={conv.id}
@@ -934,20 +949,24 @@ export function Sidebar({
           )}
 
           {pendingDelete && (
-            <ConfirmDeleteDialog
+            <AlertDialog
               title={pendingDelete.kind === "chat"
                 ? t("sidebar.confirmDeleteChat", { name: pendingDelete.name })
                 : t("sidebar.confirmDeleteFolder", { name: pendingDelete.name })}
-              hint={pendingDelete.kind === "chat" ? t("sidebar.confirmDeleteChatHint") : t("sidebar.confirmDeleteFolderHint")}
-              confirmLabel={pendingDelete.kind === "chat" ? t("sidebar.delete") : t("sidebar.deleteFolder")}
-              cancelLabel={t("sidebar.cancel")}
+              focusCancel // so Enter doesn't delete by accident
               onCancel={() => setPendingDelete(null)}
-              onConfirm={() => {
-                if (pendingDelete.kind === "chat") onDeleteConversation(pendingDelete.id);
-                else onDeleteFolder(pendingDelete.id);
-                setPendingDelete(null);
+              confirm={{
+                label: pendingDelete.kind === "chat" ? t("sidebar.delete") : t("sidebar.deleteFolder"),
+                danger: true,
+                run: () => {
+                  if (pendingDelete.kind === "chat") onDeleteConversation(pendingDelete.id);
+                  else onDeleteFolder(pendingDelete.id);
+                  setPendingDelete(null);
+                },
               }}
-            />
+            >
+              {pendingDelete.kind === "chat" ? t("sidebar.confirmDeleteChatHint") : t("sidebar.confirmDeleteFolderHint")}
+            </AlertDialog>
           )}
 
           {/* Account + settings + glitch report at bottom */}
@@ -959,52 +978,5 @@ export function Sidebar({
           />
       </div>
     </aside>
-  );
-}
-
-/** "Delete X?" with Cancel / Delete. Escape cancels; Cancel has focus, so Enter doesn't delete by accident. */
-function ConfirmDeleteDialog({
-  title, hint, confirmLabel, cancelLabel, onConfirm, onCancel,
-}: {
-  title: string; hint: string; confirmLabel: string; cancelLabel: string; onConfirm: () => void; onCancel: () => void;
-}) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40" onMouseDown={onCancel}>
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-delete-title"
-        aria-describedby="confirm-delete-hint"
-        className="w-[340px] rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-xl"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <h2 id="confirm-delete-title" className="text-[13px] font-medium text-[var(--m-text)]">{title}</h2>
-        <p id="confirm-delete-hint" className="mt-1.5 text-[12px] leading-4 text-[var(--m-text-muted)]">{hint}</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            ref={cancelRef}
-            type="button"
-            className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)]"
-            onClick={onCancel}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className="rounded-md bg-red-700 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-red-800"
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

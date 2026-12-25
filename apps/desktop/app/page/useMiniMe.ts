@@ -1,5 +1,6 @@
+import type { useDrafts } from "./useDrafts";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import type { AgentMessage, AgentSafetyProfile, Conversation, ConversationMode, ImageAttachment, WorkspaceFile } from "@/types";
+import type { AgentMessage, AgentSafetyProfile, Conversation, ConversationMode, WorkspaceFile } from "@/types";
 import { createConversation, createConversationWithMode } from "@/lib/storage";
 import { getWakeWordOn } from "@/lib/voice/wakeSetting";
 import { isWorkspaceTrusted, setWorkspaceTrusted } from "@/lib/workspaceTrust";
@@ -94,8 +95,7 @@ interface MiniMeHandoffArgs {
   activeConversationId: string | null;
   setActiveConversationId: Setter<string | null>;
   activeMode: ConversationMode;
-  setAgentInput: Setter<string>;
-  setAgentAttachments: Setter<ImageAttachment[]>;
+  updateDraft: ReturnType<typeof useDrafts>["updateDraft"];
   agentMessagesByConvRef: MutableRefObject<Map<string, AgentMessage[]>>;
   lastAgentConvIdRef: MutableRefObject<string | null>;
   agentStreamLoadMessagesRef: MutableRefObject<AgentStream["loadMessages"]>;
@@ -125,8 +125,7 @@ export function useMiniMeHandoff({
   activeConversationId,
   setActiveConversationId,
   activeMode,
-  setAgentInput,
-  setAgentAttachments,
+  updateDraft,
   agentMessagesByConvRef,
   lastAgentConvIdRef,
   agentStreamLoadMessagesRef,
@@ -184,8 +183,6 @@ export function useMiniMeHandoff({
           queueSiteOpen({ convId: agentConv.id, root, gate: "run" });
           setConversations((prev) => [...prev, agentConv]);
           setActiveConversationId(agentConv.id);
-          setAgentInput("");
-          setAgentAttachments([]);
           return { ok: true };
         }
         // Back to the Agent conversation already on that folder (one per
@@ -220,8 +217,6 @@ export function useMiniMeHandoff({
           setConversations((prev) => [...prev, agentConv]);
           setActiveConversationId(agentConv.id);
         }
-        setAgentInput("");
-        setAgentAttachments([]);
         return { ok: true };
       }
       if (payload?.mode === "agent") {
@@ -231,8 +226,7 @@ export function useMiniMeHandoff({
         const agentConv = createConversationWithMode("New agent", "agent");
         setConversations((prev) => [...prev, agentConv]);
         setActiveConversationId(agentConv.id);
-        setAgentInput(request);
-        setAgentAttachments([]);
+        updateDraft(agentConv.id, (draft) => ({ ...draft, text: request }));
         return { ok: true };
       }
       const firstUser = messages.find((m) => m.role === "user")?.content ?? "Mini Me";
@@ -341,7 +335,7 @@ export function useMiniMeHandoff({
     pendingAutostartRef.current = null;
     if (decision === "fallback") {
       // Never over what the user has typed meanwhile.
-      setAgentInput((current) => current || pending.prompt);
+      updateDraft(pending.convId, (draft) => (draft.text ? draft : { ...draft, text: pending.prompt }));
     } else if (decision === "send") {
       autoRenameConversation(pending.convId, pending.prompt);
       void agentStreamSend(pending.prompt);

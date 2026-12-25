@@ -1,7 +1,7 @@
 "use client";
 
 import packageJson from "@/package.json";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import type {
   DocAttachment,
   Message,
@@ -60,15 +60,18 @@ import { useConversationPersistence } from "@/app/page/useConversationPersistenc
 import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
 import { useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
 import { useChatSend } from "@/app/page/useChatSend";
+import { draftIsEmpty, joinDrafts, useDrafts, type Draft } from "@/app/page/useDrafts";
+import { useMessageQueue, type QueuedMessage } from "@/app/page/useMessageQueue";
 import { useSlashCommands } from "@/app/page/useSlashCommands";
 import { PushToTalkContext } from "@/hooks/useHoldToTalk";
 import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
+
+const NO_QUEUE: QueuedMessage[] = [];
 
 export default function Home() {
   const [chatTokenUsage, setChatTokenUsage] = useState<TokenUsage>(zeroUsage("actual"));
   const [agentTokenUsage, setAgentTokenUsage] = useState<TokenUsage>(zeroUsage("estimated"));
 
-  const [input, setInput] = useState("");
   // Chat sends in flight, by conversation id — a slow reply in one
   // conversation mustn't lock the input in the others. The ref holds each
   // send's AbortController (and doubles as a synchronous double-send guard);
@@ -91,6 +94,9 @@ export default function Home() {
   const messages: Message[] = activeConversation?.messages ?? [];
   const activeMode: ConversationMode = activeConversation?.mode ?? "chat";
   const isLoading = activeConversationId !== null && loadingConvIds.has(activeConversationId);
+
+  // What's in the message box: text and files, kept for each conversation.
+  const { draft, setText, setAttachments, setDocs, updateDraft, dropDraft } = useDrafts(activeConversationId);
 
   // ─── Models (chat and agent each keep their own pick) ──────────────────────
   const {
@@ -152,15 +158,6 @@ export default function Home() {
     handleSaveMCPServers,
     handleSavePromptTemplates,
   } = useLibrarySettings();
-
-  // ─── Chat image attachments (cleared after each send) ──────────────────────
-  const [chatAttachments, setChatAttachments] = useState<ImageAttachment[]>([]);
-
-  // ─── Chat doc attachments (cleared after each send) ────────────────────────
-  const [chatDocs, setChatDocs] = useState<DocAttachment[]>([]);
-
-  // ─── Agent image attachments (cleared after each send) ─────────────────────
-  const [agentAttachments, setAgentAttachments] = useState<ImageAttachment[]>([]);
 
   // ─── Agent workspace ────────────────────────────────────────────────────────
   const folderChangeGuardRef = useRef<FolderChangeGuard | null>(null);
@@ -224,7 +221,6 @@ export default function Home() {
   const isAgentFileDirty = activeBuffer?.dirty ?? false;
   const selectedAgentFileError = activeBuffer?.error ?? null;
 
-  const [agentInput, setAgentInput] = useState("");
   const [agentTerminalOutput, setAgentTerminalOutput] = useState("");
   // Per-conversation agent threads, token usage and editor state.
   const agentSessionCache = useAgentSessionCache();
@@ -256,7 +252,7 @@ export default function Home() {
     };
   }, []);
 
-  // ─── Backup & restore (Settings → General → Your data) ──────────────────────
+  // ─── Backup & restore (Settings → Your data) ──────────────────────
   useBackupRestore({
     conversations,
     folders,
@@ -438,11 +434,7 @@ export default function Home() {
       setIsSpeakingNow(false);
     },
     (text) => {
-      if (activeMode === "agent") {
-        setAgentInput(text);
-      } else {
-        setInput(text);
-      }
+      setText(text);
     },
   );
 
@@ -572,8 +564,7 @@ export default function Home() {
     activeConversationId,
     setActiveConversationId,
     activeMode,
-    setAgentInput,
-    setAgentAttachments,
+    updateDraft,
     agentMessagesByConvRef,
     lastAgentConvIdRef,
     agentStreamLoadMessagesRef,
@@ -595,7 +586,7 @@ export default function Home() {
   // would open the mic twice, so say so instead. Turning it off always works.
   function requestToggleWakeWord() {
     if (!wakeEnabledNowRef.current && companionListensRef.current) {
-      const convId = ensureActiveConversation("voice");
+      const convId = ensureActiveConversation();
       addMessageToConversation(convId, createMessage("assistant", i18n.t("companion.wakeInMiniMe")));
       return;
     }
@@ -645,7 +636,7 @@ export default function Home() {
     try { sessionStorage.setItem("marven_greeted", "1"); } catch { /* best effort */ }
     hasGreetedRef.current = true;
     const tod = getGreeting();
-    const convId = ensureActiveConversation("greeting");
+    const convId = ensureActiveConversation();
     addMessageToConversation(convId, createMessage("assistant", greetingLine(tod, name)));
     speakReply(`${tod}, ${name}.`);
   }
@@ -657,7 +648,7 @@ export default function Home() {
     activeMode,
     messages,
     isLoading,
-    setInput,
+    setInput: setText,
     chatSendsRef,
     setLoadingConvIds,
     provider,
@@ -668,10 +659,10 @@ export default function Home() {
     userProfile,
     weather,
     customShortcuts,
-    chatAttachments,
-    setChatAttachments,
-    chatDocs,
-    setChatDocs,
+    chatAttachments: draft.attachments,
+    setChatAttachments: setAttachments,
+    chatDocs: draft.docs,
+    setChatDocs: setDocs,
     agentStreamIsRunning,
     agentStreamSend,
     pendingVersionsRef,
@@ -684,7 +675,57 @@ export default function Home() {
     autoRenameConversation,
     addChatTokens,
     speakReply,
+    onReplyFailed: (convId) => returnToBox(convId),
   });
+
+  // Messages written while a reply is coming. One for a chat that isn't shown
+  // goes to that chat's own model.
+  const giveBackDraft = useCallback(
+    (convId: string, message: Draft) => updateDraft(convId, (typed) => joinDrafts(message, typed)),
+    [updateDraft],
+  );
+  const { queues, enqueue, removeQueued, returnToBox } = useMessageQueue({
+    loadingConvIds,
+    giveBack: giveBackDraft,
+    send: async (convId, message) => {
+      const conv = conversationsRef.current.find((c) => c.id === convId);
+      if (!conv) return;
+      const own = convId !== activeConversationId && conv.provider && conv.model
+        ? { provider: conv.provider, model: conv.model, select: true }
+        : undefined;
+      const sent = await sendMessage(message.text, {
+        convId,
+        messagesOverride: conv.messages,
+        attachments: message.attachments,
+        docs: message.docs,
+        modelOverride: own,
+      });
+      if (!sent) giveBackDraft(convId, message);
+    },
+  });
+
+  function sendFromBox() {
+    // Files can go without a word: the message then asks to look at them.
+    const text = draft.text.trim() || (draftIsEmpty(draft) ? "" : i18n.t("input.attachedOnly"));
+    if (!text) return;
+    if (isLoading && activeConversationId) {
+      enqueue(activeConversationId, { ...draft, text });
+      updateDraft(activeConversationId, () => ({ text: "", attachments: [], docs: [] }));
+    } else {
+      void sendMessage(text);
+    }
+  }
+
+  function stopReply() {
+    if (activeConversationId) returnToBox(activeConversationId);
+    handleStopChat();
+  }
+
+  /** Sends to the agent shown; its first message names the session. */
+  function sendToAgent(text: string, opts?: Parameters<typeof agentStreamSend>[1]) {
+    if (activeConversationId) autoRenameConversation(activeConversationId, text);
+    return agentStreamSend(text, opts);
+  }
 
   // ── Voice command ref ──────────────────────────────────────────────────────
   sendVoiceCommandRef.current = (text: string) => {
@@ -694,12 +735,12 @@ export default function Home() {
     if (busy && isStopCommand(text)) {
       markVoiceCommand(text);
       if (activeMode === "agent") agentStreamStop();
-      else handleStopChat();
+      else stopReply();
       return;
     }
     if (activeMode === "agent" && !agentStreamIsRunning) {
       markVoiceCommand(text);
-      agentStreamSend(text);
+      void sendToAgent(text);
     } else if (activeMode === "chat" && !isLoading) {
       markVoiceCommand(text);
       sendMessage(text);
@@ -723,6 +764,8 @@ export default function Home() {
   }
 
   function handleDeleteConversation(id: string) {
+    removeQueued(id);
+    dropDraft(id);
     chatSendsRef.current.get(id)?.abort();
     // If the agent stream's thread belongs to this conversation, stop it and
     // drop ownership so the owner-keyed save/persist effects can't write the
@@ -831,7 +874,7 @@ export default function Home() {
         conversations={conversations}
         activeConversationId={activeConversationId}
         isLoading={isLoading}
-        input={input}
+        input={draft.text}
         provider={provider}
         models={models}
         selectedModel={selectedModel}
@@ -856,7 +899,7 @@ export default function Home() {
         isAgentFileLoading={isAgentFileLoading}
         isAgentFileDirty={isAgentFileDirty}
         agentMessages={agentStreamMessages}
-        agentInput={agentInput}
+        agentInput={draft.text}
         isAgentRunning={agentStreamIsRunning}
         agentError={agentStreamError}
         agentTerminalOutput={agentTerminalOutput}
@@ -868,21 +911,26 @@ export default function Home() {
         appVersion={packageJson.version}
         userName={userProfile?.name}
         userAvatar={userProfile?.avatar}
-        onAgentInputChange={setAgentInput}
-        onAgentSend={(opts) => { agentStreamSend(agentInput, { attachments: agentAttachments, mentions: opts?.mentions }); setAgentInput(""); setAgentAttachments([]); }}
+        onAgentInputChange={setText}
+        onAgentSend={(opts) => {
+          if (agentStreamIsRunning) return;
+          const text = draft.text.trim() || (draft.attachments.length > 0 || opts?.mentions?.length ? i18n.t("input.attachedOnly") : "");
+          if (!text) return;
+          void sendToAgent(text, { attachments: draft.attachments, mentions: opts?.mentions });
+          setText("");
+          setAttachments([]);
+        }}
         onAgentRunPrompt={(prompt) => {
           const text = prompt.trim();
           if (!text || agentStreamIsRunning) return;
-          setAgentInput("");
-          setAgentAttachments([]);
-          void agentStreamSend(text);
+          void sendToAgent(text);
         }}
         onAgentStop={agentStreamStop}
         onAgentSlashCommand={handleAgentSlashCommand}
         onOpenFolder={handleOpenFolder}
-        onInputChange={setInput}
-        onSend={() => sendMessage(input.trim())}
-        onStop={handleStopChat}
+        onInputChange={setText}
+        onSend={sendFromBox}
+        onStop={stopReply}
         onVoiceClick={startManualListen}
         onAgentVoiceClick={startManualListen}
         agentPlanMode={planMode}
@@ -904,6 +952,9 @@ export default function Home() {
         onRenameConversation={handleRenameConversation}
         onEditMessage={handleEditMessage}
         onRetryMessage={handleRetryMessage}
+        queuedMessages={(activeConversationId && queues[activeConversationId]) || NO_QUEUE}
+        onEditQueued={(id) => activeConversationId && returnToBox(activeConversationId, id)}
+        onRemoveQueued={(id) => activeConversationId && removeQueued(activeConversationId, id)}
         onSwitchVersion={handleSwitchVersion}
         onBranchFromMessage={handleBranchFromMessage}
         onSaveShortcuts={handleSaveShortcuts}
@@ -911,12 +962,12 @@ export default function Home() {
         mcpServers={mcpServers}
         onSaveTemplates={handleSavePromptTemplates}
         onSaveMCPServers={handleSaveMCPServers}
-        chatAttachments={chatAttachments}
-        onAttachmentsChange={setChatAttachments}
-        chatDocs={chatDocs}
-        onChatDocsChange={setChatDocs}
-        agentAttachments={agentAttachments}
-        onAgentAttachmentsChange={setAgentAttachments}
+        chatAttachments={draft.attachments}
+        onAttachmentsChange={setAttachments}
+        chatDocs={draft.docs}
+        onChatDocsChange={setDocs}
+        agentAttachments={draft.attachments}
+        onAgentAttachmentsChange={setAttachments}
         onSlashCommand={handleSlashCommand}
         onSelectAgentFile={(path) => {
           openFileTab(path);

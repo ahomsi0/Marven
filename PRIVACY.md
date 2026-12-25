@@ -98,7 +98,7 @@ touches.
 
 ### 6. Agent browsing
 
-Off by default. You turn it on in **Settings → General → "Let the agent use
+Off by default. You turn it on in **Settings → Agent → "Let the agent use
 the browser"**.
 
 - **What the agent's provider receives:** The text of the pages the agent

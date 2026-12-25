@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef, type ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { AIProvider, Message as ChatMessage } from "@/types";
 import { useT } from "@/lib/i18n";
 import { PROVIDER_LABELS, shortModelName } from "./ModelSelector";
 import { RetryModelMenu } from "./RetryModelMenu";
+import { ReplyMarkdown } from "./ReplyMarkdown";
+import { copyText } from "@/lib/copyText";
+import { opensUp } from "@/lib/menuFit";
 import { getSettingsCached } from "@/lib/settingsCache";
+import { openSettingsPage } from "@/lib/settingsNav";
 
 /** A ‹ n/m › switcher for an edited / retried message. */
 export interface MessageVersionSwitch {
@@ -23,6 +25,8 @@ interface MessageProps {
   onRetry?: () => void;                     // assistant messages only
   /** Regenerate this reply with another model (this reply only). */
   onRetryWith?: (provider: AIProvider, model: string) => void;
+  /** On a failed reply: switch the chat to another model and try again with it. */
+  onChangeModel?: (provider: AIProvider, model: string) => void;
   /** The selected chat model, listed first in "Retry with…". */
   currentProvider?: AIProvider;
   currentModel?: string;
@@ -30,6 +34,9 @@ interface MessageProps {
   onBranch?: () => void;
   version?: MessageVersionSwitch;
 }
+
+const ERROR_ACTION =
+  "rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1 text-[12px] text-[var(--m-text)] transition-colors hover:border-[var(--m-text-faint)] disabled:cursor-not-allowed disabled:opacity-40";
 
 function VersionSwitcher({ version, disabled }: { version: MessageVersionSwitch; disabled: boolean }) {
   const { t } = useT();
@@ -75,6 +82,7 @@ export function Message({
   onEdit,
   onRetry,
   onRetryWith,
+  onChangeModel,
   currentProvider,
   currentModel,
   onBranch,
@@ -85,6 +93,17 @@ export function Message({
   // Which dropdown is open from the hover action bar.
   const [menu, setMenu] = useState<"retry" | "more" | null>(null);
   const actionBarRef = useRef<HTMLDivElement>(null);
+  // Near the bottom of the conversation the menus open upward.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuUp, setMenuUp] = useState(false);
+  useLayoutEffect(() => {
+    const box = menuRef.current;
+    const button = box?.parentElement;
+    if (!menu || !box || !button) return;
+    const area = box.closest("main")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    setMenuUp(opensUp(button.getBoundingClientRect(), area, box.offsetHeight));
+  }, [menu]);
+  const menuSide = menuUp ? "bottom-full mb-1" : "top-full mt-1";
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(message.content);
@@ -125,26 +144,9 @@ export function Message({
   }, [disabled]);
 
   async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(message.content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Fallback for Electron clipboard permission issues
-      const ta = document.createElement("textarea");
-      ta.value = message.content;
-      ta.style.position = "fixed";
-      ta.style.left = "-9999px";
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      try {
-        document.execCommand("copy");
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      } catch { /* ignore */ }
-      document.body.removeChild(ta);
-    }
+    if (!(await copyText(message.content))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   }
 
   function handleEditSave() {
@@ -212,8 +214,9 @@ export function Message({
         {actionBtn(t("versions.moreActions"), () => setMenu((m) => (m ? null : "more")), <DotsIcon />)}
         {menu === "more" && (
           <div
+            ref={menuRef}
             role="menu"
-            className={`absolute top-full z-50 mt-1 min-w-[11rem] whitespace-nowrap rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] p-1 shadow-2xl ${isUser ? "end-0" : "start-0"}`}
+            className={`absolute ${menuSide} z-50 min-w-[11rem] whitespace-nowrap rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] p-1 shadow-2xl ${isUser ? "end-0" : "start-0"}`}
           >
             {canRetryWith && (
               <button type="button" role="menuitem" disabled={disabled} onClick={() => setMenu("retry")} className={itemClass}>
@@ -243,7 +246,7 @@ export function Message({
           </div>
         )}
         {menu === "retry" && onRetryWith && (
-          <div className="absolute start-0 top-full z-50 mt-1">
+          <div ref={menuRef} className={`absolute start-0 ${menuSide} z-50`}>
             <RetryModelMenu
               currentProvider={currentProvider}
               currentModel={currentModel}
@@ -279,7 +282,7 @@ export function Message({
     // transform); lift it while a dropdown is open so later messages can't cover it.
     <div className={`message-in group flex w-full ${isUser ? "justify-end" : "justify-start"} ${menu ? "relative z-20" : ""}`}>
       {isUser ? (
-        <div className="relative max-w-[88%] sm:max-w-[72%]">
+        <div className={`relative ${isEditing ? "w-full" : "max-w-[88%] sm:max-w-[72%]"}`}>
           {isEditing ? (
             /* ── Edit mode ── */
             <div className="flex flex-col gap-2">
@@ -292,7 +295,10 @@ export function Message({
                   if (e.key === "Escape") handleEditCancel();
                 }}
                 rows={3}
-                className="w-full resize-none rounded-xl border border-[var(--m-accent)]/40 bg-[var(--m-surface)] px-3 py-2 text-[13px] text-[var(--m-text)] leading-6 outline-none focus:border-[var(--m-accent)]/60"
+                aria-label={t("versions.edit")}
+                dir="auto"
+                // Grows with the text, up to half the window.
+                className="field-sizing-content max-h-[50vh] min-h-[5.5rem] w-full resize-none rounded-xl border border-[var(--m-accent)]/40 bg-[var(--m-surface)] px-3 py-2 text-[13px] text-[var(--m-text)] leading-6 outline-none focus:border-[var(--m-accent)]/60"
               />
               <div className="flex justify-end gap-2">
                 <button
@@ -370,6 +376,46 @@ export function Message({
             </>
           )}
         </div>
+      ) : message.error ? (
+        <div className="w-full rounded-lg border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3.5 py-3">
+          <p className="text-[13px] font-medium text-[var(--m-danger)]">{t("chat.replyFailed")}</p>
+          <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-5 text-[var(--m-text)]">{message.content}</p>
+          <div ref={actionBarRef} className="mt-2.5 flex flex-wrap items-center gap-2">
+            {onRetry && (
+              <button type="button" disabled={disabled} onClick={onRetry} className={ERROR_ACTION}>{t("chat.tryAgain")}</button>
+            )}
+            {onRetry && onChangeModel && (
+              <div className="relative">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === "retry"}
+                  onClick={() => setMenu((m) => (m ? null : "retry"))}
+                  className={ERROR_ACTION}
+                >
+                  {t("chat.changeModel")}
+                </button>
+                {menu === "retry" && (
+                  <div ref={menuRef} className={`absolute start-0 ${menuSide} z-50`}>
+                    <RetryModelMenu
+                      currentProvider={currentProvider}
+                      currentModel={currentModel}
+                      onPick={(p, m) => {
+                        setMenu(null);
+                        onChangeModel(p, m);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            {message.error === "key" && (
+              <button type="button" onClick={() => openSettingsPage({ page: "keys-ai" })} className={ERROR_ACTION}>{t("chat.checkKey")}</button>
+            )}
+            {version && <VersionSwitcher version={version} disabled={disabled} />}
+          </div>
+        </div>
       ) : (
         <div className="relative max-w-[100%]">
           <div className="rounded-xl px-1 py-1">
@@ -378,37 +424,7 @@ export function Message({
                 <span className="streaming-cursor" />
               ) : (
                 <div className="prose">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      a: ({ href, children }) => (
-                        <a
-                          href={href}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            if (!href?.trim()) return;
-                            let target = href.trim();
-                            try {
-                              target = new URL(target, typeof window !== "undefined" ? window.location.href : undefined).href;
-                            } catch {
-                              return;
-                            }
-                            const electron = (window as any).marvenElectron;
-                            if (electron?.openExternal) {
-                              void electron.openExternal(target, preferredBrowser).catch(() => {});
-                            } else {
-                              window.open(target, "_blank", "noopener,noreferrer");
-                            }
-                          }}
-                          className="underline decoration-[var(--m-accent)]/40 underline-offset-2 hover:decoration-[var(--m-accent)] cursor-pointer"
-                        >
-                          {children}
-                        </a>
-                      ),
-                    }}
-                  >
-                    {message.content}
-                  </ReactMarkdown>
+                  <ReplyMarkdown preferredBrowser={preferredBrowser}>{message.content}</ReplyMarkdown>
                   {message.isStreaming && (
                     <span className="streaming-cursor" />
                   )}

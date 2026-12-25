@@ -23,7 +23,12 @@ export const OPEN_SETTINGS_EVENT = "marven:open-settings";
 export const SETTINGS_PAGES = [
   "profile",
   "general",
+  "appearance",
+  "voice",
+  "agent",
+  "editor",
   "memory",
+  "data",
   "ai-backends",
   "keys-ai",
   "keys-voice",
@@ -39,6 +44,42 @@ export const SETTINGS_PAGES = [
 ] as const;
 
 export type SettingsRequestPage = (typeof SETTINGS_PAGES)[number];
+
+/**
+ * The settings on each page, as translation keys: what Settings' search and the
+ * command palette look through besides the page's own title and description.
+ */
+export const SETTINGS_TERMS: Partial<Record<SettingsRequestPage, string[]>> = {
+  general: ["general.systemPrompt"],
+  appearance: ["general.theme_dark", "general.theme_light", "general.theme_midnight", "general.theme_aurora"],
+  voice: [
+    "general.speechOutput", "general.voiceRecognition", "general.voiceLanguage", "general.customWakeWord",
+    "general.pushToTalk", "general.onDeviceModels", "general.voiceId",
+  ],
+  agent: [
+    "general.agentAccess", "general.agentBrowsing", "general.autoVerify", "general.verifyCommands", "general.autoFix",
+    "general.failover", "general.liteMode",
+  ],
+  editor: ["general.formatOnSave", "general.inlineCompletions", "general.indexing", "general.exclusions"],
+  data: ["general.yourData", "general.backupDownload", "general.backupRestore", "general.browsingData"],
+  browser: ["browser.searchEngine", "browser.openLinks"],
+  commands: ["commands.slash", "commands.natural"],
+};
+
+/** Pages matching what was typed, with the names of the settings on them that match. */
+export function searchSettings(
+  query: string,
+  pages: readonly SettingsRequestPage[],
+  tr: (key: string) => string,
+): { page: SettingsRequestPage; found: string[] }[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  return pages.flatMap((page) => {
+    const found = (SETTINGS_TERMS[page] ?? []).map((key) => tr(`settings.${key}`)).filter(has);
+    const own = `${tr(`settings.pages.${page}.title`)} ${tr(`settings.pages.${page}.description`)}`;
+    return found.length > 0 || has(own) ? [{ page, found }] : [];
+  });
+}
 
 export interface SettingsRequest {
   page: SettingsRequestPage;

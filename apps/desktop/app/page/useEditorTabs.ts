@@ -509,7 +509,7 @@ export function useEditorTabs({ workspaceRoot, workspaceFiles, readWorkspaceFile
     const epoch = editorEpochRef.current;
 
     // Format-on-save — only for known languages, and only if the user hasn't
-    // disabled it via Settings → General. Falls back to the original content
+    // disabled it via Settings → Editor. Falls back to the original content
     // if Prettier throws (syntax error, etc.).
     let content = buf.content;
     const ext = path.split(".").pop()?.toLowerCase() ?? "";
