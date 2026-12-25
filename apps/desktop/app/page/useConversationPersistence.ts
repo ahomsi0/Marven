@@ -1,3 +1,4 @@
+import i18n from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Conversation } from "@/types";
 import { saveConversations } from "@/lib/storage";
@@ -26,7 +27,7 @@ export function useConversationPersistence(conversations: Conversation[]) {
     const result = saveConversations(list);
     if (result.trimmed) {
       setStorageWarning(
-        "Storage is nearly full — image and document attachments won't be saved across restarts. Older conversations still persist as text.",
+        i18n.t("panels.storage.nearlyFull"),
       );
     }
   }, []);

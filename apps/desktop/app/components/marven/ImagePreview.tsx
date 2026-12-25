@@ -6,6 +6,7 @@
 // base64-encode through the JSON pipe).
 
 import { useEffect, useState } from "react";
+import i18n from "@/lib/i18n";
 
 interface ImagePreviewProps {
   path: string;
@@ -32,7 +33,7 @@ export function ImagePreview({ path, name, workspaceRoot }: ImagePreviewProps) {
     <div className="flex h-full w-full flex-col bg-[var(--m-bg)]">
       <div className="flex shrink-0 items-center gap-3 border-b border-[var(--m-border-subtle)] px-4 py-1.5 text-[12px] text-[var(--m-text-faint)]">
         <span className="font-mono">{name}</span>
-        {dims && <span className="font-mono">{dims.w} × {dims.h}px</span>}
+        {dims && <span dir="ltr" className="font-mono">{dims.w} × {dims.h}px</span>}
       </div>
       <div className="flex flex-1 items-center justify-center overflow-auto p-4">
         {error ? (
@@ -49,7 +50,7 @@ export function ImagePreview({ path, name, workspaceRoot }: ImagePreviewProps) {
               const img = e.currentTarget;
               setDims({ w: img.naturalWidth, h: img.naturalHeight });
             }}
-            onError={() => setError("Could not load image — is the file still on disk?")}
+            onError={() => setError(i18n.t("panels.image.loadFailed"))}
           />
         )}
       </div>

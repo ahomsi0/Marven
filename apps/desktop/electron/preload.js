@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     ipcRenderer.on('marven-workspace-file-event', handler);
     return () => ipcRenderer.removeListener('marven-workspace-file-event', handler);
   },
+  /** The last thing the updater reported, or null. */
+  getUpdateStatus: () => ipcRenderer.invoke('get-update-status'),
   onUpdateStatus: (cb) => {
     const handler = (_event, data) => cb(data);
     ipcRenderer.on('update-status', handler);

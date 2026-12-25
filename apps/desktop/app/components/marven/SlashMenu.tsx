@@ -1,27 +1,30 @@
 "use client";
 
 import type { PromptTemplate } from "@/types";
+import { useT } from "@/lib/i18n";
+import type panelsEn from "@/lib/i18n/panels.en";
 
 export interface SlashCommand {
   command: string;
-  description: string;
+  /** Its description, under `panels.slash.commands`. */
+  key: keyof typeof panelsEn.slash.commands;
 }
 
 // The first entry runs on "/" + Enter, so /clear comes last.
 export const SLASH_COMMANDS: SlashCommand[] = [
-  { command: "/new", description: "Start a new conversation" },
-  { command: "/shortcuts", description: "Open shortcuts manager" },
-  { command: "/help", description: "Show commands & tips" },
-  { command: "/voice", description: 'Toggle "Hey Marven" wake word' },
-  { command: "/speech", description: "Toggle text-to-speech" },
-  { command: "/briefing", description: "Morning briefing — time, weather & news" },
-  { command: "/clear", description: "Clear current conversation" },
+  { command: "/new", key: "new" },
+  { command: "/shortcuts", key: "shortcuts" },
+  { command: "/help", key: "help" },
+  { command: "/voice", key: "voice" },
+  { command: "/speech", key: "speech" },
+  { command: "/briefing", key: "briefing" },
+  { command: "/clear", key: "clear" },
 ];
 
 export const AGENT_SLASH_COMMANDS: SlashCommand[] = [
-  { command: "/refresh", description: "Refresh workspace file list" },
-  { command: "/help", description: "Show agent commands" },
-  { command: "/clear", description: "Clear agent conversation" },
+  { command: "/refresh", key: "refresh" },
+  { command: "/help", key: "agentHelp" },
+  { command: "/clear", key: "agentClear" },
 ];
 
 interface SlashMenuProps {
@@ -41,11 +44,12 @@ export function SlashMenu({
   onSelect,
   onSetActive,
 }: SlashMenuProps) {
+  const { t } = useT();
   const matchedBuiltins = commands.filter((c) =>
     c.command.slice(1).startsWith(query)
   );
-  const matchedTemplates = promptTemplates.filter((t) =>
-    t.trigger.startsWith(query)
+  const matchedTemplates = promptTemplates.filter((tmpl) =>
+    tmpl.trigger.startsWith(query)
   );
 
   const totalMatches = matchedBuiltins.length + matchedTemplates.length;
@@ -63,16 +67,16 @@ export function SlashMenu({
               i === activeIndex ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]/60"
             }`}
           >
-            <code className={`text-[13px] font-mono min-w-[100px] ${i === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+            <code dir="ltr" className={`text-start text-[13px] font-mono min-w-[100px] ${i === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
               {item.command}
             </code>
-            <span className="text-[12px] text-[var(--m-text-faint)]">{item.description}</span>
+            <span className="text-[12px] text-[var(--m-text-faint)]">{t(`panels.slash.commands.${item.key}`)}</span>
           </li>
         ))}
 
         {matchedBuiltins.length > 0 && matchedTemplates.length > 0 && (
           <li className="px-4 py-1 border-t border-[var(--m-border-subtle)]">
-            <span className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)]">Templates</span>
+            <span className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)]">{t("panels.slash.templates")}</span>
           </li>
         )}
 
@@ -87,7 +91,7 @@ export function SlashMenu({
                 globalIdx === activeIndex ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]/60"
               }`}
             >
-              <code className={`text-[13px] font-mono min-w-[100px] ${globalIdx === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+              <code dir="ltr" className={`text-start text-[13px] font-mono min-w-[100px] ${globalIdx === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
                 /{tmpl.trigger}
               </code>
               <span className="text-[12px] text-[var(--m-text-faint)]">
@@ -98,7 +102,7 @@ export function SlashMenu({
         })}
       </ul>
       <div className="border-t border-[var(--m-border-subtle)] px-4 py-1.5 text-[12px] text-[var(--m-text-faint)] tracking-wide">
-        ↑↓ navigate · Enter select · Esc cancel
+        {t("panels.slash.hint")}
       </div>
     </div>
   );

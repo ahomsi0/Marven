@@ -19,11 +19,11 @@ let currentAudio: HTMLAudioElement | null = null;
 let currentObjectUrl: string | null = null;
 // Fallback: Web Speech API utterance
 let currentUtterance: SpeechSynthesisUtterance | null = null;
-// Monotonic token — every call to speak() bumps it. If a fetch resolves
-// after a newer call has started, we drop its audio so two TTS plays can't
-// overlap (was causing the assistant to "speak twice" when two replies fired
-// in rapid succession).
+// Monotonic token — every call to speak() or stopSpeaking() bumps it. Speech
+// that was still being prepared then is dropped, so two replies can't overlap
+// and nothing starts talking after Stop.
 let speakToken = 0;
+let pendingRequest: AbortController | null = null;
 
 function cleanupAudio() {
   if (currentAudio) {
@@ -119,9 +119,11 @@ function speakFallback(text: string, onEnd?: () => void): void {
     finish();
   };
 
+  // The voices can take a while to load; a Stop in between cancels this too.
+  const token = speakToken;
   let started = false;
   const go = () => {
-    if (started || finished) return;
+    if (started || finished || token !== speakToken) return;
     started = true;
     const voice = pickVoice(text);
     if (voice) {
@@ -144,7 +146,7 @@ function speakFallback(text: string, onEnd?: () => void): void {
     window.speechSynthesis.addEventListener("voiceschanged", go, { once: true });
     // No voices ever arrive on some systems: don't leave the caller waiting.
     window.setTimeout(() => {
-      if (!started) finish();
+      if (!started && token === speakToken) finish();
     }, VOICES_WAIT_MS);
   }
 }
@@ -153,10 +155,8 @@ function speakFallback(text: string, onEnd?: () => void): void {
 export async function speak(text: string, onEnd?: () => void, opts?: { forceLang?: "ar" | "en" }): Promise<void> {
   if (typeof window === "undefined") return;
 
-  // Cancel whatever is playing AND invalidate any in-flight fetches.
-  cleanupAudio();
-  cleanupSpeechSynthesis();
-  const myToken = ++speakToken;
+  stopSpeaking();
+  const myToken = speakToken;
 
   const clean = cleanForSpeech(text);
   if (!clean) {
@@ -164,19 +164,21 @@ export async function speak(text: string, onEnd?: () => void, opts?: { forceLang
     return;
   }
   let fellBack = false;
+  const request = new AbortController();
+  pendingRequest = request;
 
   try {
     const res = await fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: clean, forceLang: opts?.forceLang }),
+      signal: request.signal,
     });
 
     if (!res.ok) throw new Error(`TTS API ${res.status}`);
 
     const blob = await res.blob();
-    // If another speak() was called while we were fetching, drop this audio
-    // entirely — playing it now would overlap with the newer reply.
+    // Stopped, or replaced by a newer reply, while this was loading.
     if (myToken !== speakToken) return;
 
     const url = URL.createObjectURL(blob);
@@ -209,7 +211,11 @@ export async function speak(text: string, onEnd?: () => void, opts?: { forceLang
 }
 
 // ─── Controls ─────────────────────────────────────────────────────────────────
+/** Ends speech, including speech that is still loading. The stopped speak()'s onEnd isn't called. */
 export function stopSpeaking(): void {
+  speakToken++;
+  pendingRequest?.abort();
+  pendingRequest = null;
   cleanupAudio();
   cleanupSpeechSynthesis();
 }

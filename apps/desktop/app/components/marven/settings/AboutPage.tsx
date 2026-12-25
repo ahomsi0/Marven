@@ -1,35 +1,17 @@
 "use client";
 
 import packageJson from "@/package.json";
+import type { UpdateInfo } from "@/hooks/useUpdateStatus";
 import { useT } from "@/lib/i18n";
 import { MarvenLogo } from "../MarvenLogo";
 import { ReportProblemPanel } from "../ReportProblemPanel";
 import { AboutLink } from "./AboutLink";
 
-export type UpdateStatus =
-  | "idle"
-  | "checking"
-  | "up-to-date"
-  | "available"
-  | "progress"
-  | "ready"
-  | "error";
-
-export interface UpdateInfo {
-  version?: string;
-  percent?: number;
-  transferred?: number;
-  total?: number;
-  bytesPerSecond?: number;
-  message?: string;
-}
-
 interface AboutPageProps {
   hasElectron: boolean;
   // Workspace included in the exported diagnostics, if any.
   workspaceRoot: string | null;
-  updateStatus: UpdateStatus;
-  updateInfo: UpdateInfo | null;
+  update: UpdateInfo;
   onCheckUpdates: () => void;
   onInstallUpdate: () => void;
   // "Report a problem" panel; owned by SettingsModal so a settings request can open it.
@@ -40,8 +22,7 @@ interface AboutPageProps {
 export function AboutPage({
   hasElectron,
   workspaceRoot,
-  updateStatus,
-  updateInfo,
+  update,
   onCheckUpdates,
   onInstallUpdate,
   reportOpen,
@@ -105,9 +86,9 @@ export function AboutPage({
               {tr("settings.about.updates")}
             </span>
           </div>
-          {(updateStatus === "idle" ||
-            updateStatus === "up-to-date" ||
-            updateStatus === "error") && (
+          {(update.type === "idle" ||
+            update.type === "up-to-date" ||
+            update.type === "error") && (
             <button
               type="button"
               onClick={onCheckUpdates}
@@ -119,60 +100,60 @@ export function AboutPage({
           )}
         </div>
 
-        {updateStatus === "idle" && (
+        {update.type === "idle" && (
           <p className="text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.about.autoCheck")}
           </p>
         )}
-        {updateStatus === "checking" && (
+        {update.type === "checking" && (
           <p className="text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.about.checking")}
           </p>
         )}
-        {updateStatus === "up-to-date" && (
+        {update.type === "up-to-date" && (
           <p className="text-[12px] text-[var(--m-text-muted)]">
             {tr("settings.about.upToDate")}
           </p>
         )}
-        {updateStatus === "error" && (
+        {update.type === "error" && (
           <p className="text-[12px] text-[var(--m-danger)] break-all">
-            {updateInfo?.message ?? tr("settings.about.failed")}
+            {update.message ?? tr("settings.about.failed")}
           </p>
         )}
 
-        {(updateStatus === "progress" || updateStatus === "available") && (
+        {(update.type === "progress" || update.type === "available") && (
           <div className="space-y-2">
             <div className="flex justify-between text-[12px] text-[var(--m-text-muted)]">
               <span>
-                {updateStatus === "available"
-                  ? tr("settings.about.starting", { version: updateInfo?.version })
-                  : tr("settings.about.downloading", { version: updateInfo?.version })}
+                {update.type === "available"
+                  ? tr("settings.about.starting", { version: update.version })
+                  : tr("settings.about.downloading", { version: update.version })}
               </span>
-              {updateStatus === "progress" && (
+              {update.type === "progress" && (
                 <span className="font-mono">
-                  {updateInfo?.percent ?? 0}%
+                  {update.percent ?? 0}%
                 </span>
               )}
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--m-surface-2)]">
               <div
                 className="h-full rounded-full bg-[var(--m-accent)] transition-all duration-300"
-                style={{ width: `${updateInfo?.percent ?? 0}%` }}
+                style={{ width: `${update.percent ?? 0}%` }}
               />
             </div>
-            {updateStatus === "progress" &&
-              updateInfo?.bytesPerSecond && (
+            {update.type === "progress" &&
+              update.bytesPerSecond && (
                 <div className="flex justify-between font-mono text-[12px] text-[var(--m-text-faint)]">
                   <span>
-                    {((updateInfo.transferred ?? 0) / 1024 / 1024).toFixed(
+                    {((update.transferred ?? 0) / 1024 / 1024).toFixed(
                       1
                     )}{" "}
                     /{" "}
-                    {((updateInfo.total ?? 0) / 1024 / 1024).toFixed(1)}{" "}
+                    {((update.total ?? 0) / 1024 / 1024).toFixed(1)}{" "}
                     MB
                   </span>
                   <span>
-                    {(updateInfo.bytesPerSecond / 1024 / 1024).toFixed(1)}{" "}
+                    {(update.bytesPerSecond / 1024 / 1024).toFixed(1)}{" "}
                     MB/s
                   </span>
                 </div>
@@ -180,10 +161,10 @@ export function AboutPage({
           </div>
         )}
 
-        {updateStatus === "ready" && (
+        {update.type === "ready" && (
           <div className="space-y-2">
             <p className="text-[12px] text-[var(--m-accent)]">
-              {tr("settings.about.ready", { version: updateInfo?.version })}
+              {tr("settings.about.ready", { version: update.version })}
             </p>
             <button
               type="button"

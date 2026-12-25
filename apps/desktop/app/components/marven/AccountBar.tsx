@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GearIcon, GlobeIcon, HelpCircleIcon, UserIcon } from "./Icons";
+import { DownloadIcon, GearIcon, GlobeIcon, HelpCircleIcon, UserIcon } from "./Icons";
 import { ProfileAvatar } from "./ProfileAvatar";
 import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { openSettingsPage } from "@/lib/settingsNav";
 import { REPO_URL } from "@/lib/glitchReport";
 import { useT } from "@/lib/i18n";
+import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { formatBinding, isMacPlatform, loadKeybindings } from "@/lib/keybindings";
 import { LanguageModal } from "./LanguageModal";
 
@@ -41,6 +42,7 @@ function openExternal(url: string) {
  * Sidebar footer: a flat row with your picture and name, which opens a short
  * menu (Profile, Settings, Language, help, with the release notes, privacy
  * policy and source links underneath), and a gear that opens Settings directly.
+ * A dot on the picture and a line in the menu say when an update is ready.
  */
 export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }: AccountBarProps) {
   const [open, setOpen] = useState(false);
@@ -48,6 +50,8 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
   const [settingsKey, setSettingsKey] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const { t } = useT();
+  const { update } = useUpdateStatus();
+  const updateReady = update.type === "ready";
 
   const name = userName?.trim() || t("account.you");
 
@@ -69,6 +73,14 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
     };
   }, [open]);
 
+  function openPage(page: "profile" | "about") {
+    setOpen(false);
+    // Open Settings the usual way (a window in chat mode, a tab in agent mode),
+    // then ask for the page: Settings picks the request up as it opens.
+    onOpenSettings();
+    openSettingsPage({ page });
+  }
+
   function openLink(url: string) {
     openExternal(url);
     setOpen(false);
@@ -82,16 +94,16 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
           role="menu"
           className="absolute bottom-full start-2 end-2 z-50 mb-1.5 rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-[5px] shadow-2xl"
         >
+          {updateReady && (
+            <button type="button" role="menuitem" onClick={() => openPage("about")} className={`${MENU_ITEM} font-medium`}>
+              <DownloadIcon className="h-[15px] w-[15px] shrink-0 text-[var(--m-accent)]" />
+              {t("account.updateTo", { version: update.version })}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              // Open Settings the usual way (a window in chat mode, a tab in agent mode),
-              // then ask for the Profile page: Settings picks the request up as it opens.
-              onOpenSettings();
-              openSettingsPage({ page: "profile" });
-            }}
+            onClick={() => openPage("profile")}
             className={MENU_ITEM}
           >
             <UserIcon className={MENU_ICON} />
@@ -145,13 +157,18 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={open}
-          aria-label={`${name} · ${t("account.menu")}`}
-          title={name}
+          aria-label={[name, t("account.menu"), updateReady && t("account.updateReady")].filter(Boolean).join(" · ")}
+          title={updateReady ? t("account.updateReady") : name}
           className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-[5px] text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]/50 ${
             open ? "bg-[var(--m-surface-3)]" : "hover:bg-[var(--m-surface-3)]"
           }`}
         >
-          <ProfileAvatar avatar={userAvatar} name={name} size={24} />
+          <span className="relative shrink-0">
+            <ProfileAvatar avatar={userAvatar} name={name} size={24} />
+            {updateReady && (
+              <span aria-hidden className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--m-surface)] bg-[var(--m-accent)]" />
+            )}
+          </span>
           <span className="truncate text-[13px] font-medium text-[var(--m-text)]">{name}</span>
         </button>
         <button

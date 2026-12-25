@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useT } from "@/lib/i18n";
+import i18n, { useT } from "@/lib/i18n";
 import { AlertDialog, DialogFileList } from "./AlertDialog";
 
 // Shape mirrors /api/workspace/search response.
@@ -61,7 +61,7 @@ function HighlightedLine({
   regex: boolean;
 }) {
   if (!query || regex) {
-    return <span className="truncate font-mono text-[12px] text-[var(--m-text)]">{text}</span>;
+    return <span dir="ltr" className="truncate font-mono text-[12px] text-[var(--m-text)]">{text}</span>;
   }
   const hay = caseSensitive ? text : text.toLowerCase();
   const needle = caseSensitive ? query : query.toLowerCase();
@@ -82,7 +82,7 @@ function HighlightedLine({
     if (needle.length === 0) break;
   }
   return (
-    <span className="truncate font-mono text-[12px] text-[var(--m-text)]">
+    <span dir="ltr" className="truncate font-mono text-[12px] text-[var(--m-text)]">
       {parts.map((part, idx) =>
         part.match ? (
           <mark key={idx} className="rounded-sm bg-[var(--m-accent)]/30 text-[var(--m-text)]">
@@ -159,7 +159,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
         .then(async (r) => {
           const data = (await r.json().catch(() => ({}))) as SearchResponse | SearchError;
           if (!r.ok) {
-            const msg = (data as SearchError).error ?? `Search failed (${r.status})`;
+            const msg = (data as SearchError).error ?? i18n.t("panels.search.failedStatus", { status: r.status });
             throw new Error(msg);
           }
           return data as SearchResponse;
@@ -178,7 +178,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
           // isn't a real error, just a cancellation.
           if (controller.signal.aborted) return;
           if (err instanceof DOMException && err.name === "AbortError") return;
-          const msg = err instanceof Error ? err.message : "Search failed";
+          const msg = err instanceof Error ? err.message : i18n.t("panels.search.failed");
           setError(msg);
           setResults([]);
           setTotalMatches(0);
@@ -281,17 +281,17 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
   }
 
   const statusText = useMemo(() => {
-    if (loading) return "Searching…";
+    if (loading) return t("panels.search.searching");
     if (error) return null;
     if (query.trim().length < 2) {
-      return "Type at least 2 characters to search.";
+      return t("panels.search.tooShort");
     }
-    if (results.length === 0) return "No matches.";
-    const filesLabel = results.length === 1 ? "file" : "files";
-    const matchesLabel = totalMatches === 1 ? "match" : "matches";
-    const suffix = truncated ? " (truncated)" : "";
-    return `Found ${totalMatches} ${matchesLabel} in ${results.length} ${filesLabel}${suffix}`;
-  }, [loading, error, query, results.length, totalMatches, truncated]);
+    if (results.length === 0) return t("panels.search.none");
+    return t(truncated ? "panels.search.foundTruncated" : "panels.search.found", {
+      matches: t("panels.search.foundMatches", { count: totalMatches }),
+      files: t("panels.search.foundFiles", { count: results.length }),
+    });
+  }, [loading, error, query, results.length, totalMatches, truncated, t]);
 
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
@@ -314,7 +314,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search files..."
+              placeholder={t("panels.search.placeholder")}
               className="flex-1 bg-transparent text-[12px] text-[var(--m-text)] placeholder:text-[var(--m-text-faint)] focus:outline-none"
               spellCheck={false}
               autoCorrect="off"
@@ -324,7 +324,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
           <button
             type="button"
             onClick={onClose}
-            title="Close (Esc)"
+            title={t("panels.shared.closeEsc")}
             className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
           >
             <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -337,7 +337,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
           <button
             type="button"
             onClick={() => setCaseSensitive((v) => !v)}
-            title="Case sensitive"
+            title={t("panels.search.caseSensitive")}
             className={`flex h-6 w-6 items-center justify-center rounded border text-[12px] font-mono transition-colors ${
               caseSensitive
                 ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
@@ -349,7 +349,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
           <button
             type="button"
             onClick={() => setRegex((v) => !v)}
-            title="Use regular expression"
+            title={t("panels.search.regex")}
             className={`flex h-6 w-6 items-center justify-center rounded border text-[12px] font-mono transition-colors ${
               regex
                 ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
@@ -364,7 +364,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
               setReplaceExpanded((v) => !v);
               if (!replaceExpanded) setTimeout(() => replaceInputRef.current?.focus(), 50);
             }}
-            title={replaceExpanded ? "Hide replace" : "Show replace"}
+            title={replaceExpanded ? t("panels.shared.hideReplace") : t("panels.shared.showReplace")}
             className={`flex h-5 w-5 items-center justify-center rounded text-[12px] transition-colors ${
               replaceExpanded
                 ? "bg-[var(--m-accent)]/20 text-[var(--m-accent)]"
@@ -381,7 +381,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
             <input
               ref={replaceInputRef}
               type="text"
-              placeholder="Replace with…"
+              placeholder={t("panels.search.replaceWith")}
               value={replaceQuery}
               onChange={(e) => { setReplaceQuery(e.target.value); setReplaceResult(null); }}
               className="flex-1 bg-transparent py-0.5 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none"
@@ -392,7 +392,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
               onClick={() => void askReplaceAll()}
               className="rounded border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-40"
             >
-              {replacing ? "…" : "Replace all"}
+              {replacing ? "…" : t("panels.search.replaceAll")}
             </button>
           </div>
         )}
@@ -451,7 +451,6 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
             ? file.matches
             : file.matches.slice(0, MATCHES_PER_FILE_PREVIEW);
           const hiddenCount = file.matches.length - visibleMatches.length;
-          const matchCountLabel = file.matches.length === 1 ? "match" : "matches";
           return (
             <div key={file.path} className="border-b border-[var(--m-border-subtle)]">
               <div className="group flex w-full items-center gap-1 px-2 py-1 transition-colors hover:bg-[var(--m-surface-3)]">
@@ -471,11 +470,11 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
                   <span className="flex-1 truncate font-mono text-[12px] text-[var(--m-text)]">
-                    {file.path}
+                    <bdi>{file.path}</bdi>
                   </span>
                 </button>
                 <span className="shrink-0 rounded-sm bg-[var(--m-surface-3)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)]">
-                  {file.matches.length} {matchCountLabel}
+                  {t("panels.search.matches", { count: file.matches.length })}
                 </span>
                 {replaceExpanded && (
                   <button
@@ -483,9 +482,9 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                     disabled={replacing}
                     onClick={() => void replaceIn(replaceRequest(), [file.path])}
                     className="ml-1 rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)] group-hover:opacity-100 group-focus-within:opacity-100"
-                    title="Replace in this file"
+                    title={t("panels.search.replaceInFile")}
                   >
-                    Replace
+                    {t("replace.confirm")}
                   </button>
                 )}
               </div>
@@ -515,7 +514,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                       onClick={() => showAllMatches(file.path)}
                       className="ml-6 mt-0.5 rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
                     >
-                      +{hiddenCount} more
+                      {t("panels.search.more", { n: hiddenCount })}
                     </button>
                   )}
                 </div>

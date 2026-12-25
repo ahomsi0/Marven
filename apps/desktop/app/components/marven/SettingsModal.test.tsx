@@ -208,3 +208,18 @@ it("Reindex now needs an open folder, and says why indexing failed", async () =>
   expect(calls).toContain("/api/index/run-full");
   expect(box.querySelector("[role=alert]")!.textContent).toContain("Cannot reach Ollama");
 });
+
+it("asks before clearing the browser's history and sign-ins", async () => {
+  const clearBrowsingData = vi.fn(async () => true);
+  Object.assign((window as never as { marvenElectron: object }).marvenElectron, { browser: { clearBrowsingData } });
+  await act(async () => root.render(null));
+  await render();
+  await go("data");
+  await act(async () => button("Clear browsing data").click());
+  expect(clearBrowsingData).not.toHaveBeenCalled();
+  await act(async () => button("Cancel").click());
+  await act(async () => button("Clear browsing data").click());
+  await act(async () => button("Clear them").click());
+  expect(clearBrowsingData).toHaveBeenCalledTimes(1);
+  expect(button("Cleared")).toBeDefined();
+});

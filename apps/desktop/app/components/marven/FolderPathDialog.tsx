@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 
 interface FolderPathDialogProps {
@@ -12,13 +13,15 @@ interface FolderPathDialogProps {
 /** Asks for a folder path to open as the workspace (when there's no native folder picker). */
 export function FolderPathDialog({ value, onChange, onSubmit, onCancel }: FolderPathDialogProps) {
   useOverlayGuard();
+  const { t } = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div role="dialog" aria-modal="true" aria-labelledby="folder-path-label" className="w-[480px] max-w-[calc(100vw-2rem)] rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-2xl">
-        <p id="folder-path-label" className="mb-3 text-[12px] text-[var(--m-text-muted)]">Enter the full folder path to open as workspace:</p>
+        <p id="folder-path-label" className="mb-3 text-[12px] text-[var(--m-text-muted)]">{t("panels.folderPath.prompt")}</p>
         <input
           autoFocus
           type="text"
+          dir="ltr"
           aria-labelledby="folder-path-label"
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -35,14 +38,14 @@ export function FolderPathDialog({ value, onChange, onSubmit, onCancel }: Folder
             onClick={onCancel}
             className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
             onClick={onSubmit}
             className="rounded-md bg-[var(--m-accent)]/10 border border-[var(--m-accent)]/30 px-3 py-1.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
           >
-            Open
+            {t("panels.folderPath.open")}
           </button>
         </div>
       </div>

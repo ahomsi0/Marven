@@ -1,4 +1,5 @@
 import type en from "./en";
+import panelsAr from "./panels.ar";
 import settingsAr from "./settings.ar";
 
 // Every key in en.ts, with the same nesting. Extra keys are allowed so Arabic
@@ -14,6 +15,15 @@ const ar: Shape<typeof en> = {
     save: "حفظ",
     saved: "تم الحفظ",
     dismiss: "إغلاق",
+  },
+  window: { minimize: "تصغير", maximize: "تكبير", close: "إغلاق" },
+  crash: {
+    title: "واجه Marven مشكلة",
+    body: "تعذّر عرض جزء من هذه النافذة. محادثاتك وإعداداتك محفوظة. أعد تحميل Marven للمتابعة.",
+    reload: "إعادة تحميل Marven",
+    copy: "نسخ التفاصيل",
+    part: "تعذّر عرض هذا الجزء.",
+    retry: "إعادة المحاولة",
   },
   access: {
     working: "Marven يعمل…",
@@ -104,6 +114,8 @@ const ar: Shape<typeof en> = {
     sourceCode: "الشيفرة المصدرية",
     profile: "الملف الشخصي",
     menu: "قائمة الحساب",
+    updateTo: "التحديث إلى الإصدار {{version}}",
+    updateReady: "يوجد تحديث جاهز",
   },
   glitch: {
     report: "الإبلاغ عن خلل",
@@ -498,6 +510,7 @@ const ar: Shape<typeof en> = {
     },
   },
   settings: settingsAr,
+  panels: panelsAr,
   agent: {
     mention: {
       title: "أضف إلى رسالتك",

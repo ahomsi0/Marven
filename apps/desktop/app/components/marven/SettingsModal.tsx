@@ -7,6 +7,7 @@ import type { Change } from "@/app/page/useLibrarySettings";
 import { useT } from "@/lib/i18n";
 import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useSavedFields } from "@/hooks/useSavedFields";
+import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { useOverlayGuard } from "@/lib/overlays";
 import { MemoryManager } from "./MemoryManager";
 import {
@@ -124,23 +125,7 @@ export function SettingsModal({
   const [preferredBrowser, setPreferredBrowser] = useState<string>("default");
 
   const [version, setVersion] = useState<string | null>(null);
-  const [updateStatus, setUpdateStatus] = useState<
-    | "idle"
-    | "checking"
-    | "up-to-date"
-    | "available"
-    | "progress"
-    | "ready"
-    | "error"
-  >("idle");
-  const [updateInfo, setUpdateInfo] = useState<{
-    version?: string;
-    percent?: number;
-    transferred?: number;
-    total?: number;
-    bytesPerSecond?: number;
-    message?: string;
-  } | null>(null);
+  const { update, check: handleCheckUpdates } = useUpdateStatus();
   const electron =
     typeof window !== "undefined" ? (window as any).marvenElectron : null;
 
@@ -182,13 +167,6 @@ export function SettingsModal({
       general.applySettings(s);
     });
     electron.getVersion().then(setVersion);
-    const unsub = electron.onUpdateStatus((data: any) => {
-      setUpdateStatus(data.type);
-      setUpdateInfo(data);
-    });
-    return () => {
-      unsub?.();
-    };
   }, [workspaceRoot]);
 
   // AI Backends state
@@ -232,13 +210,6 @@ export function SettingsModal({
     setPreferredBrowser(choice);
     if (!electron) return;
     await electron.saveSettings({ preferredBrowser: choice });
-  }
-
-  async function handleCheckUpdates() {
-    if (!electron) return;
-    setUpdateStatus("checking");
-    setUpdateInfo(null);
-    await electron.checkForUpdates();
   }
 
   // ─── Page content renderer ───────────────────────────────────────────────
@@ -336,8 +307,7 @@ export function SettingsModal({
           <AboutPage
             hasElectron={!!electron}
             workspaceRoot={workspaceRoot}
-            updateStatus={updateStatus}
-            updateInfo={updateInfo}
+            update={update}
             onCheckUpdates={handleCheckUpdates}
             onInstallUpdate={() => electron?.installUpdate()}
             reportOpen={reportOpen}

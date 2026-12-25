@@ -88,4 +88,12 @@ describe("DiffPanel", () => {
     expect(host!.textContent).toContain("-zero");
     expect(button("Undo turn")).toBeUndefined();
   });
+
+  it("says so when a file is too large to show", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.startsWith("/api/agent/checkpoints?")
+      ? { turns: [{ id: "t1", startedAt: Date.now(), running: false, files: [{ path: "/ws/big.txt", before: "<too large to snapshot>" }] }] }
+      : { content: "now small" })));
+    await mount();
+    expect(host!.textContent).toContain("file too large to show");
+  });
 });

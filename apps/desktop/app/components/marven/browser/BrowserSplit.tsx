@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
+import { ErrorBoundary } from "../ErrorBoundary";
 import { BrowserPanel } from "./BrowserPanel";
 
 const BROWSER_WIDTH_KEY = "marven-browser-width";
@@ -123,7 +124,9 @@ export function BrowserSplit({ open, expanded, onToggleExpand, onClose, children
           }
           style={expanded || width === null ? undefined : { width, maxWidth: `calc(100% - ${BROWSER_MIN_WIDTH}px)` }}
         >
-          <BrowserPanel expanded={expanded} resizing={resizing} onToggleExpand={onToggleExpand} onClose={onClose} />
+          <ErrorBoundary fill>
+            <BrowserPanel expanded={expanded} resizing={resizing} onToggleExpand={onToggleExpand} onClose={onClose} />
+          </ErrorBoundary>
         </aside>
       )}
     </div>

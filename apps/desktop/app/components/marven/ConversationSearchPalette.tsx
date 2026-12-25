@@ -6,6 +6,7 @@
 // palette so the two don't have to fight over the same shortcut.
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 import type { Conversation } from "@/types";
 
@@ -53,6 +54,7 @@ export function ConversationSearchPalette({
   onJump,
 }: ConversationSearchPaletteProps) {
   useOverlayGuard();
+  const { t } = useT();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,7 +77,7 @@ export function ConversationSearchPalette({
         const { snippet, match } = buildSnippet(content, matchIdx, q.length);
         hits.push({
           convId: conv.id,
-          convName: conv.name || "Untitled",
+          convName: conv.name,
           convMode: conv.mode ?? "chat",
           messageId: msg.id,
           role: msg.role,
@@ -147,11 +149,15 @@ export function ConversationSearchPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search across all conversations…"
+            placeholder={t("panels.conversations.placeholder")}
             className="flex-1 bg-transparent font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)]"
           />
           <span className="ml-2 text-[12px] text-[var(--m-text-faint)]">
-            {query.trim().length < 2 ? "" : `${results.length}${results.length >= MAX_RESULTS ? "+" : ""} result${results.length === 1 ? "" : "s"}`}
+            {query.trim().length < 2
+              ? ""
+              : results.length >= MAX_RESULTS
+              ? t("panels.conversations.resultsCapped", { n: results.length })
+              : t("panels.conversations.results", { count: results.length })}
           </span>
         </div>
 
@@ -159,11 +165,11 @@ export function ConversationSearchPalette({
         <div ref={listRef} className="max-h-[440px] overflow-y-auto">
           {query.trim().length < 2 ? (
             <div className="px-4 py-8 text-center font-mono text-[12px] text-[var(--m-text-faint)]">
-              Type at least 2 characters to search your conversation history
+              {t("panels.conversations.tooShort")}
             </div>
           ) : results.length === 0 ? (
             <div className="px-4 py-8 text-center font-mono text-[12px] text-[var(--m-text-faint)]">
-              No messages match &ldquo;{query}&rdquo;
+              {t("panels.conversations.none", { query })}
             </div>
           ) : (
             results.map((hit, idx) => {
@@ -185,15 +191,15 @@ export function ConversationSearchPalette({
                       ? "border border-[var(--m-accent)]/30 text-[var(--m-accent)]"
                       : "border border-[var(--m-border)] text-[var(--m-text-faint)]"
                   }`}>
-                    {hit.convMode}
+                    {t(`panels.conversations.mode.${hit.convMode}`)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className={`flex items-center gap-2 truncate font-mono text-[12px] ${
                       isSelected ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"
                     }`}>
-                      <span className="truncate">{hit.convName}</span>
+                      <span className="truncate">{hit.convName || t("sidebar.untitled")}</span>
                       <span className="shrink-0 text-[var(--m-text-faint)]">•</span>
-                      <span className="shrink-0 text-[12px] text-[var(--m-text-faint)]">{hit.role}</span>
+                      <span className="shrink-0 text-[12px] text-[var(--m-text-faint)]">{t(`panels.conversations.role.${hit.role}`)}</span>
                     </div>
                     <div className="mt-0.5 truncate font-mono text-[12px] text-[var(--m-text-muted)]">
                       {hit.snippet.slice(0, hit.match.start)}
@@ -211,9 +217,9 @@ export function ConversationSearchPalette({
 
         {/* Footer hint */}
         <div className="border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-1 text-[12px] text-[var(--m-text-faint)] flex items-center gap-3">
-          <span><kbd className="font-mono">↑↓</kbd> navigate</span>
-          <span><kbd className="font-mono">↵</kbd> jump</span>
-          <span><kbd className="font-mono">esc</kbd> close</span>
+          <span><kbd className="font-mono">↑↓</kbd> {t("palette.navigate")}</span>
+          <span><kbd className="font-mono">↵</kbd> {t("panels.conversations.jump")}</span>
+          <span><kbd className="font-mono">esc</kbd> {t("palette.dismiss")}</span>
         </div>
       </div>
     </div>

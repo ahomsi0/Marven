@@ -1,5 +1,7 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
+
 interface StorageWarningBannerProps {
   message: string;
   onDismiss: () => void;
@@ -7,6 +9,7 @@ interface StorageWarningBannerProps {
 
 /** Bottom-of-window notice that localStorage is nearly full. */
 export function StorageWarningBanner({ message, onDismiss }: StorageWarningBannerProps) {
+  const { t } = useT();
   return (
     <div
       role="alert"
@@ -33,7 +36,7 @@ export function StorageWarningBanner({ message, onDismiss }: StorageWarningBanne
       <span>{message}</span>
       <button
         onClick={onDismiss}
-        aria-label="Dismiss storage warning"
+        aria-label={t("panels.storage.dismiss")}
         style={{
           background: "transparent",
           border: "none",

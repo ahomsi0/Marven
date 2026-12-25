@@ -2,6 +2,7 @@
 
 import type { Change } from "@/app/page/useLibrarySettings";
 import { useRef, useEffect, useCallback, useState, useMemo, type MutableRefObject, type ReactNode } from "react";
+import { Trans } from "react-i18next";
 import type { EditorTab, CustomShortcut, MCPServer, PromptTemplate, AIProvider, EditorProblem } from "@/types";
 import { SettingsModal } from "./SettingsModal";
 import { InlineEditPrompt } from "./InlineEditPrompt";
@@ -108,6 +109,7 @@ interface EditorPanelProps {
 // ── Preview pane ───────────────────────────────────────────────────────────────
 
 function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; workspaceRoot?: string; onClose?: () => void }) {
+  const { t } = useT();
   const [currentUrl, setCurrentUrl] = useState(url);
   const [inputUrl, setInputUrl] = useState(url);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -170,7 +172,7 @@ function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; w
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       {/* URL bar */}
       <div className="flex items-center gap-1.5 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-2 py-1.5">
-        <button type="button" onClick={refresh} title="Refresh" className="rounded p-1 text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]">
+        <button type="button" onClick={refresh} title={t("panels.shared.refresh")} className="rounded p-1 text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]">
           <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
           </svg>
@@ -183,7 +185,7 @@ function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; w
           onFocus={(e) => e.target.select()}
           className="flex-1 rounded border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] outline-none focus:border-[var(--m-text-faint)]"
         />
-        <button type="button" onClick={() => void openInBrowser()} title="Open in browser" className="rounded p-1 text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]">
+        <button type="button" onClick={() => void openInBrowser()} title={t("companion.preview.openInBrowser")} className="rounded p-1 text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]">
           <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
           </svg>
@@ -197,7 +199,7 @@ function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; w
         // Keep preview scripts functional, but give the document an opaque
         // origin so workspace HTML cannot read or mutate Marven's local APIs.
         sandbox="allow-scripts"
-        title="Preview"
+        title={t("agent.previewTab")}
       />
     </div>
   );
@@ -332,7 +334,7 @@ export function EditorPanel({
   // Side-by-side markdown preview is opt-in via a per-tab toggle so users
   // who want to edit the raw markdown can disable it.
   const [markdownPreview, setMarkdownPreview] = useState(true);
-  const projectName = workspaceRoot?.split("/").filter(Boolean).pop() ?? "workspace";
+  const projectName = workspaceRoot?.split("/").filter(Boolean).pop() ?? t("panels.shared.workspace");
   const activeTabForScroll =
     activeTabIndex >= 0 && activeTabIndex < openTabs.length ? openTabs[activeTabIndex] : null;
   const tabScrollRestore =
@@ -517,7 +519,7 @@ export function EditorPanel({
     ? "TypeScript"
     : ["js", "jsx"].includes(fileExt)
     ? "JavaScript"
-    : fileExt.toUpperCase() || "Plain Text";
+    : fileExt.toUpperCase() || t("panels.editor.plainText");
 
   const activeTab = activeTabIndex >= 0 && activeTabIndex < openTabs.length ? openTabs[activeTabIndex] : null;
   const isSettingsTabActive = activeTab?.kind === "settings";
@@ -548,9 +550,9 @@ export function EditorPanel({
               {openTabs.map((tab, i) => {
                 const isActive = i === activeTabIndex;
                 const label = tab.kind === "settings"
-                  ? "Settings"
+                  ? t("common.settings")
                   : tab.kind === "preview"
-                  ? (() => { try { return new URL(tab.url).hostname || "Preview"; } catch { return "Preview"; } })()
+                  ? (() => { try { return new URL(tab.url).hostname || t("agent.previewTab"); } catch { return t("agent.previewTab"); } })()
                   : tab.kind === "rest"
                   ? "REST"
                   : tab.path.split("/").pop() ?? tab.path;
@@ -605,7 +607,7 @@ export function EditorPanel({
                         ? "border-b-transparent bg-[var(--m-surface)]"
                         : "border-b-[var(--m-border)] bg-[var(--m-bg)] hover:bg-[var(--m-surface)]/50"
                     }`}
-                    title={tab.kind === "file" ? tab.path : tab.kind === "preview" ? tab.url : tab.kind === "rest" ? "REST Client" : "Settings"}
+                    title={tab.kind === "file" ? tab.path : tab.kind === "preview" ? tab.url : tab.kind === "rest" ? t("panels.editor.restClient") : t("common.settings")}
                   >
                     {/* Drop indicator — vertical gold line on left edge */}
                     {dragOverIndex === i && (
@@ -632,7 +634,7 @@ export function EditorPanel({
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); onCloseTab(i); }}
-                      aria-label={`Close ${label}`}
+                      aria-label={t("panels.editor.closeTab", { name: label })}
                       className="ml-1 flex h-4 w-4 items-center justify-center rounded text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-border)] hover:text-[var(--m-text)]"
                     >
                       <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -650,7 +652,7 @@ export function EditorPanel({
                     onClick={onSaveFile}
                     className="rounded border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
                   >
-                    Save
+                    {t("common.save")}
                   </button>
                 </div>
               )}
@@ -725,7 +727,7 @@ export function EditorPanel({
                 <button
                   type="button"
                   onClick={onToggleReplace}
-                  title={replaceVisible ? "Hide replace" : "Show replace"}
+                  title={replaceVisible ? t("panels.shared.hideReplace") : t("panels.shared.showReplace")}
                   className="rounded p-0.5 text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text-muted)]"
                 >
                   <svg className="h-3 w-3 transition-transform" style={{ transform: replaceVisible ? "rotate(90deg)" : "rotate(0deg)" }} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -747,7 +749,7 @@ export function EditorPanel({
                       closeFindAndReturnFocus();
                     }
                   }}
-                  placeholder="Find"
+                  placeholder={t("palette.agent.find")}
                   spellCheck={false}
                   className="w-48 rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
                 />
@@ -755,7 +757,7 @@ export function EditorPanel({
                   type="button"
                   onClick={goToPrev}
                   disabled={totalMatches === 0}
-                  title={`Previous match (Shift+Enter / ${keys("prev-match")})`}
+                  title={t("panels.editor.previousMatch", { keys: keys("prev-match") })}
                   className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:bg-transparent"
                 >
                   <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -766,7 +768,7 @@ export function EditorPanel({
                   type="button"
                   onClick={goToNext}
                   disabled={totalMatches === 0}
-                  title={`Next match (Enter / ${keys("next-match")})`}
+                  title={t("panels.editor.nextMatch", { keys: keys("next-match") })}
                   className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:bg-transparent"
                 >
                   <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -775,16 +777,16 @@ export function EditorPanel({
                 </button>
                 <span className="min-w-[64px] font-mono text-[12px] text-[var(--m-text-muted)] tabular-nums">
                   {totalMatches > 0
-                    ? `${activeMatch + 1} of ${totalMatches}`
+                    ? t("browser.findCount", { active: activeMatch + 1, total: totalMatches })
                     : findQuery
-                    ? "No matches"
+                    ? t("browser.findNone")
                     : ""}
                 </span>
 
                 <button
                   type="button"
                   onClick={closeFindAndReturnFocus}
-                  title="Close (Esc)"
+                  title={t("panels.shared.closeEsc")}
                   className="ml-auto rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                 >
                   <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -809,7 +811,7 @@ export function EditorPanel({
                         closeFindAndReturnFocus();
                       }
                     }}
-                    placeholder="Replace"
+                    placeholder={t("replace.confirm")}
                     spellCheck={false}
                     className="w-48 rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
                   />
@@ -817,19 +819,19 @@ export function EditorPanel({
                     type="button"
                     onClick={replaceOne}
                     disabled={totalMatches === 0}
-                    title="Replace current match"
+                    title={t("panels.editor.replaceCurrent")}
                     className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
                   >
-                    Replace
+                    {t("replace.confirm")}
                   </button>
                   <button
                     type="button"
                     onClick={replaceAll}
                     disabled={totalMatches === 0}
-                    title="Replace all matches"
+                    title={t("panels.editor.replaceAll")}
                     className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
                   >
-                    All
+                    {t("panels.editor.all")}
                   </button>
                 </div>
               )}
@@ -879,13 +881,13 @@ export function EditorPanel({
             <>
               {fileError && (
                 <div className="border-b border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-4 py-2 font-mono text-[12px] text-[var(--m-danger)]">
-                  File error: {fileError}
+                  {t("panels.editor.fileError", { error: fileError })}
                 </div>
               )}
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
                 {isFileLoading ? (
                   <div className="flex h-full w-full items-center justify-center font-mono text-[12px] text-[var(--m-text-faint)]">
-                    Loading…
+                    {t("palette.loading")}
                   </div>
                 ) : isImage ? (
                   <ImagePreview
@@ -939,7 +941,11 @@ export function EditorPanel({
                     editor area, dismisses after 3s. */}
                 {noSelectionHint && (
                   <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1 text-[12px] text-[var(--m-text-muted)] shadow-lg">
-                    Select code first, then press <kbd className="font-mono">{keys("inline-ai-edit")}</kbd>
+                    <Trans
+                      t={t}
+                      i18nKey="panels.editor.selectFirst"
+                      components={{ kbd: <kbd dir="ltr" className="font-mono">{keys("inline-ai-edit")}</kbd> }}
+                    />
                   </div>
                 )}
               </div>
@@ -977,9 +983,9 @@ export function EditorPanel({
                 )}
                 <div className="mt-2 space-y-0.5 text-[12px] text-[var(--m-text-muted)]">
                   {([
-                    onToggleChat ? { label: "Show chat", keys: keys("toggle-chat"), onClick: onToggleChat } : null,
-                    { label: "Show all commands", keys: keys("command-palette"), onClick: onCommandPalette },
-                    { label: "Toggle terminal", keys: keys("toggle-terminal"), onClick: onToggleTerminal },
+                    onToggleChat ? { label: t("panels.editor.showChat"), keys: keys("toggle-chat"), onClick: onToggleChat } : null,
+                    { label: t("panels.editor.showCommands"), keys: keys("command-palette"), onClick: onCommandPalette },
+                    { label: t("palette.agent.toggleTerminal"), keys: keys("toggle-terminal"), onClick: onToggleTerminal },
                   ].filter(Boolean) as { label: string; keys: string; onClick?: () => void }[]).map((row) => (
                     <button
                       key={row.label}
@@ -988,7 +994,7 @@ export function EditorPanel({
                       className="flex w-full items-center justify-between rounded-md px-2 py-1.5 transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                     >
                       <span>{row.label}</span>
-                      <kbd className="font-mono text-[12px] text-[var(--m-text-faint)]">{row.keys}</kbd>
+                      <kbd dir="ltr" className="font-mono text-[12px] text-[var(--m-text-faint)]">{row.keys}</kbd>
                     </button>
                   ))}
                 </div>
@@ -1012,9 +1018,9 @@ export function EditorPanel({
                   ? "border-[var(--m-accent)] text-[var(--m-text)]"
                   : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
               }`}
-              title="Terminal"
+              title={t("agent.terminal")}
             >
-              Terminal
+              {t("agent.terminal")}
             </button>
             <button
               type="button"
@@ -1024,15 +1030,15 @@ export function EditorPanel({
                   ? "border-[var(--m-accent)] text-[var(--m-text)]"
                   : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
               }`}
-              title="Problems"
+              title={t("panels.editor.problems")}
             >
-              Problems{problems.length > 0 ? ` (${problems.length})` : ""}
+              {t("panels.editor.problems")}{problems.length > 0 ? ` (${problems.length})` : ""}
             </button>
             <button
               type="button"
               onClick={onToggleTerminal}
-              aria-label="Close panel"
-              title="Close panel"
+              aria-label={t("agent.closePanel")}
+              title={t("agent.closePanel")}
               className="ms-auto flex h-5 w-5 self-center items-center justify-center rounded text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text-muted)]"
             >
               <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden>
@@ -1050,7 +1056,7 @@ export function EditorPanel({
                 />
               ) : (
                 <div className="flex h-full items-center justify-center px-3 py-2 font-mono text-[12px] text-[var(--m-text-faint)]">
-                  Open a workspace to use the terminal.
+                  {t("panels.editor.noTerminal")}
                 </div>
               )
             ) : (
@@ -1066,8 +1072,8 @@ export function EditorPanel({
       {/* Status bar — the bottom panel's toggles live here so it can always be reopened */}
       <div className="flex h-6 shrink-0 items-center gap-1 border-t border-[var(--m-border)] bg-[var(--m-bg)] px-1.5 text-[12px] text-[var(--m-text-muted)]">
         {([
-          { id: "terminal", label: "Terminal", d: "m5 8 4 4-4 4M12 16h7" },
-          { id: "problems", label: problems.length > 0 ? `Problems ${problems.length}` : "Problems", d: "M12 8v5M12 16.5v.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z" },
+          { id: "terminal", label: t("agent.terminal"), d: "m5 8 4 4-4 4M12 16h7" },
+          { id: "problems", label: t("panels.editor.problems") + (problems.length > 0 ? ` ${problems.length}` : ""), d: "M12 8v5M12 16.5v.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z" },
         ] as const).map(({ id, label, d }) => {
           const active = showTerminal && bottomTab === id;
           return (
@@ -1082,7 +1088,7 @@ export function EditorPanel({
                   if (!showTerminal) onToggleTerminal();
                 }
               }}
-              title={id === "terminal" ? `Toggle terminal (${keys("toggle-terminal")})` : "Toggle problems"}
+              title={id === "terminal" ? t("panels.editor.toggleTerminal", { keys: keys("toggle-terminal") }) : t("panels.editor.toggleProblems")}
               className={`flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] ${
                 active ? "text-[var(--m-text)]" : ""
               } ${id === "problems" && problems.length > 0 && !active ? "text-[var(--m-warn)]" : ""}`}
