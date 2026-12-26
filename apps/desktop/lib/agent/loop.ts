@@ -1,6 +1,7 @@
 import type { AgentEvent, ApprovalScope, BrowserAction, BrowserResult, BrowserToolName, ImageAttachment, InternalMessage, ToolDefinition } from "@/types";
 import { executeTool, assertSafePath, READ_FILE_OUTPUT_CAP, rememberScope, writeFileRefusal } from "./tools";
-import type { ProviderStepResult } from "./groq";
+import { sleep, type ProviderStepResult } from "./groq";
+import { isConnectionError } from "@/lib/chatStream";
 import { createHash } from "crypto";
 import { readFile, stat } from "fs/promises";
 import { registerApproval, registerScopedApproval } from "./approvals";
@@ -154,6 +155,15 @@ interface LoopOptions {
 /** Errors worth failing over for — transient capacity issues or a dead model. */
 const FAILOVER_ERROR_RE =
   /rate limit|usage limit|429|too many requests|overloaded|capacity|529|\b50[23]\b|model_not_found|does not exist|decommissioned|no longer available|not found|toolss?_not_supported/i;
+
+/** Waits before asking again after the connection dropped: Wi-Fi needs a few seconds after the computer wakes. */
+const RECONNECT_WAITS_MS = [2_000, 5_000, 15_000];
+
+/** The connection dropped or the network is away. Not a server that isn't running: waiting doesn't start it. */
+function isDroppedConnection(err: Error): boolean {
+  const { code, cause } = err as { code?: unknown; cause?: { code?: unknown } };
+  return isConnectionError(err) && (cause?.code ?? code) !== "ECONNREFUSED" && !err.message.includes("ECONNREFUSED");
+}
 
 /** Provider errors that mean the request was longer than the model accepts. */
 const CONTEXT_OVERFLOW_RE =
@@ -1025,6 +1035,8 @@ async function* runAgentLoopBody(
     // How often the provider said this step's request is too long: first the
     // older results are cut down, then the older steps are folded away.
     let overflows = 0;
+    // How often this step's request was sent again after the connection dropped.
+    let reconnects = 0;
     // Provider step with failover: on a recoverable provider error, walk the
     // failover plan (each switch is surfaced as a model_fallback event) before
     // giving up. A switch does not consume an iteration.
@@ -1054,6 +1066,12 @@ async function* runAgentLoopBody(
             continue;
           }
           if (foldOldSteps(history.length, 0)) continue;
+        }
+        const dropped = isDroppedConnection(failoverErr);
+        if (dropped && reconnects < RECONNECT_WAITS_MS.length) {
+          await sleep(RECONNECT_WAITS_MS[reconnects++], options.signal).catch(() => {});
+          if (stopped()) return;
+          continue;
         }
         const plan = options.failoverPlan;
         if (
@@ -1090,7 +1108,10 @@ async function* runAgentLoopBody(
           };
           return;
         }
-        yield { type: "error", code: "provider_error", message: err.message };
+        const message = dropped
+          ? `The connection to ${currentFrom} was lost, and trying again didn't help. Check your internet connection, then send "continue" to carry on from here.`
+          : err.message;
+        yield { type: "error", code: "provider_error", message };
         return;
       }
       // A misbehaving adapter must not crash the stream downstream.

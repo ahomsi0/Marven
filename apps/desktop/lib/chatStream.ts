@@ -98,7 +98,7 @@ function parseErrorBody(body: unknown): { message?: string; code?: string } {
   };
 }
 
-function isConnectionError(err: unknown): boolean {
+export function isConnectionError(err: unknown): boolean {
   const e = err as { name?: unknown; code?: unknown; cause?: { code?: unknown }; message?: unknown };
   const code = e?.cause?.code ?? e?.code;
   if (typeof code === "string" && CONNECTION_CODES.has(code)) return true;

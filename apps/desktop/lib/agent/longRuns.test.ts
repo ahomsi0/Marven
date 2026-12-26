@@ -133,6 +133,11 @@ describe("the task list", () => {
     expect(visibleTaskList(next, true)).toEqual([{ title: "A", status: "pending" }]);
     expect(visibleTaskList(next, false)).toEqual([{ title: "A", status: "pending" }]); // failed at once
     expect(visibleTaskList([...next, reply("4")], false)).toBeNull();
+    // Stopped at once by a limit, continued, then cut off after some steps.
+    const cutOff: AgentMessage = { id: "6", role: "assistant", content: "", toolCalls: [{ callId: "r", tool: "read_file", args: {}, status: "done" }] };
+    const again = [...next, { id: "4", role: "assistant" as const, content: "", toolCalls: [] }, user("5")];
+    expect(visibleTaskList(again, true)).toEqual([{ title: "A", status: "pending" }]);
+    expect(visibleTaskList([...again, cutOff], false)).toEqual([{ title: "A", status: "pending" }]);
     expect(visibleTaskList([user("1"), sentList("2", "done"), user("3")], true)).toBeNull();
     expect(visibleTaskList([], false)).toBeNull();
   });

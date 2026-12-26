@@ -79,19 +79,23 @@ export function lastTaskList(toolCalls: AgentMessage["toolCalls"]): AgentTask[] 
 
 /**
  * The list to show with a conversation: the latest turn's. While a new turn is
- * running and hasn't sent its own, or if it failed before doing anything, an
- * unfinished list from the turn before stays, so "continue" doesn't make it
- * vanish. After that it's out of date.
+ * running, or if it was cut off before it gave an answer, an unfinished list
+ * from the turn before stays, so "continue" doesn't make it vanish. After an
+ * answer it's out of date. Turns that did nothing (say, stopped at once by a
+ * used-up limit) don't count as the turn before.
  */
 export function visibleTaskList(messages: AgentMessage[], running: boolean): AgentTask[] | null {
-  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
-  const listIn = (part: AgentMessage[]) => lastTaskList(part.flatMap((m) => m.toolCalls ?? []));
-  const turn = messages.slice(lastUser + 1);
+  const turns: AgentMessage[][] = [[]];
+  for (const m of messages) {
+    if (m.role === "user") turns.push([]);
+    else turns[turns.length - 1].push(m);
+  }
+  const listIn = (turn: AgentMessage[]) => lastTaskList(turn.flatMap((m) => m.toolCalls ?? []));
+  const turn = turns.pop()!;
   const current = listIn(turn);
   if (current) return current.length > 0 ? current : null;
-  const didNothing = turn.every((m) => !m.content && !m.toolCalls?.length);
-  if (!(running || didNothing) || lastUser <= 0) return null;
-  const before = messages.slice(0, lastUser);
-  const previous = listIn(before.slice(before.map((m) => m.role).lastIndexOf("user") + 1));
+  if (!running && turn.some((m) => m.content.trim())) return null;
+  const before = turns.reverse().find((t) => t.some((m) => m.content.trim() || m.toolCalls?.length));
+  const previous = before ? listIn(before) : null;
   return previous?.some((t) => t.status !== "done") ? previous : null;
 }

@@ -148,3 +148,43 @@ describe("runAgentLoop failover", () => {
     expect(stallPrompts).toBe(1);
   });
 });
+
+describe("a dropped connection", () => {
+  const opts = { messages: [{ role: "user", content: "hi" }] as InternalMessage[], tools: [echoTool], workspaceRoot: "/tmp", primaryLabel: "groq/gpt-oss" };
+  const drop = (code?: string) => Object.assign(new TypeError("fetch failed"), { cause: { code } });
+  const run = async (step: Step, signal?: AbortSignal) => {
+    vi.useFakeTimers();
+    try {
+      const events = collect(() => runAgentLoop({ ...opts, providerStep: step, signal }));
+      await vi.advanceTimersByTimeAsync(60_000);
+      return await events;
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("is tried again, and the run carries on", async () => {
+    const step = vi.fn().mockRejectedValueOnce(drop("ECONNRESET")).mockRejectedValueOnce(drop("ENOTFOUND")).mockResolvedValue({ type: "text", content: "back" });
+    const events = await run(step);
+    expect(step).toHaveBeenCalledTimes(3);
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+  });
+
+  it("says what happened when it stays away", async () => {
+    const step = vi.fn().mockRejectedValue(drop());
+    const error = (await run(step)).find((e) => e.type === "error");
+    expect(step).toHaveBeenCalledTimes(4);
+    expect(error).toMatchObject({ message: expect.stringMatching(/connection to groq\/gpt-oss was lost.*"continue"/) });
+  });
+
+  it("isn't retried for a server that isn't running, or after Stop", async () => {
+    const refused = vi.fn().mockRejectedValue(drop("ECONNREFUSED"));
+    expect((await run(refused)).some((e) => e.type === "error")).toBe(true);
+    expect(refused).toHaveBeenCalledTimes(1);
+
+    const stop = new AbortController();
+    const step = vi.fn().mockImplementation(async () => { setTimeout(() => stop.abort(), 500); throw drop(); });
+    expect((await run(step, stop.signal)).some((e) => e.type === "error")).toBe(false);
+    expect(step).toHaveBeenCalledTimes(1);
+  });
+});
