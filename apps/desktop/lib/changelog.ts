@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.33.0",
+    items: [
+      { tag: "new", label: "The agent can run on your own Claude Code. Turn on “Your Claude Code” in Settings, then pick it from the agent's model list. Marven still asks before every change" },
+      { tag: "new", label: "On bigger jobs, the agent keeps a task list you can follow above the message box" },
+      { tag: "imp", label: "The agent no longer stops after 20 steps. It pauses at 200, or sooner if it's going in circles" },
+      { tag: "imp", label: "When the connection drops, the agent tries again before giving up" },
+      { tag: "imp", label: "When a Groq limit is used up, Marven says which one and when you can try again" },
+      { tag: "fix", label: "The agent no longer asks you to approve edits that change nothing" },
+    ],
+  },
+  {
     version: "2.32.1",
     items: [
       { tag: "fix", label: "Stop cancels speech that is still loading, and Mini Me's bubble stays open until it has finished talking" },
