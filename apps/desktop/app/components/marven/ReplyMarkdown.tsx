@@ -7,6 +7,10 @@ import { CodeBlock } from "./CodeBlock";
 
 const PLUGINS = [remarkGfm];
 
+// Some models put thin or narrow spaces around file names. Marven's font draws
+// them so tight that the words look stuck together.
+const THIN_SPACES = /[\u2004-\u200a\u202f]/g;
+
 /**
  * A reply's markdown, in chat and in the agent: links open in the chosen browser,
  * code blocks can be copied. Only drawn again when its own text changes: reading
@@ -42,5 +46,5 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({ children, preferredBr
       </a>
     ),
   }), [preferredBrowser]);
-  return <ReactMarkdown remarkPlugins={PLUGINS} components={components}>{children}</ReactMarkdown>;
+  return <ReactMarkdown remarkPlugins={PLUGINS} components={components}>{children.replace(THIN_SPACES, " ")}</ReactMarkdown>;
 });

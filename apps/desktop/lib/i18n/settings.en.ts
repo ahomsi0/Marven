@@ -17,7 +17,7 @@ const settingsEn = {
   pages: {
     profile: { title: "Profile", description: "Your name and picture, as Marven shows them. Kept on this computer." },
     general: { title: "General", description: "What Marven is, and instructions for every chat." },
-    appearance: { title: "Appearance", description: "Theme and text size." },
+    appearance: { title: "Appearance", description: "Theme, agent layout and text size." },
     voice: { title: "Voice", description: "How Marven listens and speaks." },
     agent: { title: "Agent", description: "What the agent may do, and how it checks its work." },
     editor: { title: "Editor", description: "Formatting, suggestions as you type, and codebase indexing." },

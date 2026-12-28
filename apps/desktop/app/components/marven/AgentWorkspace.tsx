@@ -27,7 +27,8 @@ import { useBindingLabels } from "@/hooks/useBindingLabels";
 import { Splitter } from "./Splitter";
 import { useEditorShortcuts } from "@/hooks/useEditorShortcuts";
 import { SymbolOutline } from "./SymbolOutline";
-import { CHAT_MAX, CHAT_MIN, EDITOR_MIN, FILES_MAX, FILES_MIN, chatFitsBeside, fitPanes } from "@/lib/paneSizes";
+import { CHAT_MAX, CHAT_MIN, EDITOR_MIN, FILES_MAX, FILES_MIN, chatFitsBeside, fitPanes, fitSidePanel, sidePanelMin } from "@/lib/paneSizes";
+import { useAgentLayout } from "@/lib/agentLayout";
 import { lspClient } from "@/lib/editor/lspClient";
 import { absolutePathToFileUrl } from "@/lib/fileUrl";
 import { forgetWithUndo } from "@/lib/memoryApi";
@@ -374,6 +375,38 @@ interface AgentWorkspaceProps {
   onToggleBrowser?: () => void;
 }
 
+const viewButtonClass = (up: boolean) =>
+  `flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 transition-colors ${
+    up ? "bg-[var(--m-surface-3)] text-[var(--m-text)]" : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+  }`;
+
+/** An icon in the top bar that shows or hides a view; its name is in the tooltip. */
+function ViewButton({ label, hint, up, count = 0, onClick, children }: {
+  label: string;
+  /** Its keyboard shortcut. */
+  hint?: string;
+  up: boolean;
+  count?: number;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={up}
+      aria-label={count > 0 ? `${label} (${count})` : label}
+      title={hint ? `${label} · ${hint}` : label}
+      onClick={onClick}
+      className={viewButtonClass(up)}
+    >
+      <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
+        {children}
+      </svg>
+      {count > 0 && <span className="text-[12px] font-medium text-[var(--m-accent)]">{count}</span>}
+    </button>
+  );
+}
+
 export function AgentWorkspace({
   sidebarOpen = true,
   onOpenSidebar,
@@ -489,6 +522,15 @@ export function AgentWorkspace({
   });
   const [drawerView, setDrawerView] = useState<"code" | "diff">("code");
   const showDiff = drawerView === "diff";
+  // Chat first: the chat is the page and the workspace a panel beside it, so
+  // closing a view closes the panel instead of going back to the editor.
+  const chatFirst = useAgentLayout() === "chat-first";
+  const changesUp = drawerOpen && showDiff;
+  function closeChanges() {
+    if (chatFirst) setDrawerOpen(false);
+    else setDrawerView("code");
+  }
+  const toggleChanges = () => (changesUp ? closeChanges() : openDrawer("diff"));
   // The workspace view is up — showing the editor or, in its place, Changes.
   const codeMode = drawerOpen;
   // How the Editor view shares the screen: "hybrid" docks the agent chat beside
@@ -512,6 +554,8 @@ export function AgentWorkspace({
   function toggleTerminalView() {
     if (terminalPanelUp) {
       setShowTerminal(false);
+      // Nothing else to show: the panel was only there for the terminal.
+      if (chatFirst && !showDiff && activeTabIndex < 0) setDrawerOpen(false);
       return;
     }
     if (!drawerOpen) openDrawer("code");
@@ -782,7 +826,13 @@ export function AgentWorkspace({
     if (typeof window === "undefined") return 400;
     return Math.min(CHAT_MAX, Math.max(CHAT_MIN, Number(localStorage.getItem("marven-agent-chat-width") ?? 400) || 400));
   });
+  // Chat first: the side panel is what gets dragged. null: its default share.
+  const [panelWidth, setPanelWidth] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    return Number(localStorage.getItem("marven-agent-panel-width")) || null;
+  });
   const isChatDragging = useRef(false);
+  const sideMinRef = useRef(CHAT_MIN);
   const chatDragStartX = useRef(0);
   const chatDragStartWidth = useRef(0);
   const chatMaxRef = useRef(CHAT_MAX);
@@ -792,14 +842,17 @@ export function AgentWorkspace({
       if (!isChatDragging.current) return;
       const rtl = document.documentElement.dir === "rtl";
       const delta = rtl ? e.clientX - chatDragStartX.current : chatDragStartX.current - e.clientX;
-      setChatWidth(Math.min(chatMaxRef.current, Math.max(CHAT_MIN, chatDragStartWidth.current + delta)));
+      const width = Math.min(chatMaxRef.current, Math.max(sideMinRef.current, chatDragStartWidth.current + delta));
+      if (chatFirst) setPanelWidth(width);
+      else setChatWidth(width);
     }
     function onMouseUp() {
       if (!isChatDragging.current) return;
       isChatDragging.current = false;
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      localStorage.setItem("marven-agent-chat-width", String(chatWidth));
+      if (!chatFirst) localStorage.setItem("marven-agent-chat-width", String(chatWidth));
+      else if (panelWidth !== null) localStorage.setItem("marven-agent-panel-width", String(panelWidth));
     }
     document.addEventListener("mousemove", onMouseMove);
     document.addEventListener("mouseup", onMouseUp);
@@ -807,13 +860,13 @@ export function AgentWorkspace({
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
     };
-  }, [chatWidth]);
+  }, [chatWidth, panelWidth, chatFirst]);
 
   function startChatDrag(e: React.MouseEvent) {
     e.preventDefault();
     isChatDragging.current = true;
     chatDragStartX.current = e.clientX;
-    chatDragStartWidth.current = panes.chat ?? chatWidth;
+    chatDragStartWidth.current = side ? side.panel : panes.chat ?? chatWidth;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
   }
@@ -832,7 +885,10 @@ export function AgentWorkspace({
     observer.observe(panesEl);
     return () => observer.disconnect();
   }, [panesEl]);
-  const panes = fitPanes(
+  const side = chatFirst
+    ? fitSidePanel(panesWidth, { files: showExplorer && !showDiff ? explorerWidth : null, panel: panelWidth }, lastPane)
+    : null;
+  const panes = side ?? fitPanes(
     panesWidth,
     { files: showExplorer ? explorerWidth : null, chat: editorLayout === "hybrid" ? chatWidth : null },
     lastPane,
@@ -841,7 +897,10 @@ export function AgentWorkspace({
   const filesColumnUp = codeMode && panes.files !== null;
   if (panesWidth > 0) {
     explorerMaxRef.current = Math.max(FILES_MIN, Math.min(FILES_MAX, panesWidth - EDITOR_MIN - (panes.chat ?? 0)));
-    chatMaxRef.current = Math.max(CHAT_MIN, Math.min(CHAT_MAX, panesWidth - EDITOR_MIN - (panes.files ?? 0)));
+    sideMinRef.current = side ? sidePanelMin(panes.files) : CHAT_MIN;
+    chatMaxRef.current = side
+      ? panesWidth - CHAT_MIN
+      : Math.max(CHAT_MIN, Math.min(CHAT_MAX, panesWidth - EDITOR_MIN - (panes.files ?? 0)));
   }
 
   /** The conversation, beside the editor or, in a narrow window, instead of it. */
@@ -890,7 +949,8 @@ export function AgentWorkspace({
       // hide the conversation, so it opens in Hybrid for this time, and not at
       // all while the agent works in a window too narrow for both.
       if (!codeMode && editorLayout === "full") setEditorLayoutState("hybrid");
-      if (codeMode || !isRunning || chatFitsBeside(panesWidth)) openDrawer("code");
+      // In Chat first the agent never opens the panel by itself.
+      if (codeMode || !isRunning || (!chatFirst && chatFitsBeside(panesWidth))) openDrawer("code");
     }
     lastSelectedRef.current = selectedFilePath ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -985,7 +1045,7 @@ export function AgentWorkspace({
     { id: "vcs-panel", label: t("palette.agent.gitPanel"), keybinding: keys("git-panel"), action: () => toggleColumn("git") },
     { id: "workflow", label: t("palette.agent.workflow"), action: () => toggleColumn("workflow") },
     { id: "open-folder", label: t("palette.agent.openFolder"), action: onOpenFolder },
-    { id: "toggle-diff", label: t("palette.agent.toggleDiff"), action: () => openDrawer(drawerOpen && showDiff ? "code" : "diff") },
+    { id: "toggle-diff", label: t("palette.agent.toggleDiff"), action: toggleChanges },
     { id: "new-rest-request", label: t("palette.agent.newRestRequest"), action: openRest },
   ];
 
@@ -1182,7 +1242,7 @@ export function AgentWorkspace({
               bottomTab={editorBottomTab}
               onBottomTabChange={setEditorBottomTab}
               mainContent={
-                showDiff ? <DiffPanel checkpoints={checkpoints} workspaceRoot={workspaceRoot} onClose={() => setDrawerView("code")} /> : undefined
+                showDiff ? <DiffPanel checkpoints={checkpoints} workspaceRoot={workspaceRoot} onClose={closeChanges} /> : undefined
               }
               problems={lspProblems}
               onProblemSelect={handleProblemSelect}
@@ -1264,64 +1324,53 @@ export function AgentWorkspace({
 
         <div className="flex-1" />
 
-        {/* Workspace panel — editor, changes, terminal — as underline tabs */}
-        <div role="tablist" className="flex translate-y-px items-stretch self-stretch">
-        <button
-          type="button"
-          aria-pressed={filesTabUp}
+        {/* Editor, changes, terminal */}
+        <ViewButton
+          label={t("agent.files")}
+          up={filesTabUp}
           onClick={() => {
             if (filesTabUp) setDrawerOpen(false);
             // Files means the file tree, not whichever panel last took the column.
             else showColumn("files");
           }}
-          className={`flex h-full items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${filesTabUp ? "border-[var(--m-accent)] text-[var(--m-text)]" : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"}`}
         >
-          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-            <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
-            <path d="M14 3v5h5M10 12.5 8 14.5l2 2M14 12.5l2 2-2 2" />
-          </svg>
-          {t("agent.files")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={drawerOpen && showDiff}
-          onClick={() => openDrawer(drawerOpen && showDiff ? "code" : "diff")}
-          className={`flex h-full items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${drawerOpen && showDiff ? "border-[var(--m-accent)] text-[var(--m-text)]" : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"}`}
-        >
-          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-            <path d="M12 3v12M6 9h12M6 21h12" />
-          </svg>
-          {t("agent.changes")}
-          {checkpoints.length > 0 && (
-            <span className="rounded-sm bg-[var(--m-accent-soft)] px-1.5 text-[12px] font-medium text-[var(--m-accent)]">{checkpoints.length}</span>
-          )}
-        </button>
-        <button
-          type="button"
-          aria-pressed={terminalPanelUp}
-          onClick={toggleTerminalView}
-          className={`flex h-full items-center gap-1.5 border-b-2 px-2.5 text-[12px] font-medium transition-colors ${terminalPanelUp ? "border-[var(--m-accent)] text-[var(--m-text)]" : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"}`}
-        >
-          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-            <path d="m5 8 4 4-4 4M12 16h7" />
-          </svg>
-          {t("agent.terminal")}
-        </button>
-        </div>
+          <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
+          <path d="M14 3v5h5M10 12.5 8 14.5l2 2M14 12.5l2 2-2 2" />
+        </ViewButton>
+        <ViewButton label={t("agent.changes")} up={changesUp} count={checkpoints.length} onClick={toggleChanges}>
+          <path d="M12 3v12M6 9h12M6 21h12" />
+        </ViewButton>
+        <ViewButton label={t("agent.terminal")} hint={keys("toggle-terminal")} up={terminalPanelUp} onClick={toggleTerminalView}>
+          <path d="m5 8 4 4-4 4M12 16h7" />
+        </ViewButton>
 
-        {/* Editor layout toggle — chat docked beside the editor (Hybrid) or editor only (Full) */}
-        {codeMode && (
+        {/* Chat first: the side panel on or off. */}
+        {chatFirst && (
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            aria-pressed={drawerOpen}
+            title={t(drawerOpen ? "agentLayout.hidePanel" : "agentLayout.showPanel")}
+            aria-label={t(drawerOpen ? "agentLayout.hidePanel" : "agentLayout.showPanel")}
+            className={viewButtonClass(drawerOpen)}
+          >
+            <svg className="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
+              <path d="M4 5h16v14H4zM11 5v14" />
+            </svg>
+          </button>
+        )}
+
+        {/* Hybrid: chat docked beside the editor, or editor only */}
+        {!chatFirst && codeMode && (
           <button
             type="button"
             onClick={() => (chatDocked ? setEditorLayout("full") : showChat())}
             aria-pressed={chatDocked}
             title={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
             aria-label={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
-            className={`ms-1 flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--m-surface-2)] ${
-              chatDocked ? "text-[var(--m-text)]" : "text-[var(--m-text-faint)] hover:text-[var(--m-text)]"
-            }`}
+            className={viewButtonClass(chatDocked)}
           >
-            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
+            <svg className="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
               <path d="M4 5h16v14H4zM15 5v14" />
               {chatDocked && <path d="M15 5h5v14h-5z" fill="currentColor" fillOpacity={0.35} stroke="none" />}
             </svg>
@@ -1455,7 +1504,7 @@ export function AgentWorkspace({
                       <rect x="14" y="4" width="7" height="16" rx="1" />
                     </svg>
                   ),
-                  onClick: () => openDrawer(drawerOpen && showDiff ? "code" : "diff"),
+                  onClick: toggleChanges,
                 },
                 {
                   key: "terminal",
@@ -1576,7 +1625,34 @@ export function AgentWorkspace({
         <ApprovalBar action={waitingApproval} onReview={showChat} />
       )}
       <div ref={setPanesEl} className="flex min-h-0 flex-1 overflow-hidden">
-        {codeMode ? (
+        {side ? (
+          <>
+            {/* Chat first — the conversation stays where it is when the panel opens */}
+            {(!codeMode || panes.chat !== null) && <div className="min-h-0 min-w-0 flex-1">{agentPanel}</div>}
+            {codeMode && panes.chat !== null && (
+              <Splitter
+                label={t("agentLayout.resizePanel")}
+                value={side.panel}
+                min={sideMinRef.current}
+                max={chatMaxRef.current}
+                growsTowardStart
+                onChange={(next) => {
+                  setPanelWidth(next);
+                  localStorage.setItem("marven-agent-panel-width", String(next));
+                }}
+                onMouseDown={startChatDrag}
+              />
+            )}
+            {codeMode && (
+              <aside
+                className={`flex min-h-0 min-w-0 flex-col ${panes.chat !== null ? "shrink-0 border-s border-[var(--m-border)]" : "flex-1"}`}
+                style={panes.chat !== null ? { width: side.panel } : undefined}
+              >
+                {codeView}
+              </aside>
+            )}
+          </>
+        ) : codeMode ? (
           <>
             {/* Editor — takes the main space in both layouts */}
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">{codeView}</div>
