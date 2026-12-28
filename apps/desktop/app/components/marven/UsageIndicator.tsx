@@ -5,9 +5,10 @@
 // a faint ring whose stroke fills as the conversation consumes more of the
 // model's context window.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TokenUsage, AIProvider } from "@/types";
 import { useT } from "@/lib/i18n";
+import { PROVIDER_LABELS } from "./ModelSelector";
 
 interface UsageIndicatorProps {
   usage: TokenUsage;
@@ -22,8 +23,10 @@ interface UsageIndicatorProps {
 
 // Rough context-window sizes by model family. Used purely to drive the visual
 // fill — actual API limits vary slightly per checkpoint.
-function contextWindowFor(model: string): number {
+function contextWindowFor(provider: AIProvider, model: string): number {
   const m = model.toLowerCase();
+  // Claude Code's models go by short names: "opus", "sonnet", "haiku".
+  if (provider === "claudecode") return m.includes("haiku") ? 200_000 : 1_000_000;
   if (m.includes("claude-haiku-4")) return 200_000;
   if (m.includes("claude")) return 1_000_000;
   if (m.includes("gpt-oss")) return 131_072;
@@ -51,6 +54,9 @@ function formatTokens(n: number): string {
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
   return n.toString();
 }
+
+/** Space kept between the box and the window's edge, in pixels. */
+const EDGE = 8;
 
 export function UsageIndicator({ usage, provider, model, align = "right" }: UsageIndicatorProps) {
   const { t } = useT();
@@ -81,7 +87,25 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
     };
   }, [open]);
 
-  const ctxWindow = contextWindowFor(model);
+  // The ring's place depends on the names beside it, so the box can reach past
+  // the window's edge: move it back inside.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const el = popoverRef.current;
+      if (!el) return;
+      el.style.transform = "";
+      const { left, right } = el.getBoundingClientRect();
+      const over = right - (document.documentElement.clientWidth - EDGE);
+      const shift = Math.max(over > 0 ? -over : 0, EDGE - left);
+      if (over > 0 || left < EDGE) el.style.transform = `translateX(${shift}px)`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+
+  const ctxWindow = contextWindowFor(provider, model);
   // The fill is the size of the latest request, not the running total: every
   // message sends the earlier ones again, so the total only ever grows.
   // Missing for conversations saved before it was recorded.
@@ -135,7 +159,8 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
       {open && (
         <div
           ref={popoverRef}
-          className={`absolute bottom-full ${align === "left" ? "start-0" : "end-0"} z-40 mb-2 w-[240px] rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]`}
+          data-usage-popover
+          className={`absolute bottom-full ${align === "left" ? "start-0" : "end-0"} z-40 mb-2 w-[240px] max-w-[calc(100vw-16px)] rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]`}
         >
           <div className="mb-2 text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
             {t("usage.title")}
@@ -151,7 +176,7 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
           <div className="my-2.5 h-px bg-[var(--m-border-subtle)]" />
 
           <div className="space-y-1.5 text-[12px]">
-            <Row label={t("usage.provider")} value={provider} />
+            <Row label={t("usage.provider")} value={PROVIDER_LABELS[provider]} />
             <Row label={t("usage.model")} value={model || "—"} mono />
             <Row label={t("usage.context")} value={context === undefined ? "—" : `${formatTokens(context)} / ${formatTokens(ctxWindow)}`} />
           </div>
