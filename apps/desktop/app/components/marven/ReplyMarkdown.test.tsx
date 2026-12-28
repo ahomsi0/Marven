@@ -19,3 +19,11 @@ it("reads only the reply that changed while a new one streams in", async () => {
   expect(parsed.mock.calls.flat()).toEqual(["three"]);
   await act(async () => root.unmount());
 });
+
+it("reads the thin spaces some models write as normal ones", async () => {
+  const root = createRoot(document.createElement("div"));
+  parsed.mockClear();
+  await act(async () => root.render(createElement(ReplyMarkdown, { preferredBrowser: "default", children: "Open\u202findex.html\u202fin a\u2009browser" })));
+  expect(parsed.mock.calls.flat()).toEqual(["Open index.html in a browser"]);
+  await act(async () => root.unmount());
+});

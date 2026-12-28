@@ -8,6 +8,7 @@ import { useOverlayGuard } from "@/lib/overlays";
 import type { AIProvider } from "@/types";
 import type { LocalServer, LocalServerId } from "@/lib/localServers";
 import { KEY_PROVIDER_IDS, KEY_PROVIDERS, type KeyProvider } from "@/lib/providerKeys";
+import { AgentLayoutPicker } from "./AgentLayoutPicker";
 import { Dropdown } from "./Dropdown";
 import { PROVIDER_LABELS, shortModelName } from "./ModelSelector";
 import { SearchEnginePicker } from "./SearchEnginePicker";
@@ -23,7 +24,7 @@ interface SetupModalProps {
   onSave: (name: string, start: SetupStart | null) => void;
 }
 
-type Step = "welcome" | "backend" | "search" | "model" | "done";
+type Step = "welcome" | "backend" | "search" | "layout" | "model" | "done";
 
 const LOCAL_ROWS: { id: LocalServerId; address: string }[] = [
   { id: "ollama", address: "localhost:11434" },
@@ -48,7 +49,7 @@ async function turnOn(providers: AIProvider[], patch: Record<string, unknown> = 
 }
 
 /**
- * First-run onboarding. Four steps so a brand-new user lands in a usable
+ * First-run onboarding. Five steps so a brand-new user lands in a usable
  * state without poking around in Settings:
  *
  *   1. Name (kept short — sets userProfile so the rest of the app boots).
@@ -56,7 +57,8 @@ async function turnOn(providers: AIProvider[], patch: Record<string, unknown> = 
  *      through Marven's own server because LM Studio refuses the window.
  *   3. Search engine for the in-app browser (saved straight to settings;
  *      Brave is preselected).
- *   4. The model: what was found on this computer, and a place to add a key
+ *   4. How the agent's page is arranged: Hybrid (preselected) or Chat first.
+ *   5. The model: what was found on this computer, and a place to add a key
  *      for an online provider. Says which one Marven starts with, and where
  *      messages go with it.
  *
@@ -137,7 +139,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
       <div className="relative flex max-h-full w-full max-w-[460px] flex-col overflow-y-auto gap-6 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] px-8 py-9 text-[var(--m-text)] mx-4">
         {/* Step indicator */}
         <div className="flex items-center justify-center gap-1.5">
-          {(["welcome", "backend", "search", "model"] as Step[]).map((s) => (
+          {(["welcome", "backend", "search", "layout", "model"] as Step[]).map((s) => (
             <span
               key={s}
               className={`h-[3px] w-6 rounded-full transition-colors ${
@@ -244,6 +246,34 @@ export function SetupModal({ onSave }: SetupModalProps) {
             </div>
 
             <SearchEnginePicker />
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleFinish}
+                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
+              >
+                {t("setup.skip")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep("layout")}
+                className="flex-1 rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[13px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
+              >
+                {t("setup.next")}
+              </button>
+            </div>
+          </>
+        )}
+
+        {step === "layout" && (
+          <>
+            <div className="text-center">
+              <h1 className="text-[18px] font-semibold">{t("setup.layoutTitle")}</h1>
+              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">{t("setup.layoutBody")}</p>
+            </div>
+
+            <AgentLayoutPicker />
 
             <div className="flex gap-2">
               <button

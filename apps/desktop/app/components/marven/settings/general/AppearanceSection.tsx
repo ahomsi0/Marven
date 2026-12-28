@@ -4,6 +4,7 @@ import type { ThemeChoice } from "@/lib/theme";
 import { getStoredTheme } from "@/lib/theme";
 import { isMacPlatform } from "@/lib/keybindings";
 import { useT } from "@/lib/i18n";
+import { AgentLayoutPicker } from "../../AgentLayoutPicker";
 
 interface AppearanceSectionProps {
   theme: ThemeChoice;
@@ -141,7 +142,10 @@ export function AppearanceSection({ theme, setTheme }: AppearanceSectionProps) {
           );
         })}
       </div>
-      <p className="mt-3 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.textSizeHint", { mod: isMacPlatform() ? "⌘" : "Ctrl" })}</p>
+      <h3 className="mb-1 mt-6 text-[13px] font-medium text-[var(--m-text)]">{tr("agentLayout.title")}</h3>
+      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("agentLayout.body")}</p>
+      <AgentLayoutPicker />
+      <p className="mt-6 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.textSizeHint", { mod: isMacPlatform() ? "⌘" : "Ctrl" })}</p>
     </div>
   );
 }

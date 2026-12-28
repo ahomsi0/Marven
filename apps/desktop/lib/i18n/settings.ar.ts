@@ -18,7 +18,7 @@ const settingsAr = {
   pages: {
     profile: { title: "الملف الشخصي", description: "اسمك وصورتك كما يعرضهما Marven. يُحفظان على هذا الحاسوب." },
     general: { title: "عام", description: "ما هو Marven، وتعليمات تُضاف إلى كل محادثة." },
-    appearance: { title: "المظهر", description: "السمة وحجم النص." },
+    appearance: { title: "المظهر", description: "السمة وتخطيط الوكيل وحجم النص." },
     voice: { title: "الصوت", description: "كيف يستمع Marven وكيف يتكلم." },
     agent: { title: "الوكيل", description: "ما يُسمح للوكيل بفعله، وكيف يتحقق من عمله." },
     editor: { title: "المحرّر", description: "التنسيق، والاقتراحات أثناء الكتابة، وفهرسة الشيفرة." },

@@ -45,7 +45,7 @@ const type = (selector: string, value: string) => act(async () => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 });
 async function toBackends() { await type("input", "Sam"); await press("Continue"); }
-async function toModel() { await toBackends(); await press("Next"); await press("Next"); }
+async function toModel() { await toBackends(); await press("Next"); await press("Next"); await press("Next"); }
 
 it("starts with LM Studio when that's what's running, and shows it in the model menu", async () => {
   servers = [server("ollama", false), server("lmstudio", true, ["qwen"]), server("llamaserver", false)];
@@ -99,4 +99,17 @@ it("can be skipped with nothing set up", async () => {
   await toBackends();
   await press("Skip & explore");
   expect(onSave).toHaveBeenCalledWith("Sam", null);
+});
+
+it("asks how the agent's page should look, with Hybrid chosen until you pick", async () => {
+  localStorage.removeItem("marven-agent-layout");
+  await toBackends();
+  await press("Next");
+  await press("Next");
+  const chosen = () => box.querySelector('[role="radio"][aria-checked="true"]')!.textContent;
+  expect(chosen()).toContain("Hybrid");
+  await act(async () => [...box.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent!.startsWith("Chat first"))!.click());
+  expect(chosen()).toContain("Chat first");
+  expect(localStorage.getItem("marven-agent-layout")).toBe("chat-first");
+  localStorage.removeItem("marven-agent-layout");
 });
