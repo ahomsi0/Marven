@@ -59,7 +59,7 @@ export function useDeleteConversation(args: DeleteConversationArgs) {
       : agentEditorByConvRef.current.get(id);
     const unsent = [...(args.queues[id] ?? []), args.drafts[id]]
       .filter((d): d is Draft => !!d && !draftIsEmpty(d))
-      .map(({ text, attachments, docs }) => ({ text, attachments, docs }));
+      .map(({ text, attachments, docs, mentions }) => ({ text, attachments, docs, mentions }));
 
     args.removeQueued(id);
     args.dropDraft(id);

@@ -4,7 +4,7 @@ import { sleep, type ProviderStepResult } from "./groq";
 import { isConnectionError } from "@/lib/chatStream";
 import { createHash } from "crypto";
 import { readFile, stat } from "fs/promises";
-import { registerApproval, registerScopedApproval } from "./approvals";
+import { registerApproval, registerScopedApproval, type ScopedAnswer } from "./approvals";
 import { clipMiddle } from "./clip";
 import { registerBrowserCall } from "./browserBridge";
 import { browserSecretRefusal, isActingBrowserTool, isBrowserTool } from "./browserGate";
@@ -289,6 +289,8 @@ async function* runAgentLoopBody(
   // Hosts the user let browser_open load for the rest of this run. That covers
   // fetching too, but not acting on the page.
   const openApprovals = new Set<string>();
+  // Commands the user allowed for the rest of this run, each with its folder.
+  const commandApprovals = new Set<string>();
   const secrets = options.secrets ?? options.browser?.secrets ?? [];
   // The history message holding the latest screenshot; older ones lose their image.
   let lastScreenshot: { role: "user"; content: string; attachments?: ImageAttachment[] } | null = null;
@@ -333,16 +335,20 @@ async function* runAgentLoopBody(
   }
 
   // Shows an approval card and waits for the answer.
-  async function* requestApproval(
+  async function* requestScopedApproval(
     callId: string,
     tool: string,
     args: Record<string, unknown>,
     preview?: WritePreview,
-  ): AsyncGenerator<AgentEvent, boolean> {
+  ): AsyncGenerator<AgentEvent, ScopedAnswer> {
     yield { type: "pending_approval", callId, tool, args, ...(preview ? { preview } : {}) };
     return options._testApprovalResult !== undefined
-      ? options._testApprovalResult
-      : await registerApproval(callId, options.signal);
+      ? { accept: options._testApprovalResult, scope: options._testApprovalScope ?? "once" }
+      : await registerScopedApproval(callId, options.signal);
+  }
+
+  async function* requestApproval(...call: Parameters<typeof requestScopedApproval>): AsyncGenerator<AgentEvent, boolean> {
+    return (yield* requestScopedApproval(...call)).accept;
   }
 
   // Ends a call without running it.
@@ -646,14 +652,21 @@ async function* runAgentLoopBody(
           folder = String(args.cwd); // executeTool refuses it
         }
       }
-      const preview = infoPreview("command", [
-        `Run in ${showHidden(folder)}:`,
-        "",
-        ...showHidden(typeof args.command === "string" ? args.command : "").split("\n").map((line) => `  ${line}`),
-      ]);
-      if (!(yield* requestApproval(callId, tool, args, preview))) {
-        yield* refuse(callId, REJECTED);
-        return;
+      const command = typeof args.command === "string" ? args.command : "";
+      // Only the very same text in the same folder: "npm test" says nothing about "npm test && …".
+      const key = JSON.stringify([folder, command]);
+      if (!commandApprovals.has(key)) {
+        const preview = infoPreview("command", [
+          `Run in ${showHidden(folder)}:`,
+          "",
+          ...showHidden(command).split("\n").map((line) => `  ${line}`),
+        ]);
+        const answer = yield* requestScopedApproval(callId, tool, args, preview);
+        if (!answer.accept) {
+          yield* refuse(callId, REJECTED);
+          return;
+        }
+        if (answer.scope === "run") commandApprovals.add(key);
       }
     }
 

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDrafts, type Draft } from "./useDrafts";
-import { useMessageQueue, type QueuedMessage } from "./useMessageQueue";
+import { useAgentQueue, useMessageQueue, type QueuedMessage } from "./useMessageQueue";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -85,5 +85,35 @@ describe("messages written while a reply is coming", () => {
     expect(sent).toEqual([]);
     expect(returned).toEqual([["a", "one\n\ntwo"]]);
     expect(Object.keys(queue.queues)).toEqual(["b"]);
+  });
+});
+
+describe("messages written while the agent works", () => {
+  let queue: ReturnType<typeof useAgentQueue>;
+  let returned: Draft[];
+  function Harness() { queue = useAgentQueue((_id, m) => { returned.push(m); }); return null; }
+  beforeEach(() => {
+    returned = [];
+    act(() => root.render(createElement(Harness)));
+    act(() => { queue.enqueue("a", draft("one")); queue.enqueue("a", { ...draft("two"), mentions: [{ kind: "file", path: "a.ts" }] }); });
+  });
+
+  it("go out one for each run that went well", () => {
+    const send = vi.fn();
+    act(() => queue.onRunEnd("b", true, send));
+    expect(send).not.toHaveBeenCalled();
+    act(() => queue.onRunEnd("a", true, send));
+    expect(send.mock.calls.map(([m]) => m.text)).toEqual(["one"]);
+    act(() => queue.onRunEnd("a", true, send));
+    expect(send.mock.calls.map(([m]) => m.text)).toEqual(["one", "two"]);
+    expect(queue.queues).toEqual({});
+  });
+
+  it("go back into the box together, with what was added with @, when a run didn't", () => {
+    const send = vi.fn();
+    act(() => queue.onRunEnd("a", false, send));
+    expect(send).not.toHaveBeenCalled();
+    expect(returned).toEqual([{ ...draft("one\n\ntwo"), mentions: [{ kind: "file", path: "a.ts" }] }]);
+    expect(queue.queues).toEqual({});
   });
 });

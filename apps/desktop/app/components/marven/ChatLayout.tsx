@@ -95,7 +95,13 @@ interface ChatLayoutProps {
   userName?: string;
   userAvatar?: ProfileAvatar;
   onAgentInputChange: (v: string) => void;
-  onAgentSend: (opts?: { mentions?: import("@/types").Mention[] }) => void;
+  onAgentSend: () => void;
+  agentMentions?: import("@/types").Mention[];
+  onAgentMentionsChange: React.Dispatch<React.SetStateAction<import("@/types").Mention[]>>;
+  /** Messages waiting for the agent to finish. */
+  agentQueued: { id: string; text: string }[];
+  onEditAgentQueued: (id: string) => void;
+  onRemoveAgentQueued: (id: string) => void;
   onAgentRunPrompt?: (prompt: string) => void;
   onAgentStop: () => void;
   onAgentSlashCommand: (cmd: string) => void;
@@ -239,6 +245,11 @@ export function ChatLayout({
   userAvatar,
   onAgentInputChange,
   onAgentSend,
+  agentMentions,
+  onAgentMentionsChange,
+  agentQueued,
+  onEditAgentQueued,
+  onRemoveAgentQueued,
   onAgentRunPrompt,
   onAgentStop,
   onAgentSlashCommand,
@@ -785,6 +796,11 @@ export function ChatLayout({
                   onToggleWakeWord={onToggleWakeWord}
                   onInputChange={onAgentInputChange}
                   onSend={onAgentSend}
+                  mentions={agentMentions}
+                  onMentionsChange={onAgentMentionsChange}
+                  queued={agentQueued}
+                  onEditQueued={onEditAgentQueued}
+                  onRemoveQueued={onRemoveAgentQueued}
                   onRunAgentPrompt={onAgentRunPrompt}
                   onStop={onAgentStop}
                   onSlashCommand={onAgentSlashCommand}

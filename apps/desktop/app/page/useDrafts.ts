@@ -1,18 +1,20 @@
 import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
-import type { DocAttachment, ImageAttachment } from "@/types";
+import type { DocAttachment, ImageAttachment, Mention } from "@/types";
 
 /** What's in a conversation's message box and not sent yet. */
 export interface Draft {
   text: string;
   attachments: ImageAttachment[];
   docs: DocAttachment[];
+  /** What was added with @ (agents only). */
+  mentions?: Mention[];
 }
 
 const EMPTY: Draft = { text: "", attachments: [], docs: [] };
 /** Typed before any conversation exists. */
 const NONE = "";
 
-export const draftIsEmpty = (d: Draft) => !d.text.trim() && d.attachments.length === 0 && d.docs.length === 0;
+export const draftIsEmpty = (d: Draft) => !d.text.trim() && d.attachments.length === 0 && d.docs.length === 0 && !d.mentions?.length;
 
 /** Two unsent messages in one box: nothing of either is lost. */
 export function joinDrafts(a: Draft, b: Draft): Draft {
@@ -20,6 +22,7 @@ export function joinDrafts(a: Draft, b: Draft): Draft {
     text: [a.text, b.text].filter((text) => text.trim()).join("\n\n"),
     attachments: [...a.attachments, ...b.attachments],
     docs: [...a.docs, ...b.docs],
+    mentions: [...(a.mentions ?? []), ...(b.mentions ?? [])],
   };
 }
 
@@ -63,7 +66,11 @@ export function useDrafts(conversationId: string | null) {
   const setAttachments = useCallback((value: SetStateAction<ImageAttachment[]>) => setField("attachments", value), [setField]);
   const setDocs = useCallback((value: SetStateAction<DocAttachment[]>) => setField("docs", value), [setField]);
 
+  const setMentions = useCallback((value: SetStateAction<Mention[]>) => {
+    updateDraft(key, (draft) => ({ ...draft, mentions: typeof value === "function" ? value(draft.mentions ?? []) : value }));
+  }, [key, updateDraft]);
+
   const dropDraft = useCallback((id: string) => setDrafts(({ [id]: _dropped, ...rest }) => rest), []);
 
-  return { drafts, draft: drafts[key] ?? EMPTY, setText, setAttachments, setDocs, updateDraft, dropDraft };
+  return { drafts, draft: drafts[key] ?? EMPTY, setText, setAttachments, setDocs, setMentions, updateDraft, dropDraft };
 }

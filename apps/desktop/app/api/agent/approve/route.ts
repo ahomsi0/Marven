@@ -15,6 +15,6 @@ export async function POST(req: NextRequest) {
   if (!hasPending(callId)) {
     return NextResponse.json({ error: "No pending approval for that callId" }, { status: 404 });
   }
-  resolveApproval(callId, accept, body.scope === "site" ? "site" : "once");
+  resolveApproval(callId, accept, body.scope === "site" || body.scope === "run" ? body.scope : "once");
   return NextResponse.json({ ok: true });
 }

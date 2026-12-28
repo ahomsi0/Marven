@@ -254,7 +254,8 @@ export type BrowserResult =
   | { kind: "needs_approval"; approval: BrowserApprovalPreview }
   | { kind: "error"; text: string };
 
-export type ApprovalScope = "once" | "site";
+/** How far an approval reaches: this call, this site, or this exact command, the last two until the run ends. */
+export type ApprovalScope = "once" | "site" | "run";
 
 export type AgentEventType =
   | "tool_call"

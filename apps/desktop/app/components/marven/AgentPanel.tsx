@@ -11,6 +11,7 @@ import { AgentAccessMenu } from "./AgentAccessMenu";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { ToolCallCard } from "./ToolCallCard";
 import { AgentTaskList } from "./AgentTaskList";
+import { QueuedMessages } from "@/app/components/marven/QueuedMessages";
 import { TASK_LIST_TOOL, parseTaskList, visibleTaskList } from "@/lib/agent/taskList";
 import { SlashMenu, AGENT_SLASH_COMMANDS } from "./SlashMenu";
 import { ModelSelector } from "./ModelSelector";
@@ -32,7 +33,15 @@ interface AgentPanelProps {
   tokenUsage: TokenUsage;
   onModelSelect: (provider: AIProvider, model: string) => void;
   onInputChange: (value: string) => void;
-  onSend: (opts?: { mentions?: Mention[] }) => void;
+  /** While the agent works, this queues the message for after it. */
+  onSend: () => void;
+  /** What was added with @. */
+  mentions?: Mention[];
+  onMentionsChange: React.Dispatch<React.SetStateAction<Mention[]>>;
+  /** Messages waiting for the agent to finish. */
+  queued?: { id: string; text: string }[];
+  onEditQueued?: (id: string) => void;
+  onRemoveQueued?: (id: string) => void;
   onStop: () => void;
   onSlashCommand: (cmd: string) => void;
   workspaceFiles?: WorkspaceFile[];
@@ -81,6 +90,11 @@ export function AgentPanel({
   onModelSelect,
   onInputChange,
   onSend,
+  mentions = [],
+  onMentionsChange,
+  queued = [],
+  onEditQueued,
+  onRemoveQueued,
   onStop,
   onSlashCommand,
   onApproveToolCall,
@@ -115,8 +129,11 @@ export function AgentPanel({
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
 
+  // A command like /clear can't wait its turn: written while the agent works, it stays in the box.
+  const isCommand = AGENT_SLASH_COMMANDS.some((c) => c.command === input.trim());
+  const canSend = (!!input.trim() || mentions.length > 0 || !!attachments?.length) && !(isRunning && isCommand);
+
   // ── @-mention state ─────────────────────────────────────────────────────
-  const [mentions, setMentions] = useState<Mention[]>([]);
   const [mentionPopup, setMentionPopup] = useState<
     { anchor: { x: number; y: number }; query: string; trigger: { startOffset: number } } | null
   >(null);
@@ -152,7 +169,7 @@ export function AgentPanel({
 
   function pickMention(m: Mention) {
     replaceMentionText("");
-    setMentions((prev) => [...prev, m]);
+    onMentionsChange((prev) => [...prev, m]);
     setMentionPopup(null);
     textareaRef.current?.focus();
   }
@@ -210,15 +227,13 @@ export function AgentPanel({
       const ta = textareaRef.current;
       if (ta && ta.selectionStart === 0 && ta.selectionEnd === 0 && mentions.length > 0) {
         e.preventDefault();
-        setMentions((prev) => prev.slice(0, -1));
+        onMentionsChange((prev) => prev.slice(0, -1));
         return;
       }
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (isRunning || e.nativeEvent.isComposing) return; // written ahead: it stays in the box
-      onSend({ mentions });
-      setMentions([]);
+      if (canSend && !e.nativeEvent.isComposing) onSend();
     }
   }
 
@@ -432,6 +447,12 @@ export function AgentPanel({
           }}
           onDragOver={(e) => e.preventDefault()}
         >
+          <QueuedMessages
+            label={t("agent.queued")}
+            messages={queued}
+            onEdit={(id) => { onEditQueued?.(id); textareaRef.current?.focus(); }}
+            onRemove={onRemoveQueued}
+          />
           {attachments && attachments.length > 0 && (
             <div className="flex flex-wrap gap-2 border-b border-[var(--m-border-subtle)] px-2.5 py-2">
               {attachments.map((att, i) => (
@@ -454,7 +475,7 @@ export function AgentPanel({
                 <MentionChip
                   key={`${m.kind}-${i}`}
                   mention={m}
-                  onRemove={() => setMentions((prev) => prev.filter((_, j) => j !== i))}
+                  onRemove={() => onMentionsChange((prev) => prev.filter((_, j) => j !== i))}
                 />
               ))}
             </div>
@@ -577,7 +598,7 @@ export function AgentPanel({
                   </svg>
                 </button>
               </>
-              {isRunning ? (
+              {isRunning && (
                 <button
                   type="button"
                   onClick={onStop}
@@ -588,13 +609,14 @@ export function AgentPanel({
                     <rect x="5" y="5" width="14" height="14" rx="2" />
                   </svg>
                 </button>
-              ) : (
+              )}
+              {(!isRunning || canSend) && (
                 <button
                   type="button"
-                  onClick={() => { onSend({ mentions }); setMentions([]); }}
-                  disabled={!input.trim() && mentions.length === 0 && !attachments?.length}
-                  aria-label={t("input.send")}
-                  title={t("input.send")}
+                  onClick={onSend}
+                  disabled={!canSend}
+                  aria-label={t(isRunning ? "agent.sendNext" : "input.send")}
+                  title={t(isRunning ? "agent.sendNext" : "input.send")}
                   className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--m-accent)] text-[var(--m-bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--m-surface-3)] disabled:text-[var(--m-text-faint)]"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">

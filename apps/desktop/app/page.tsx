@@ -57,7 +57,7 @@ import { useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
 import { useChatSend } from "@/app/page/useChatSend";
 import { draftIsEmpty, joinDrafts, useDrafts, type Draft } from "@/app/page/useDrafts";
 import { useDeleteConversation } from "@/app/page/useDeleteConversation";
-import { useMessageQueue, type QueuedMessage } from "@/app/page/useMessageQueue";
+import { useAgentQueue, useMessageQueue, type QueuedMessage } from "@/app/page/useMessageQueue";
 import { useSlashCommands } from "@/app/page/useSlashCommands";
 import { PushToTalkContext } from "@/hooks/useHoldToTalk";
 import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
@@ -94,7 +94,12 @@ export default function Home() {
   const isLoading = activeConversationId !== null && loadingConvIds.has(activeConversationId);
 
   // What's in the message box: text and files, kept for each conversation.
-  const { drafts, draft, setText, setAttachments, setDocs, updateDraft, dropDraft } = useDrafts(activeConversationId);
+  const { drafts, draft, setText, setAttachments, setDocs, setMentions, updateDraft, dropDraft } = useDrafts(activeConversationId);
+  const giveBackDraft = useCallback(
+    (convId: string, message: Draft) => updateDraft(convId, (typed) => joinDrafts(message, typed)),
+    [updateDraft],
+  );
+  const agentQueue = useAgentQueue(giveBackDraft);
 
   // ─── Models (chat and agent each keep their own pick) ──────────────────────
   const {
@@ -313,6 +318,9 @@ export default function Home() {
     autoVerifyCommands: agentAutoVerifyCommands,
     autoFixEnabled: agentAutoFixEnabled,
     onUsage: (usage) => addAgentTokens(activeConversationId, usage),
+    onRunEnd: (convId, wentWell, send) => agentQueue.onRunEnd(convId, wentWell, ({ text, attachments, mentions }) => {
+      void send(text, { attachments, mentions });
+    }),
   });
   // For handlers registered once (Mini Me hand-offs) that need the current function.
   const agentStreamLoadMessagesRef = useRef(agentStreamLoadMessages);
@@ -680,10 +688,6 @@ export default function Home() {
 
   // Messages written while a reply is coming. One for a chat that isn't shown
   // goes to that chat's own model.
-  const giveBackDraft = useCallback(
-    (convId: string, message: Draft) => updateDraft(convId, (typed) => joinDrafts(message, typed)),
-    [updateDraft],
-  );
   const { queues, enqueue, removeQueued, returnToBox } = useMessageQueue({
     loadingConvIds,
     giveBack: giveBackDraft,
@@ -766,7 +770,10 @@ export default function Home() {
   const handleDeleteConversation = useDeleteConversation({
     conversations, setConversations, foldersRef,
     activeConversationId, activeConversationIdRef, setActiveConversationId,
-    chatSendsRef, queues, removeQueued, drafts, dropDraft, updateDraft,
+    chatSendsRef, drafts,
+    queues: { ...queues, ...agentQueue.queues },
+    removeQueued: (id) => { removeQueued(id); agentQueue.removeQueued(id); },
+    dropDraft, updateDraft,
     cache: agentSessionCache, agentStreamMessages, agentStreamStop,
     openTabs, activeTabIndex, fileBuffers,
   });
@@ -891,14 +898,21 @@ export default function Home() {
         userName={userProfile?.name}
         userAvatar={userProfile?.avatar}
         onAgentInputChange={setText}
-        onAgentSend={(opts) => {
-          if (agentStreamIsRunning) return;
-          const text = draft.text.trim() || (draft.attachments.length > 0 || opts?.mentions?.length ? i18n.t("input.attachedOnly") : "");
+        onAgentSend={() => {
+          const text = draft.text.trim() || (draft.attachments.length > 0 || draft.mentions?.length ? i18n.t("input.attachedOnly") : "");
           if (!text) return;
-          void sendToAgent(text, { attachments: draft.attachments, mentions: opts?.mentions });
+          if (!agentStreamIsRunning) void sendToAgent(text, { attachments: draft.attachments, mentions: draft.mentions });
+          else if (activeConversationId) agentQueue.enqueue(activeConversationId, { ...draft, text });
+          else return;
           setText("");
           setAttachments([]);
+          setMentions([]);
         }}
+        agentMentions={draft.mentions}
+        onAgentMentionsChange={setMentions}
+        agentQueued={(activeConversationId && agentQueue.queues[activeConversationId]) || NO_QUEUE}
+        onEditAgentQueued={(id) => activeConversationId && agentQueue.returnToBox(activeConversationId, id)}
+        onRemoveAgentQueued={(id) => activeConversationId && agentQueue.removeQueued(activeConversationId, id)}
         onAgentRunPrompt={(prompt) => {
           const text = prompt.trim();
           if (!text || agentStreamIsRunning) return;
