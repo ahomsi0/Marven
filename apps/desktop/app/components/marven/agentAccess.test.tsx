@@ -126,3 +126,23 @@ it("notifies once per approval, only when Marven isn't in front, without showing
   await wait("two");
   expect(shown).toHaveLength(2);
 });
+
+it("queues a message while the agent works, but not a command", () => {
+  const onSend = vi.fn();
+  const onEditQueued = vi.fn();
+  const sendNext = () => box.querySelector<HTMLButtonElement>('[aria-label="Send when the agent finishes"]');
+  const enter = () => act(() => void box.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  panel("trusted", [], { isRunning: true, onSend });
+  expect(sendNext()).toBeNull();
+  panel("trusted", [], { isRunning: true, onSend, input: "/clear" });
+  enter();
+  expect(sendNext()).toBeNull();
+  expect(onSend).not.toHaveBeenCalled();
+  panel("trusted", [], { isRunning: true, onSend, input: "then add tests", queued: [{ id: "q", text: "fix the README" }], onEditQueued });
+  enter();
+  act(() => sendNext()!.click());
+  expect(onSend).toHaveBeenCalledTimes(2);
+  expect(box.querySelector('[title="Stop agent"]')).not.toBeNull();
+  act(() => box.querySelector<HTMLButtonElement>('[aria-label="Put back in the box: fix the README"]')!.click());
+  expect(onEditQueued).toHaveBeenCalledWith("q");
+});

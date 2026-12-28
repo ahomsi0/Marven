@@ -273,11 +273,11 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
       )}
 
       {toolCall.tool !== "__plan__" && toolCall.status === "awaiting_approval" && !toolCall.browserApproval && (
-        <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 flex items-center justify-between gap-2">
+        <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[12px] text-[var(--m-accent)]">
             {t("approval.waiting")}
           </span>
-          <div className="flex gap-1.5">
+          <div className="ms-auto flex flex-wrap justify-end gap-1.5 whitespace-nowrap">
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, false); }}
@@ -292,6 +292,16 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
             >
               {t("approval.approve")}
             </button>
+            {tool === "run_command" && (
+              <button
+                type="button"
+                title={t("approval.approveRunHint")}
+                onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, true, "run"); }}
+                className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
+              >
+                {t("approval.approveRun")}
+              </button>
+            )}
           </div>
         </div>
       )}

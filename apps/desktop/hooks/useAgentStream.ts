@@ -70,7 +70,16 @@ interface UseAgentStreamOptions {
   autoFixEnabled?: boolean;
   safetyProfile?: AgentSafetyProfile;
   onUsage?: (usage: TokenUsage) => void;
+  /**
+   * A run is over and nothing follows it. `wentWell` is false when it was
+   * stopped, failed, or waits for the user (a plan, a read-only folder,
+   * failing checks). `send` starts the next turn in that same conversation
+   * with its own model and folder, whatever is shown now.
+   */
+  onRunEnd?: (conversationId: string, wentWell: boolean, send: AgentSend) => void;
 }
+
+type AgentSend = (prompt: string, opts?: { attachments?: ImageAttachment[]; mentions?: Mention[] }) => Promise<void>;
 
 export function useAgentStream({
   provider,
@@ -86,6 +95,7 @@ export function useAgentStream({
   autoFixEnabled = true,
   safetyProfile,
   onUsage,
+  onRunEnd,
 }: UseAgentStreamOptions) {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [isRunning, setIsRunning] = useState(false);
@@ -100,6 +110,10 @@ export function useAgentStream({
   // event handlers belonging to a superseded stream become no-ops instead of
   // writing into whatever conversation is now loaded.
   const streamGenRef = useRef(0);
+  // The conversation the latest run belongs to.
+  const runConvRef = useRef(conversationId);
+  const onRunEndRef = useRef(onRunEnd);
+  onRunEndRef.current = onRunEnd;
   const planPendingCallIdRef = useRef<string | null>(null);
   const planModeOverrideRef = useRef<boolean | null>(null);
   const lastPlanModeRef = useRef(false);
@@ -159,7 +173,16 @@ export function useAgentStream({
     const mentions = opts?.mentions;
     if (!prompt.trim() || isRunningRef.current) return;
     isRunningRef.current = true;
+    runConvRef.current = conversationId;
     const gen = ++streamGenRef.current;
+    // Called once this run has fully ended, unless a follow-up starts instead.
+    const announceEnd = (wentWell: boolean) => {
+      setTimeout(() => {
+        // Another turn started here in the meantime: its end counts.
+        if (!conversationId || (isRunningRef.current && runConvRef.current === conversationId)) return;
+        onRunEndRef.current?.(conversationId, wentWell && gen === streamGenRef.current, ownSendRef.current);
+      }, 0);
+    };
     setError(null);
     setIsRunning(true);
 
@@ -234,7 +257,10 @@ export function useAgentStream({
       }
       // Stopped or switched away while summarizing: don't start a stream
       // nobody will read (stop/loadMessages already reset the running flags).
-      if (gen !== streamGenRef.current) return;
+      if (gen !== streamGenRef.current) {
+        announceEnd(false);
+        return;
+      }
     }
 
     // History for the wire excludes the current turn — the stream route
@@ -265,6 +291,8 @@ export function useAgentStream({
     const rememberTextByCallId = new Map<string, string>();
     let wroteFiles = false;
     let streamHadError = false;
+    // The run ended with something only the user can answer.
+    let needsUser = false;
     let completionChars = 0;
     // Set when auto-verify failed and the agent should get another go.
     let nextAutoFix: { prompt: string; attempt: number } | null = null;
@@ -331,6 +359,7 @@ export function useAgentStream({
         if (event.type === "tool_result") {
           const tool = callIdToTool.get(event.callId);
           if (tool === "write_file" || tool === "apply_patch") wroteFiles = true;
+          if (event.blocked) needsUser = true;
           if (tool === "remember") {
             // "Remembered: …" toast with Undo / Manage (MemoryToast).
             const saved = parseRememberToolResult(event.output);
@@ -373,6 +402,7 @@ export function useAgentStream({
 
         if (event.type === "pending_approval") {
           if (event.tool === "__plan__") {
+            needsUser = true;
             planPendingCallIdRef.current = event.callId;
             updateLastAssistant((msg) => ({
               ...msg,
@@ -562,6 +592,7 @@ export function useAgentStream({
           }
 
           if (event.type === "error") {
+            streamHadError = true;
             setError(event.message);
             updateLastAssistant((msg) => ({
               ...msg,
@@ -572,6 +603,7 @@ export function useAgentStream({
           }
         });
 
+        if (verifyFailures.length > 0) needsUser = true;
         // Test-and-fix: give the failures back to the agent, up to the limit.
         if (verifyFailures.length > 0 && autoFixEnabled && !staleStream()) {
           const done = opts?.autoFixAttempt ?? 0;
@@ -612,6 +644,7 @@ export function useAgentStream({
         });
       }
     } catch (err) {
+      streamHadError = true;
       if (err instanceof Error && err.name !== "AbortError") {
         setError(err.message);
       }
@@ -630,16 +663,22 @@ export function useAgentStream({
         const fix = nextAutoFix;
         if (fix) {
           setTimeout(() => {
-            if (gen !== streamGenRef.current || isRunningRef.current) return;
-            void sendRef.current(fix.prompt, { autoFixAttempt: fix.attempt });
+            if (gen !== streamGenRef.current || isRunningRef.current) {
+              announceEnd(false);
+              return;
+            }
+            void ownSendRef.current(fix.prompt, { autoFixAttempt: fix.attempt });
           }, 0);
         }
       }
+      if (!nextAutoFix || gen !== streamGenRef.current) announceEnd(!streamHadError && !needsUser);
     }
   }, [provider, model, workspaceRoot, conversationId, memory, mcpServers, planMode, liteAgentMode, safetyProfile, autoVerifyCommands, autoVerifyEnabled, autoFixEnabled, parseCommandList, estimateTokens, onUsage]);
-  // For the test-and-fix follow-up, which starts a new turn from inside send.
-  const sendRef = useRef(send);
-  sendRef.current = send;
+  // For the turns that follow a run by themselves (test-and-fix, a queued
+  // message). While another conversation is shown, `send` has that one's model
+  // and id, so this keeps the run's own.
+  const ownSendRef = useRef(send);
+  if (conversationId === runConvRef.current) ownSendRef.current = send;
 
   const stop = useCallback(() => {
     const wasRunning = isRunningRef.current;

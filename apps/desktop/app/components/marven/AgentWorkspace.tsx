@@ -305,7 +305,13 @@ interface AgentWorkspaceProps {
   onToggleSpeech: () => void;
   onToggleWakeWord: () => void;
   onInputChange: (value: string) => void;
-  onSend: (opts?: { mentions?: import("@/types").Mention[] }) => void;
+  onSend: () => void;
+  mentions?: import("@/types").Mention[];
+  onMentionsChange: React.Dispatch<React.SetStateAction<import("@/types").Mention[]>>;
+  /** Messages waiting for the agent to finish. */
+  queued?: { id: string; text: string }[];
+  onEditQueued?: (id: string) => void;
+  onRemoveQueued?: (id: string) => void;
   onStop: () => void;
   onSlashCommand: (cmd: string) => void;
   onOpenFolder: () => void;
@@ -400,6 +406,11 @@ export function AgentWorkspace({
   onToggleWakeWord,
   onInputChange,
   onSend,
+  mentions,
+  onMentionsChange,
+  queued,
+  onEditQueued,
+  onRemoveQueued,
   onStop,
   onSlashCommand,
   onOpenFolder,
@@ -1020,6 +1031,11 @@ export function AgentWorkspace({
           onModelSelect={onModelSelect}
           onInputChange={onInputChange}
           onSend={onSend}
+          mentions={mentions}
+          onMentionsChange={onMentionsChange}
+          queued={queued}
+          onEditQueued={onEditQueued}
+          onRemoveQueued={onRemoveQueued}
           onStop={onStop}
           onSlashCommand={onSlashCommand}
           onApproveToolCall={onApproveToolCall}

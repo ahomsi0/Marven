@@ -2,6 +2,7 @@
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Mention } from "@/types";
 import { AgentPanel } from "./AgentPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,9 +14,10 @@ const noop = () => {};
 
 function Host() {
   const [input, setInput] = useState("");
+  const [mentions, setMentions] = useState<Mention[]>([]);
   return createElement(AgentPanel, {
     messages: [], input, isRunning: false, error: null, provider: "groq", selectedModel: "m", tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, onModelSelect: noop,
-    onInputChange: setInput, onSend: send, onStop: noop, onSlashCommand: noop, onApproveToolCall: noop, attachments: [], onAttachmentsChange: noop,
+    onInputChange: setInput, onSend: () => send({ mentions }), mentions, onMentionsChange: setMentions, onStop: noop, onSlashCommand: noop, onApproveToolCall: noop, attachments: [], onAttachmentsChange: noop,
     isVoiceSupported: false, voiceState: "idle", onVoiceClick: noop, access: "trusted", folderName: "shop", onAccessChange: noop, onAllowEdits: noop,
     workspaceFiles: [{ path: "src/cart.ts" }, { path: "src/checkout/pay.ts" }],
   } as never);

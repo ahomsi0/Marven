@@ -6,6 +6,7 @@ import type { VoiceState } from "@/hooks/useVoice";
 import type { AIProvider, DocAttachment, ImageAttachment, PromptTemplate } from "@/types";
 import { SlashMenu, SLASH_COMMANDS } from "@/app/components/marven/SlashMenu";
 import { ModelSelector } from "@/app/components/marven/ModelSelector";
+import { QueuedMessages } from "@/app/components/marven/QueuedMessages";
 import { UsageIndicator } from "@/app/components/marven/UsageIndicator";
 import type { TokenUsage } from "@/types";
 import { useT } from "@/lib/i18n";
@@ -267,32 +268,12 @@ export function InputBar({
         />
 
         {/* Written while a reply was coming */}
-        {queued.length > 0 && (
-          <ul aria-label={t("input.queued")} className="border-b border-[var(--m-border-subtle)] px-3 py-1.5">
-            {queued.map((message) => (
-              <li key={message.id} className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
-                <button
-                  type="button"
-                  onClick={() => { onEditQueued?.(message.id); textareaRef.current?.focus(); }}
-                  aria-label={t("input.editQueued", { text: message.text })}
-                  title={t("input.editQueued", { text: message.text })}
-                  className="min-w-0 flex-1 truncate py-0.5 text-start hover:text-[var(--m-text)]"
-                >
-                  <span className="text-[var(--m-text-faint)]">{t("input.queued")}: </span>
-                  <bdi>{message.text}</bdi>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRemoveQueued?.(message.id)}
-                  aria-label={t("input.removeQueued", { text: message.text })}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <QueuedMessages
+          label={t("input.queued")}
+          messages={queued}
+          onEdit={(id) => { onEditQueued?.(id); textareaRef.current?.focus(); }}
+          onRemove={onRemoveQueued}
+        />
 
         {/* Attachment preview strip */}
         {attachments && attachments.length > 0 && (

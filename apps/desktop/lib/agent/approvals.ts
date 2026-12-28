@@ -20,8 +20,9 @@ if (!g.__marvenPending) g.__marvenPending = new Map();
 const pending = g.__marvenPending;
 
 /**
- * An approval that also says how far it reaches: "once", or "site" (this
- * site for the rest of the run, for browser actions). Waits for as long as it
+ * An approval that also says how far it reaches: "once", "site" (this site
+ * for the rest of the run, for browser actions) or "run" (this exact command
+ * for the rest of the run). Waits for as long as it
  * takes: only an answer, or `signal` aborting (Stop, or the window going
  * away), ends it.
  */
