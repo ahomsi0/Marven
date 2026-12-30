@@ -57,6 +57,15 @@ describe("Embedder.embedBatch", () => {
 });
 
 describe("Embedder.ensureModelInstalled", () => {
+  it("only says the model is missing when it may not download it", async () => {
+    const asked: string[] = [];
+    mockFetch((url) => {
+      asked.push(url);
+      return new Response(JSON.stringify({ models: [{ name: "llama3:latest" }] }), { status: 200 });
+    });
+    expect(await new Embedder().ensureModelInstalled({ download: false })).toEqual({ ok: false, missing: true });
+    expect(asked.some((url) => url.endsWith("/api/pull"))).toBe(false);
+  });
   it("returns ok:true if model already in /api/tags", async () => {
     mockFetch(async (url) => {
       expect(url).toBe("http://localhost:11434/api/tags");

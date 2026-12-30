@@ -185,6 +185,39 @@ describe("/api/index/* route handlers", () => {
     await injectForWorkspace(tmp);
     expect((await run()).lastError).toBeNull();
   });
+
+  it("doesn't download the embedding model when a folder is opened, only when asked to index", async () => {
+    await fs.writeFile(path.join(tmp, "a.ts"), "alpha");
+    const store = IndexStore.openInMemory();
+    let downloads = 0;
+    const embedder = {
+      ...makeMockEmbedder(),
+      url: "http://test-embedder",
+      model: "m",
+      ensureModelInstalled: async ({ download = true } = {}) => {
+        if (!download) return { ok: false, missing: true };
+        downloads++;
+        return { ok: true };
+      },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    __injectForTests(tmp, { store, indexer: new Indexer({ workspaceRoot: tmp, store, embedder: embedder as any }), embedder: embedder as any });
+    const run = async (body: object) => {
+      await runFullPost(makeReq("http://x/api/index/run-full", { workspaceRoot: tmp, stream: false, ...body }));
+      for (;;) {
+        const status = await (await statusGet(makeReq(`http://x/api/index/status?workspaceRoot=${encodeURIComponent(tmp)}`, undefined, "GET"))).json();
+        if (!status.running) return status;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+    const opened = await run({ automatic: true });
+    expect(downloads).toBe(0);
+    expect(opened.stats.fileCount).toBe(0);
+    expect(opened.lastError).toContain("Reindex now");
+    const asked = await run({});
+    expect(downloads).toBe(1);
+    expect(asked).toMatchObject({ lastError: null, stats: { fileCount: 1 } });
+  });
 });
 
 describe("/api/index/* only serves folders the user opened", () => {

@@ -5,7 +5,7 @@
  */
 const fs   = require("fs");
 const path = require("path");
-const { verifyBetterSqlite } = require("./verify-native-runtime");
+const { verifyServerModules } = require("./verify-native-runtime");
 
 function copyDir(src, dest) {
   if (!fs.existsSync(src)) return;
@@ -36,25 +36,33 @@ module.exports = async (context) => {
   console.log(`[after-pack] Copying standalone server → ${dest}`);
   copyDir(standalone, dest);
   copyDir(staticDir, path.join(dest, ".next", "static"));
-  console.log("[after-pack] Done.");
 
-  // The server runs inside Electron, so its better-sqlite3 must load there.
-  // Only checkable when this machine can run the target's binaries.
   const { Arch } = require("electron-builder");
   const targetArch = Arch[context.arch];
+  // better-sqlite3 comes with a build for every platform; keep this one's.
+  const prebuilds = path.join(dest, "node_modules", "better-sqlite3", "prebuilds");
+  if (fs.existsSync(prebuilds)) {
+    for (const file of fs.readdirSync(prebuilds)) {
+      if (file !== `${context.electronPlatformName}-${targetArch}.node`) fs.rmSync(path.join(prebuilds, file));
+    }
+  }
+  console.log("[after-pack] Done.");
+
+  // The server runs inside Electron, so its SQLite must load there.
+  // Only checkable when this machine can run the target's binaries.
   if (targetArch !== process.arch) {
     console.warn(`[after-pack] Skipping the native module check: building ${targetArch} on ${process.arch}.`);
     return;
   }
-  const result = verifyBetterSqlite(dest);
+  const result = verifyServerModules(dest);
   if (result.ok === true) {
-    console.log(`[after-pack] better-sqlite3 loads in Electron (NODE_MODULE_VERSION ${result.abi}).`);
+    console.log(`[after-pack] better-sqlite3 and sqlite-vec load in Electron (NODE_MODULE_VERSION ${result.abi}).`);
   } else if (result.ok === null) {
-    console.warn(`[after-pack] Could not check better-sqlite3: ${result.reason}`);
+    console.warn(`[after-pack] Could not check SQLite: ${result.reason}`);
   } else {
     throw new Error(
-      `[after-pack] The packaged better-sqlite3 does not load in Electron, so conversation storage ` +
-        `and the codebase index would fail in this build. Run \`npm run rebuild:native\` before ` +
+      `[after-pack] The packaged server's modules don't all load, so conversation storage, the ` +
+        `codebase index or PDFs would fail in this build. Run \`npm run rebuild:native\` before ` +
         `\`next build\`.\n${result.reason}`,
     );
   }

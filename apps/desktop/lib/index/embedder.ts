@@ -27,13 +27,15 @@ export class Embedder {
     this.batchSize = Math.max(1, opts.batchSize ?? 8);
   }
 
-  async ensureModelInstalled(): Promise<{ ok: boolean; error?: string }> {
+  /** Downloads the model if needed. With `download: false` it only reports that it's `missing`. */
+  async ensureModelInstalled({ download = true }: { download?: boolean } = {}): Promise<{ ok: boolean; error?: string; missing?: boolean }> {
     try {
       const tagsRes = await fetch(`${this.url}/api/tags`);
       if (!tagsRes.ok) return { ok: false, error: `tags ${tagsRes.status}` };
       const data = (await tagsRes.json()) as { models?: Array<{ name: string }> };
       const has = (data.models ?? []).some((m) => m.name.split(":")[0] === this.model);
       if (has) return { ok: true };
+      if (!download) return { ok: false, missing: true };
       const pull = await fetch(`${this.url}/api/pull`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

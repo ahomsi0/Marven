@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { pdfText } from "@/lib/parsePdf";
 
 // Buffering the whole upload unbounded would let one huge POST exhaust the
 // server's memory. 25MB is far above any real document.
@@ -20,10 +21,7 @@ export async function POST(req: NextRequest) {
 
   try {
     if (mimeType === "application/pdf") {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const pdfParse = require("pdf-parse");
-      const result = await pdfParse(buffer);
-      return NextResponse.json({ text: result.text.trim() });
+      return NextResponse.json({ text: await pdfText(buffer) });
     }
 
     if (

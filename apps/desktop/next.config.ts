@@ -25,7 +25,32 @@ const nextConfig: NextConfig = {
     // (and its peer better-sqlite3) external lets Node load them natively.
     "sqlite-vec",
     "better-sqlite3",
+    // pdf.js loads its worker from a file beside it, which bundling would lose.
+    "pdf-parse",
   ],
+  // Files the standalone server needs that tracing can't see: sqlite-vec picks
+  // its native half by platform at run time, and pdf.js names its worker in a
+  // string. Without them code search and PDFs fail once Marven is installed.
+  outputFileTracingIncludes: {
+    "/api/index/**": ["./node_modules/sqlite-vec-*/**"],
+    "/api/chat/parse-document": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
+  },
+  // And ones it never loads. Marven doesn't use next/image (sharp), Prettier and
+  // transformers.js run in the page, and @napi-rs/canvas only draws PDF pages.
+  outputFileTracingExcludes: {
+    "*": [
+      "sharp", "@img", "typescript", "prettier", "@huggingface", "onnxruntime-node", "onnxruntime-common",
+      "@napi-rs/canvas", "@napi-rs/canvas-*", "better-sqlite3/deps", "better-sqlite3/src",
+    ].map((name) => `./node_modules/${name}/**`),
+  },
+  experimental: {
+    // The server runs in Electron's main process: load each API route when it is
+    // first used instead of all of them while the app is opening.
+    preloadEntriesOnStart: false,
+    // Installed, the server sits inside the signed app, where a file written at
+    // run time breaks the signature.
+    isrFlushToDisk: false,
+  },
 };
 
 export default nextConfig;

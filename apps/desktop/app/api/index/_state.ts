@@ -169,7 +169,7 @@ export interface StartRunResult {
   started: boolean;
 }
 
-export function startRun(workspaceRoot: string): StartRunResult {
+export function startRun(workspaceRoot: string, { automatic = false }: { automatic?: boolean } = {}): StartRunResult {
   const existing = state.currentRuns.get(workspaceRoot);
   if (existing) {
     return { handle: existing, started: false };
@@ -218,12 +218,18 @@ export function startRun(workspaceRoot: string): StartRunResult {
         }
         throw e;
       }
-      if (modelMissing) {
+      if (modelMissing && !automatic) {
         emit(handle, { type: "embedding-model-pulling", data: { model: embedder.model } });
       }
     }
 
-    const pullRes = await embedder.ensureModelInstalled();
+    const pullRes = await embedder.ensureModelInstalled({ download: !automatic });
+    if (pullRes.missing) {
+      throw new Error(
+        `The embedding model "${embedder.model}" isn't downloaded yet (about 270 MB). ` +
+          `Choose Reindex now to download it and start.`,
+      );
+    }
     if (!pullRes.ok) {
       throw new Error(
         `Embedding model "${embedder.model}" could not be downloaded: ${pullRes.error}. ` +
@@ -233,6 +239,7 @@ export function startRun(workspaceRoot: string): StartRunResult {
     emit(handle, { type: "embedding-model-ready", data: { model: embedder.model } });
 
     return indexer.runFull({
+      trustFileTimes: automatic,
       signal: abort.signal,
       onProgress: (p) => {
         handle.progress = p;
