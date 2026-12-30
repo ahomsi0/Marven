@@ -9,6 +9,7 @@ import { PLATFORM_LABEL } from "@/lib/platform";
 import type { ReleaseInfo } from "@/lib/releases";
 import { REPO_URL } from "@/lib/site";
 import { usePlatform, useRelease } from "@/lib/useRelease";
+import { Orb, Pines, Scenery } from "./HeroScene";
 
 const LINK = "underline decoration-current/30 underline-offset-4 transition hover:decoration-current";
 
@@ -18,9 +19,10 @@ export function Hero({ release: initial }: { release: ReleaseInfo }) {
   const platform = usePlatform();
   const Icon = platform ? PLATFORM_ICON[platform] : DownloadIcon;
   return (
-    <section className="relative -mt-16 overflow-hidden px-4 pb-24 pt-28 sm:px-6 sm:pt-32 lg:px-10">
-      <div aria-hidden="true" className="px-hills absolute inset-0" />
-      <div className="relative mx-auto max-w-[64rem]">
+    <section className="relative -mt-16 overflow-hidden px-4 pb-36 pt-28 sm:px-6 sm:pt-32 lg:px-10 xl:pb-24">
+      <Scenery />
+      {/* Lets the pointer through to the moon beside the words. */}
+      <div className="pointer-events-none relative mx-auto max-w-[64rem] *:pointer-events-auto">
         <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
           <h1 className="reveal text-[2.9rem] font-semibold leading-[1] tracking-[-0.04em] text-ink sm:text-[4.2rem]">
             Code with company.
@@ -65,12 +67,17 @@ export function Hero({ release: initial }: { release: ReleaseInfo }) {
         <div className="reveal relative mt-32 sm:mt-36" style={{ animationDelay: "240ms" }}>
           <div className="px-stroll absolute bottom-full left-0 z-10 w-full">
             <a href="#mini-me" aria-label="Meet Mini Me" className="px-turn block w-fit">
-              <MiniMeSprite state="walk" className="[--mm-scale:2] sm:[--mm-scale:3]" />
+              <MiniMeSprite state="walk" className="[--mm-scale:2] xl:[--mm-scale:3]" />
             </a>
           </div>
-          <HeroWindow />
+          {/* Too narrow for a sky beside the words: the moon hangs above the app and sets behind it. */}
+          <Orb className="absolute bottom-full right-0 xl:hidden" />
+          <div className="relative">
+            <HeroWindow />
+          </div>
         </div>
       </div>
+      <Pines />
     </section>
   );
 }

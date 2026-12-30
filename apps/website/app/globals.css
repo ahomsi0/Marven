@@ -442,32 +442,205 @@
   }
 }
 
-/* First section: pixel hills. 3 screen pixels per art pixel, the same as Mini Me. */
-.px-hills {
-  --hills: url(/hero/hills-night.png);
-  background: var(--hills) center bottom / 1920px 900px no-repeat;
-  image-rendering: pixelated;
+/*
+ * First section: a pixel-art world. --px is the size of one art pixel on screen,
+ * the same as Mini Me's. The art is 640 x 300 (scripts/draw-hero-scene.py).
+ */
+.px-world {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(300 * var(--px));
 }
-:root[data-theme="light"] .px-hills {
-  --hills: url(/hero/hills-day.png);
+:root {
+  --px: 2px;
+}
+@media (min-width: 1280px) {
+  :root {
+    --px: 3px;
+  }
 }
 @media (min-width: 1921px) {
-  .px-hills {
-    background-size: 2560px 1200px;
+  .px-world {
+    --px: 4px;
   }
 }
 @media (min-width: 2561px) {
   /* Wider than the picture: keep its size and fade the sides out. */
-  .px-hills {
+  .px-world {
     right: auto;
     left: calc(50% - 1280px);
     width: 2560px;
     mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
   }
 }
-@media (max-width: 640px) {
-  .px-hills {
-    background-size: 1280px 600px;
+/* Night lies over day and fades away, so changing the theme is a sunrise. */
+.px-layer,
+.px-layer > i {
+  position: absolute;
+  inset: 0;
+  image-rendering: pixelated;
+}
+.px-layer {
+  pointer-events: none;
+}
+.px-layer > [data-night] {
+  transition: opacity 0.7s;
+}
+:root[data-theme="light"] .px-layer > [data-night] {
+  opacity: 0;
+}
+.px-sky > i,
+.px-hills > i {
+  background: center bottom / calc(640 * var(--px)) 100% no-repeat;
+}
+/* Without a hard edge against the page while the theme changes. */
+.px-sky {
+  mask-image: linear-gradient(transparent, #000 12%);
+}
+.px-sky > [data-day] {
+  background-image: url(/hero/sky-day.png);
+}
+.px-sky > [data-night] {
+  background-image: url(/hero/sky-night.png);
+}
+.px-hills > [data-day] {
+  background-image: url(/hero/hills-day.png);
+}
+.px-hills > [data-night] {
+  background-image: url(/hero/hills-night.png);
+}
+
+.px-orb {
+  width: calc(56 * var(--px));
+  height: calc(56 * var(--px));
+  border-radius: 50%;
+  cursor: pointer;
+}
+.px-orb:focus-visible {
+  border-radius: 50%;
+}
+.px-orb-sky {
+  position: absolute;
+  left: calc(50% + 157 * var(--px));
+  bottom: calc(210 * var(--px));
+}
+.px-orb > .px-layer > i {
+  background: 0 0 / 200% 100% no-repeat;
+}
+.px-orb > .px-layer > [data-day] {
+  background-image: url(/hero/orb-day.png);
+}
+.px-orb > .px-layer > [data-night] {
+  background-image: url(/hero/orb-night.png);
+}
+/* It glows wider while you point at it. */
+.px-orb:hover > .px-layer > i,
+.px-orb:focus-visible > .px-layer > i {
+  background-position-x: 100%;
+}
+
+.px-pine {
+  position: absolute;
+  left: calc(var(--small) - 22 * var(--px));
+  bottom: calc(26 * var(--px));
+  width: calc(44 * var(--px));
+  height: calc(76 * var(--px));
+}
+@media (min-width: 1280px) {
+  .px-pine {
+    left: calc(50% + (var(--x) - 342) * var(--px));
+    bottom: calc(var(--y) * var(--px));
+  }
+}
+.px-pine > .px-layer > i {
+  background: 0 calc(var(--row) * -76 * var(--px)) / calc(660 * var(--px)) auto no-repeat;
+}
+.px-pine > .px-layer > [data-day] {
+  background-image: url(/hero/pines-day.png);
+}
+.px-pine > .px-layer > [data-night] {
+  background-image: url(/hero/pines-night.png);
+}
+.px-pine[data-move="sway"] > .px-layer > i {
+  animation: px-sway 1.3s steps(15);
+}
+.px-pine[data-move="shake"] > .px-layer > i {
+  animation: px-sway 0.45s steps(15) 2;
+}
+/* Only the tree itself reacts, not the empty corners around it. */
+.px-touch {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc((var(--h) + 3) * var(--px));
+  clip-path: polygon(50% 0, 85% 94%, 15% 94%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.px-visitor {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--h) * 0.7 * var(--px));
+}
+.px-visitor > i {
+  position: absolute;
+  animation: px-visit 2.6s linear both;
+}
+[data-side="right"] > .px-visitor {
+  transform: scaleX(-1);
+}
+.px-bird {
+  width: calc(11 * var(--px));
+  height: calc(8 * var(--px));
+  background: url(/hero/bird.png) 0 0 / 200% 100%;
+  image-rendering: pixelated;
+}
+.px-visitor > .px-bird {
+  animation:
+    px-visit 2.6s linear both,
+    px-flap 0.24s steps(1) infinite;
+}
+.px-firefly {
+  --to-x: calc((var(--n) * 11 - 24) * var(--px));
+  --to-y: calc((-34 - var(--n) * var(--n) * 3) * var(--px));
+  width: var(--px);
+  height: var(--px);
+  background: #ffe08a;
+  box-shadow: 0 0 calc(3 * var(--px)) var(--px) rgba(255, 207, 135, 0.45);
+}
+.px-visitor > .px-firefly {
+  animation:
+    px-visit 2.6s ease-out both,
+    px-blink 0.5s steps(1) calc(var(--n) * -0.13s) infinite;
+}
+:root[data-theme="light"] .px-firefly,
+:root:not([data-theme="light"]) .px-bird {
+  display: none;
+}
+@keyframes px-sway {
+  to {
+    background-position-x: calc(-660 * var(--px));
+  }
+}
+@keyframes px-flap {
+  50% {
+    background-position-x: 100%;
+  }
+}
+@keyframes px-blink {
+  50% {
+    background: #a8823f;
+  }
+}
+@keyframes px-visit {
+  0% {
+    transform: none;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--to-x, calc(70 * var(--px))), var(--to-y, calc(-130 * var(--px))));
   }
 }
 .px-stroll {
