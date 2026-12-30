@@ -12,6 +12,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.34.0",
+    items: [
+      { tag: "imp", label: "Marven takes about a third of the space on a Mac, the download is less than half the size, and it opens faster" },
+      { tag: "fix", label: "PDFs you attach can be read again. One without any text, such as a scan, now says so" },
+      { tag: "fix", label: "Code search works in the installed app" },
+      { tag: "imp", label: "Opening a folder no longer downloads the code search model by itself. Settings says when it's missing, and Reindex now gets it" },
+      { tag: "new", label: "Send the agent more messages while it works; they wait their turn" },
+      { tag: "new", label: "Allow a command for the whole run instead of approving it every time" },
+      { tag: "new", label: "Choose how agents look, in setup or in Settings: Hybrid, with files beside the conversation, or Chat first" },
+      { tag: "imp", label: "Editor, Changes and Terminal are icons now, so the agent's top bar is shorter" },
+      { tag: "fix", label: "The token details box fits inside the window" },
+    ],
+  },
+  {
     version: "2.33.0",
     items: [
       { tag: "new", label: "The agent can run on your own Claude Code. Turn on “Your Claude Code” in Settings, then pick it from the agent's model list. Marven still asks before every change" },
