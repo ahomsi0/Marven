@@ -59,6 +59,42 @@ describe("Indexer.runFull", () => {
     expect(spy).not.toHaveBeenCalled();
     store.close();
   });
+  it("reads only files whose size or time changed when it may trust them", async () => {
+    const a = path.join(dir, "a.ts");
+    await fs.writeFile(a, "alpha");
+    await fs.writeFile(path.join(dir, "b.ts"), "beta");
+    const store = IndexStore.openInMemory();
+    const e = new FakeEmbedder();
+    const idx = new Indexer({ workspaceRoot: dir, store, embedder: e as any });
+    await idx.runFull();
+    const embed = vi.spyOn(e, "embedBatch");
+    const read = vi.spyOn(fs, "readFile");
+    const reads = () => read.mock.calls.filter(([p]) => /[ab]\.ts$/.test(String(p))).length;
+
+    const progress: number[] = [];
+    await idx.runFull({ trustFileTimes: true, onProgress: (p) => progress.push(p.filesDone) });
+    expect(reads()).toBe(0);
+    expect(progress).toEqual([1, 2]);
+
+    // Saved again unchanged: read once, then trusted again.
+    await fs.utimes(a, new Date(1_000_000), new Date(1_000_000));
+    await idx.runFull({ trustFileTimes: true });
+    expect(reads()).toBe(1);
+    expect(embed).not.toHaveBeenCalled();
+    await idx.runFull({ trustFileTimes: true });
+    expect(reads()).toBe(1);
+
+    await fs.writeFile(a, "alpha two");
+    await idx.runFull({ trustFileTimes: true });
+    expect(embed).toHaveBeenCalledTimes(1);
+
+    // A run the user asked for still reads everything.
+    read.mockClear();
+    await idx.runFull();
+    expect(reads()).toBe(2);
+    vi.restoreAllMocks();
+    store.close();
+  });
   it("removes files that no longer exist", async () => {
     const a = path.join(dir, "a.ts");
     await fs.writeFile(a, "alpha");

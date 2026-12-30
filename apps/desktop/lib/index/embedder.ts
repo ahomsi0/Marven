@@ -27,13 +27,15 @@ export class Embedder {
     this.batchSize = Math.max(1, opts.batchSize ?? 8);
   }
 
-  async ensureModelInstalled(): Promise<{ ok: boolean; error?: string }> {
+  /** Downloads the model if needed. With `download: false` it only reports that it's `missing`. */
+  async ensureModelInstalled({ download = true }: { download?: boolean } = {}): Promise<{ ok: boolean; error?: string; missing?: boolean }> {
     try {
       const tagsRes = await fetch(`${this.url}/api/tags`);
       if (!tagsRes.ok) return { ok: false, error: `tags ${tagsRes.status}` };
       const data = (await tagsRes.json()) as { models?: Array<{ name: string }> };
       const has = (data.models ?? []).some((m) => m.name.split(":")[0] === this.model);
       if (has) return { ok: true };
+      if (!download) return { ok: false, missing: true };
       const pull = await fetch(`${this.url}/api/pull`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -69,6 +71,12 @@ export class Embedder {
     } catch (e) {
       throw new Error(
         `Could not connect to Ollama at ${this.url}. Is it running? (${e instanceof Error ? e.message : e})`,
+      );
+    }
+    if (res.status === 404) {
+      throw new Error(
+        `The embedding model "${this.model}" isn't downloaded yet. Open Settings, find Codebase indexing ` +
+          `and choose Reindex now to download it and index this folder.`,
       );
     }
     if (!res.ok) {

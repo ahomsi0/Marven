@@ -109,6 +109,18 @@ export class IndexStore {
     return row?.hash ?? null;
   }
 
+  /** The size and time a file had when it was last read, to tell whether it changed since. */
+  getFileStamp(p: string): { mtimeMs: number; sizeBytes: number } | null {
+    return (this.db.prepare("SELECT mtime_ms AS mtimeMs, size_bytes AS sizeBytes FROM files WHERE path = ?").get(p) as
+      | { mtimeMs: number; sizeBytes: number }
+      | undefined) ?? null;
+  }
+
+  /** The file was saved again with the same contents. */
+  setFileStamp(p: string, mtimeMs: number, sizeBytes: number): void {
+    this.db.prepare("UPDATE files SET mtime_ms = ?, size_bytes = ? WHERE path = ?").run(mtimeMs, sizeBytes, p);
+  }
+
   removeFile(p: string): void {
     const tx = this.db.transaction((pp: string) => {
       const ids = this.db.prepare("SELECT id FROM chunks WHERE path = ?").all(pp) as {

@@ -59,6 +59,8 @@ interface IndexState {
   excludePatternsSet?: boolean;
   /** Why the last run of a workspace failed; the run itself is forgotten when it ends. */
   lastErrors?: Map<string, string>;
+  /** Workspaces whose last run stopped because the embedding model isn't downloaded. */
+  modelMissing?: Set<string>;
 }
 
 const g = globalThis as typeof globalThis & { __marvenIndexState?: IndexState };
@@ -77,9 +79,14 @@ if (!g.__marvenIndexState) {
 }
 const state = g.__marvenIndexState;
 const lastErrors = (state.lastErrors ??= new Map());
+const modelMissing = (state.modelMissing ??= new Set());
 
 export function getLastError(workspaceRoot: string | null): string | null {
   return (workspaceRoot && lastErrors.get(workspaceRoot)) || null;
+}
+
+export function isModelMissing(workspaceRoot: string | null): boolean {
+  return !!workspaceRoot && modelMissing.has(workspaceRoot);
 }
 
 export function isEnabled(): boolean {
@@ -169,7 +176,7 @@ export interface StartRunResult {
   started: boolean;
 }
 
-export function startRun(workspaceRoot: string): StartRunResult {
+export function startRun(workspaceRoot: string, { automatic = false }: { automatic?: boolean } = {}): StartRunResult {
   const existing = state.currentRuns.get(workspaceRoot);
   if (existing) {
     return { handle: existing, started: false };
@@ -188,6 +195,7 @@ export function startRun(workspaceRoot: string): StartRunResult {
   };
   state.currentRuns.set(workspaceRoot, handle);
   lastErrors.delete(workspaceRoot);
+  modelMissing.delete(workspaceRoot);
 
   handle.donePromise = (async () => {
     // First-time setup: pull the embedding model via Ollama if it's missing.
@@ -200,12 +208,12 @@ export function startRun(workspaceRoot: string): StartRunResult {
       // Only run the preflight for real local Ollama URLs. Test embedders
       // (url: http://test-embedder) skip this and rely on their stubbed
       // ensureModelInstalled.
-      let modelMissing = false;
+      let willDownload = false;
       try {
         const tags = await fetch(`${embedder.url}/api/tags`);
         if (tags.ok) {
           const data = (await tags.json()) as { models?: Array<{ name: string }> };
-          modelMissing = !(data.models ?? []).some(
+          willDownload = !(data.models ?? []).some(
             (m) => m.name.split(":")[0] === embedder.model,
           );
         }
@@ -218,12 +226,19 @@ export function startRun(workspaceRoot: string): StartRunResult {
         }
         throw e;
       }
-      if (modelMissing) {
+      if (willDownload && !automatic) {
         emit(handle, { type: "embedding-model-pulling", data: { model: embedder.model } });
       }
     }
 
-    const pullRes = await embedder.ensureModelInstalled();
+    const pullRes = await embedder.ensureModelInstalled({ download: !automatic });
+    if (pullRes.missing) {
+      modelMissing.add(workspaceRoot);
+      throw new Error(
+        `The embedding model "${embedder.model}" isn't downloaded yet (about 270 MB). ` +
+          `Choose Reindex now to download it and start.`,
+      );
+    }
     if (!pullRes.ok) {
       throw new Error(
         `Embedding model "${embedder.model}" could not be downloaded: ${pullRes.error}. ` +
@@ -233,6 +248,7 @@ export function startRun(workspaceRoot: string): StartRunResult {
     emit(handle, { type: "embedding-model-ready", data: { model: embedder.model } });
 
     return indexer.runFull({
+      trustFileTimes: automatic,
       signal: abort.signal,
       onProgress: (p) => {
         handle.progress = p;
@@ -286,6 +302,7 @@ export async function clearWorkspace(workspaceRoot: string): Promise<void> {
     state.currentRuns.delete(workspaceRoot);
   }
   lastErrors.delete(workspaceRoot);
+  modelMissing.delete(workspaceRoot);
   const store = getStore(workspaceRoot);
   for (const p of store.allPaths()) store.removeFile(p);
 }
@@ -296,6 +313,7 @@ export function __resetForTests(): void {
   for (const run of state.currentRuns.values()) run.abort.abort();
   state.currentRuns.clear();
   lastErrors.clear();
+  modelMissing.clear();
   for (const s of state.stores.values()) {
     try {
       s.close();

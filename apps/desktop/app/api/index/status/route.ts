@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentRun, getLastError, getStats, isEnabled, getExcludePatterns } from "../_state";
+import { getCurrentRun, getLastError, isModelMissing, getStats, isEnabled, getExcludePatterns } from "../_state";
 
 export async function GET(req: NextRequest) {
   const ws = req.nextUrl.searchParams.get("workspaceRoot");
@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
     progress: run?.progress ?? null,
     stats: getStats(ws),
     lastError: run?.lastError ?? getLastError(ws),
+    modelMissing: isModelMissing(ws),
     excludePatterns: getExcludePatterns(),
   });
 }

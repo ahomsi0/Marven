@@ -47,7 +47,7 @@
 Recommended pre-release checks (from `apps/desktop`):
 
 ```bash
-npm audit --omit=dev
+node scripts/shipped-packages.js
 npm test
 npm run build
 npm run electron:build

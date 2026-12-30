@@ -221,6 +221,7 @@ const settingsEn = {
     indexFolder: "Folder: {{name}}",
     indexFailed: "Indexing didn't finish: {{reason}}",
     indexNotStarted: "Indexing couldn't start.",
+    indexModelMissing: "The embedding model isn't downloaded yet (about 270 MB). Choose {{button}} to download it and start.",
     clearIndex: "Clear index",
     inlineCompletions: "Inline completions",
     inlineCompletionsHint: "Ghost-text suggestions appear as you type in the editor. Tab to accept, Esc to dismiss.",

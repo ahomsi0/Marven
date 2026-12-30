@@ -65,7 +65,7 @@ export function useWorkspaceFolder({ activeConversationId, activeMode, setConver
       }
       if (cancelled || !enabled) return;
       try {
-        await startIndexing(workspaceRoot, () => !cancelled);
+        await startIndexing(workspaceRoot, { automatic: true, stillWanted: () => !cancelled });
       } catch {
         /* indexer unavailable — non-fatal */
       }

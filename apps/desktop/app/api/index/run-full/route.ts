@@ -8,6 +8,9 @@ interface Body {
   // false, the route kicks off the run and returns immediately — callers can
   // poll /api/index/status for progress.
   stream?: boolean;
+  // Started by opening a folder, not by the user: never downloads the embedding
+  // model, and trusts a file's saved size and time instead of reading it again.
+  automatic?: boolean;
 }
 
 export async function POST(req: NextRequest) {
@@ -24,7 +27,7 @@ export async function POST(req: NextRequest) {
   if ("error" in approved) return approved.error;
   const workspaceRoot = approved.root;
 
-  const { handle, started } = startRun(workspaceRoot);
+  const { handle, started } = startRun(workspaceRoot, { automatic: body.automatic === true });
 
   if (body.stream === false) {
     return NextResponse.json({ ok: true, started });

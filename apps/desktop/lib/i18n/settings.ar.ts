@@ -221,6 +221,7 @@ const settingsAr = {
     indexFolder: "المجلد: {{name}}",
     indexFailed: "لم تكتمل الفهرسة: {{reason}}",
     indexNotStarted: "تعذّر بدء الفهرسة.",
+    indexModelMissing: "لم يُنزَّل نموذج التضمين بعد (نحو 270 ميغابايت). اختر «{{button}}» لتنزيله وبدء الفهرسة.",
     clearIndex: "مسح الفهرس",
     inlineCompletions: "الإكمال التلقائي",
     inlineCompletionsHint: "تظهر اقتراحات باهتة أثناء الكتابة في المحرر. اضغط Tab للقبول وEsc للتجاهل.",

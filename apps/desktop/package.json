@@ -44,7 +44,10 @@
     "files": [
       "electron/**/*",
       "!electron/assets/icon.svg",
-      "!electron/**/*.test.*"
+      "!electron/**/*.test.*",
+      "!**/*.{map,md,ts,mts,cts}",
+      "!node_modules/node-pty/{deps,src,scripts,third_party,node_modules}/**",
+      "!node_modules/node-pty/lib/**/*.test.js"
     ],
     "extraResources": [
       {
@@ -56,6 +59,13 @@
       }
     ],
     "mac": {
+      "files": [
+        "package.json",
+        "!node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.1.*.dylib",
+        "!node_modules/node-pty/prebuilds/win32-*/**",
+        "!node_modules/node-pty/prebuilds/darwin-x64/**"
+      ],
       "category": "public.app-category.productivity",
       "minimumSystemVersion": "13.0",
       "target": [
@@ -79,6 +89,13 @@
       "entitlementsInherit": "build/entitlements.mac.plist"
     },
     "win": {
+      "files": [
+        "package.json",
+        "!node_modules/onnxruntime-node/bin/napi-v6/{linux,darwin}/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+        "!node_modules/node-pty/prebuilds/darwin-*/**",
+        "!node_modules/node-pty/prebuilds/win32-arm64/**"
+      ],
       "target": [
         {
           "target": "nsis",
@@ -90,6 +107,12 @@
       "icon": "electron/assets/icon.png"
     },
     "linux": {
+      "files": [
+        "package.json",
+        "!node_modules/onnxruntime-node/bin/napi-v6/{win32,darwin}/**",
+        "!node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**",
+        "!node_modules/node-pty/prebuilds/**"
+      ],
       "target": [
         {
           "target": "AppImage",
@@ -114,6 +137,13 @@
     }
   },
   "dependencies": {
+    "@ghostery/adblocker": "2.20.3",
+    "electron-updater": "^6.8.9",
+    "node-pty": "^1.1.0",
+    "onnxruntime-node": "1.30.0",
+    "transcribe-cpp": "0.5.2"
+  },
+  "devDependencies": {
     "@anthropic-ai/sdk": "^0.96.0",
     "@codemirror/autocomplete": "^6.20.2",
     "@codemirror/commands": "^6.10.3",
@@ -136,36 +166,9 @@
     "@codemirror/state": "^6.6.0",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.43.0",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@ghostery/adblocker": "2.20.3",
-    "@huggingface/transformers": "^4.1.0",
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/addon-web-links": "^0.12.0",
-    "@xterm/xterm": "^6.0.0",
-    "better-sqlite3": "^13.2.0",
-    "codemirror": "^6.0.2",
-    "diff": "^9.0.0",
-    "electron-updater": "^6.8.9",
-    "fix-path": "^5.0.0",
-    "i18next": "^26.5.12",
-    "ignore": "^7.0.6",
-    "mammoth": "^1.12.3",
-    "next": "^15.5.29",
-    "node-pty": "^1.1.0",
-    "onnxruntime-node": "1.30.0",
-    "openai": "^6.38.0",
-    "pdf-parse": "^2.4.5",
-    "prettier": "^3.8.3",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.5",
-    "react-i18next": "^17.1.9",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
-    "sqlite-vec": "^0.1.9",
-    "transcribe-cpp": "0.5.2"
-  },
-  "devDependencies": {
     "@electron/rebuild": "^4.0.4",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@huggingface/transformers": "^4.1.0",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/better-sqlite3": "^7.6.13",
     "@types/diff": "^7.0.2",
@@ -173,14 +176,33 @@
     "@types/node": "^25.6.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/xterm": "^6.0.0",
     "autoprefixer": "^10.5.0",
+    "better-sqlite3": "^13.2.0",
+    "codemirror": "^6.0.2",
     "concurrently": "^9.2.4",
     "cross-env": "^10.1.0",
+    "diff": "^9.0.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.15.3",
+    "i18next": "^26.5.12",
+    "ignore": "^7.0.6",
     "jsdom": "^29.1.1",
+    "mammoth": "^1.12.3",
+    "next": "^15.5.29",
+    "openai": "^6.38.0",
+    "pdf-parse": "^2.4.5",
     "postcss": "^8.5.26",
+    "prettier": "^3.8.3",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "react-i18next": "^17.1.9",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "sharp": "^0.35.3",
+    "sqlite-vec": "^0.1.9",
     "tailwindcss": "^4.2.2",
     "typescript": "^6.0.2",
     "vitest": "^4.1.6",

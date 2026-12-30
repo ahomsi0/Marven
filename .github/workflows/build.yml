@@ -61,7 +61,7 @@ jobs:
         run: npm test
 
       - name: Dependency audit
-        run: npm audit --omit=dev
+        run: node scripts/shipped-packages.js
 
       - name: Verify release configuration
         run: npm run release:check

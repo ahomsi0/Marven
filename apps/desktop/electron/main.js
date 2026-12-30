@@ -25,7 +25,7 @@ const { createCompanion } = require('./companion');
 const { createNativeStt } = require('./stt/host');
 const { createNotch } = require('./notch');
 const { appMenuTemplate } = require('./appMenu');
-const { toolPath } = require('./toolPath');
+const { startShellPath } = require('./shellPath');
 const { createUpdateStatus } = require('./updateStatus');
 const { createSettingsFile } = require('./settingsFile');
 const projectServer = require('./projectServer');
@@ -164,20 +164,10 @@ if (linuxStartup.relaunch) {
 // Fix PATH for GUI-launched apps. When users launch Marven from Finder/Dock,
 // Electron inherits a minimal PATH that's missing /opt/homebrew/bin, /usr/local/bin,
 // nvm dirs, etc. — so `npm`, `node`, `yarn`, etc. aren't found and the agent's
-// run_command fails to start dev servers. fix-path queries the user's login
-// shell for the real PATH and merges it into process.env.PATH.
-try {
-  const fixPath = require('fix-path');
-  // Default export shape — fix-path v5 returns a function
-  if (typeof fixPath === 'function') fixPath();
-  else if (typeof fixPath.default === 'function') fixPath.default();
-} catch (err) {
-  console.warn('[Marven] fix-path failed (continuing with raw PATH):', err && err.message);
-}
-
-// Also splice in common Homebrew / nvm paths defensively, in case fix-path
-// missed something or the shell config doesn't expose them.
-process.env.PATH = toolPath(process.env);
+// run_command fails to start dev servers. The user's login shell knows the real
+// PATH, but asking it takes 1-3 s, so it answers in the background while the
+// rest starts (electron/shellPath.js).
+const shellPath = startShellPath({ cacheFile: path.join(app.getPath('userData'), 'shell-path.json') });
 
 function waitForPort(port, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -194,6 +184,9 @@ function waitForPort(port, timeoutMs = 30000) {
     attempt();
   });
 }
+
+// Short: the server is usually up within half a second, and the window waits for it.
+const HEALTH_RETRY_MS = 25;
 
 function waitForHealth(port, healthSecret, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -218,14 +211,14 @@ function waitForHealth(port, healthSecret, timeoutMs = 30000) {
           if (res.statusCode === 200 && isValidHealthProof(healthSecret, nonce, proof)) {
             resolve(true);
           } else if (Date.now() < deadline) {
-            setTimeout(attempt, 200);
+            setTimeout(attempt, HEALTH_RETRY_MS);
           } else {
             resolve(false);
           }
         });
       });
       req.on('error', () => {
-        if (Date.now() < deadline) setTimeout(attempt, 200);
+        if (Date.now() < deadline) setTimeout(attempt, HEALTH_RETRY_MS);
         else resolve(false);
       });
       req.on('timeout', () => req.destroy());
@@ -1524,6 +1517,8 @@ app.whenReady().then(async () => {
   settingsFile.ensureCopy();
   applySettings(loadSettings());
   await startNextServer();
+  // Only waits on the very first launch, when no PATH was remembered yet.
+  await shellPath.ready;
 
   // One onBeforeSendHeaders listener for the default session (Electron keeps
   // only the last one registered): it stamps the API token on requests to the

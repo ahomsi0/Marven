@@ -19,6 +19,8 @@ export interface IndexerOptions {
 export interface RunFullOptions {
   onProgress?: (p: IndexProgress) => void;
   signal?: AbortSignal;
+  /** Skip files whose size and time are as they were, without reading them. */
+  trustFileTimes?: boolean;
 }
 export interface RunFullResult {
   filesIndexed: number;
@@ -50,18 +52,28 @@ export class Indexer {
         if (opts.signal?.aborted) break;
         const abs = candidates[i];
         const rel = path.relative(root, abs);
+        const unchanged = () =>
+          opts.onProgress?.({
+            filesDone: i + 1,
+            filesTotal: candidates.length,
+            chunksDone: chunksIndexed,
+          });
         try {
+          // Before reading: a save in between then counts as a change next time.
+          const stat = await fs.stat(abs);
+          const known = this.opts.store.getFileStamp(rel);
+          const sameStamp = known?.mtimeMs === stat.mtimeMs && known.sizeBytes === stat.size;
+          if (opts.trustFileTimes && sameStamp) {
+            unchanged();
+            continue;
+          }
           const buf = await fs.readFile(abs);
           const hash = crypto.createHash("sha1").update(buf).digest("hex");
           if (this.opts.store.getFileHash(rel) === hash) {
-            opts.onProgress?.({
-              filesDone: i + 1,
-              filesTotal: candidates.length,
-              chunksDone: chunksIndexed,
-            });
+            if (!sameStamp) this.opts.store.setFileStamp(rel, stat.mtimeMs, stat.size);
+            unchanged();
             continue;
           }
-          const stat = await fs.stat(abs);
           const chunks = chunkFile(rel, buf.toString("utf8"));
           if (chunks.length === 0) {
             this.opts.store.removeFile(rel);
