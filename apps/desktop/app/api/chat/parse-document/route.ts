@@ -21,7 +21,10 @@ export async function POST(req: NextRequest) {
 
   try {
     if (mimeType === "application/pdf") {
-      return NextResponse.json({ text: await pdfText(buffer) });
+      const text = await pdfText(buffer);
+      // A scan, for example: attaching it blank would leave the model guessing.
+      if (!text) return NextResponse.json({ error: "This PDF has no text to read" }, { status: 422 });
+      return NextResponse.json({ text });
     }
 
     if (

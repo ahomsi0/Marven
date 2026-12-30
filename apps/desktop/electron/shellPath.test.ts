@@ -84,6 +84,20 @@ describe("the login shell's PATH", () => {
     expect(found).not.toContain("welcome");
   });
 
+  const rc = (code: string) => {
+    for (const file of [".zshrc", ".bash_profile"]) fs.writeFileSync(path.join(dir, file), code);
+  };
+
+  it.skipIf(process.platform === "win32")("doesn't wait for a start-up file that asks something", async () => {
+    rc('read -r answer; export PATH="/from/rc:$PATH"\n');
+    expect(await askLoginShell({ PATH: "/usr/bin:/bin", HOME: dir, ZDOTDIR: dir }, 4000)).toContain("/from/rc:");
+  });
+
+  it.skipIf(process.platform === "win32")("gives nothing, not another shell's PATH, when the user's shell is too slow", async () => {
+    rc("sleep 5\n");
+    expect(await askLoginShell({ PATH: "/usr/bin:/bin", HOME: dir, ZDOTDIR: dir }, 300)).toBeNull();
+  });
+
   it("leaves Windows alone", async () => {
     const env = { PATH: "C:\\Windows" };
     const askShell = vi.fn();

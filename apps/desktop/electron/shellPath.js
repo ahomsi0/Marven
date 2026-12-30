@@ -29,7 +29,7 @@ function loginShell(env) {
   }
 }
 
-function pathFrom(shell, env) {
+function pathFrom(shell, env, timeoutMs) {
   return new Promise((resolve) => {
     const options = {
       env: {
@@ -39,28 +39,35 @@ function pathFrom(shell, env) {
         ZSH_TMUX_AUTOSTARTED: 'true',
         ZSH_TMUX_AUTOSTART: 'false',
       },
-      timeout: SHELL_TIMEOUT_MS,
+      timeout: timeoutMs,
       killSignal: 'SIGKILL',
       maxBuffer: 16 * 1024 * 1024,
     };
-    execFile(shell, ['-ilc', PRINT_ENV], options, (err, stdout) => {
-      if (err) return resolve(null);
+    const child = execFile(shell, ['-ilc', PRINT_ENV], options, (err, stdout) => {
+      if (err) return resolve({ path: null, timedOut: !!err.killed });
       const printed = stripVTControlCharacters(stdout.split(MARK)[1] || '');
       const line = printed.split('\n').find((l) => l.startsWith('PATH='));
-      resolve(line ? line.slice('PATH='.length) : null);
+      resolve({ path: line ? line.slice('PATH='.length) : null, timedOut: false });
     });
+    // Nobody will answer, so a start-up file that asks something gets "no
+    // answer" at once instead of waiting.
+    child.stdin?.on('error', () => {});
+    child.stdin?.end();
   });
 }
 
 /**
- * The login shell's PATH, or null. Shells that aren't POSIX (Nushell) fail, so zsh and bash follow.
+ * The login shell's PATH, or null. Shells that aren't POSIX (Nushell) fail, so
+ * zsh and bash follow, but not after one that only took too long: their PATH
+ * would lack what the user's own setup adds, and replace a good remembered one.
  * @param {Record<string, string | undefined>} env
  * @returns {Promise<string | null>}
  */
-async function askLoginShell(env) {
+async function askLoginShell(env, timeoutMs = SHELL_TIMEOUT_MS) {
   for (const shell of new Set([loginShell(env), '/bin/zsh', '/bin/bash'])) {
-    const found = shell && await pathFrom(shell, env);
-    if (found) return found;
+    if (!shell) continue;
+    const answer = await pathFrom(shell, env, timeoutMs);
+    if (answer.path || answer.timedOut) return answer.path;
   }
   return null;
 }

@@ -194,11 +194,12 @@ it("Reindex now needs an open folder, and says why indexing failed", async () =>
   expect(box.textContent).toContain("Open a folder in Agents first");
 
   let ran = false;
+  let modelMissing = false;
   const calls: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     calls.push(url.split("?")[0]);
     if (url === "/api/index/run-full") ran = true;
-    return { ok: true, status: 200, json: async () => ({ running: false, stats: null, lastError: ran ? "Cannot reach Ollama" : null }) };
+    return { ok: true, status: 200, json: async () => ({ running: false, stats: null, lastError: ran ? "Cannot reach Ollama" : null, modelMissing }) };
   }));
   workspaceRoot = "/work/shop";
   await render();
@@ -207,6 +208,12 @@ it("Reindex now needs an open folder, and says why indexing failed", async () =>
   await press("Reindex now");
   expect(calls).toContain("/api/index/run-full");
   expect(box.querySelector("[role=alert]")!.textContent).toContain("Cannot reach Ollama");
+
+  // Opening a folder doesn't download the model by itself, so say which button does.
+  modelMissing = true;
+  await press("Reindex now");
+  expect(box.textContent).toContain("Choose Reindex now to download it");
+  expect(box.querySelector("[role=alert]")).toBeNull();
 });
 
 it("asks before clearing the browser's history and sign-ins", async () => {

@@ -11,9 +11,11 @@ interface IndexStatus {
   progress: { filesDone: number; filesTotal: number } | null;
   /** Why the last run stopped, until the next one starts. */
   lastError: string | null;
+  /** It stopped because the embedding model isn't downloaded; Reindex now does that. */
+  modelMissing: boolean;
 }
 
-const NOT_INDEXED: IndexStatus = { running: false, stats: null, progress: null, lastError: null };
+const NOT_INDEXED: IndexStatus = { running: false, stats: null, progress: null, lastError: null, modelMissing: false };
 
 interface UseIndexingSettingsOptions {
   electron: SettingsElectron | null;
@@ -34,7 +36,7 @@ export function useIndexingSettings({ electron, workspaceRoot, saveBackendSettin
       const r = await fetch(`/api/index/status${workspaceRoot ? `?workspaceRoot=${encodeURIComponent(workspaceRoot)}` : ""}`);
       if (!r.ok) return;
       const s = await r.json();
-      if (isCurrent()) setIndexStatus({ running: !!s.running, stats: s.stats ?? null, progress: s.progress ?? null, lastError: s.lastError ?? null });
+      if (isCurrent()) setIndexStatus({ running: !!s.running, stats: s.stats ?? null, progress: s.progress ?? null, lastError: s.lastError ?? null, modelMissing: !!s.modelMissing });
     } catch {
       /* the next poll tries again */
     }
@@ -97,7 +99,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
     indexStatus,
     refresh,
   } = settings;
-  const { running, stats, progress, lastError } = indexStatus;
+  const { running, stats, progress, lastError, modelMissing } = indexStatus;
   // Between the click and the first status that shows the run.
   const [starting, setStarting] = useState(false);
   const [notStarted, setNotStarted] = useState(false);
@@ -202,7 +204,12 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
           </>
         )}
       </div>
-      {!starting && !running && (notStarted || lastError) && (
+      {!starting && !running && modelMissing && (
+        <p className="mt-1 text-[12px] text-[var(--m-text-muted)]">
+          {tr("settings.general.indexModelMissing", { button: tr("settings.general.reindex") })}
+        </p>
+      )}
+      {!starting && !running && !modelMissing && (notStarted || lastError) && (
         <p role="alert" className="mt-1 text-[12px] text-[var(--m-danger)]">
           {lastError ? tr("settings.general.indexFailed", { reason: lastError }) : tr("settings.general.indexNotStarted")}
         </p>

@@ -134,11 +134,7 @@
       "owner": "ahomsi0",
       "repo": "Marven",
       "releaseType": "release"
-    },
-    "electronLanguages": [
-      "en",
-      "ar"
-    ]
+    }
   },
   "dependencies": {
     "@ghostery/adblocker": "2.20.3",

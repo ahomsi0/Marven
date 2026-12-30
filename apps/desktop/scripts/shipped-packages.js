@@ -75,9 +75,14 @@ function shippedPackages(lock) {
   return seen;
 }
 
-/** The vulnerable packages in an `npm audit --json` report that ship. */
+/**
+ * The vulnerable packages in an `npm audit --json` report that ship. npm also
+ * lists packages that only depend on a vulnerable one (`via` holds its name, not
+ * an advisory); one that ships has an entry of its own, so those are skipped.
+ */
 function shippedVulnerabilities(report, shipped) {
   return Object.values(report.vulnerabilities)
+    .filter((v) => v.via.some((cause) => typeof cause === "object"))
     .map((v) => ({ name: v.name, severity: v.severity, nodes: v.nodes.filter((node) => shipped.has(node)) }))
     .filter((v) => v.nodes.length > 0);
 }

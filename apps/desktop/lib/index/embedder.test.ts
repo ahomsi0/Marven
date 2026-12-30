@@ -28,6 +28,10 @@ describe("Embedder.embed", () => {
     expect(v.length).toBe(EMBED_DIM);
     expect(v[0]).toBeCloseTo(0);
   });
+  it("says what to do when the model isn't downloaded", async () => {
+    mockFetch(() => new Response(JSON.stringify({ error: "model not found" }), { status: 404 }));
+    await expect(new Embedder().embed("x")).rejects.toThrow(/Reindex now/);
+  });
   it("rejects when Ollama unreachable", async () => {
     global.fetch = vi.fn(async () => {
       throw new Error("ECONNREFUSED");

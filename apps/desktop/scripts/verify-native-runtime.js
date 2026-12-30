@@ -37,8 +37,8 @@ function verifyServerModules(serverDir, electronBin = require("electron")) {
   }
   // Real path: on macOS a temporary folder is a link, and require() follows it.
   const modules = path.join(fs.existsSync(serverDir) ? fs.realpathSync(serverDir) : serverDir, "node_modules");
-  // pdf.js loads its worker by name, so nothing else notices when it's missing.
-  for (const name of ["better-sqlite3", "sqlite-vec", "pdfjs-dist/legacy/build/pdf.worker.mjs"]) {
+  // pdf.js finds these two by name, so nothing else notices when they're missing.
+  for (const name of ["better-sqlite3", "sqlite-vec", "pdfjs-dist/legacy/build/pdf.worker.mjs", "pdfjs-dist/cmaps"]) {
     if (!fs.existsSync(path.join(modules, name))) {
       return { ok: false, reason: `${name} is missing from ${serverDir}` };
     }

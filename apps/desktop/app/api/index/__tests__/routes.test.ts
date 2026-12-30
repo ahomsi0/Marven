@@ -214,9 +214,10 @@ describe("/api/index/* route handlers", () => {
     expect(downloads).toBe(0);
     expect(opened.stats.fileCount).toBe(0);
     expect(opened.lastError).toContain("Reindex now");
+    expect(opened.modelMissing).toBe(true);
     const asked = await run({});
     expect(downloads).toBe(1);
-    expect(asked).toMatchObject({ lastError: null, stats: { fileCount: 1 } });
+    expect(asked).toMatchObject({ lastError: null, modelMissing: false, stats: { fileCount: 1 } });
   });
 });
 

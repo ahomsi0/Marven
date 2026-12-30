@@ -73,6 +73,12 @@ export class Embedder {
         `Could not connect to Ollama at ${this.url}. Is it running? (${e instanceof Error ? e.message : e})`,
       );
     }
+    if (res.status === 404) {
+      throw new Error(
+        `The embedding model "${this.model}" isn't downloaded yet. Open Settings, find Codebase indexing ` +
+          `and choose Reindex now to download it and index this folder.`,
+      );
+    }
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       throw new Error(`Ollama /api/embeddings ${res.status}: ${body}`);

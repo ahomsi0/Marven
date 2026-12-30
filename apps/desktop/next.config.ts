@@ -29,11 +29,11 @@ const nextConfig: NextConfig = {
     "pdf-parse",
   ],
   // Files the standalone server needs that tracing can't see: sqlite-vec picks
-  // its native half by platform at run time, and pdf.js names its worker in a
-  // string. Without them code search and PDFs fail once Marven is installed.
+  // its native half by platform at run time, and pdf.js names its worker and
+  // character tables in strings. Without them code search and PDFs fail once Marven is installed.
   outputFileTracingIncludes: {
     "/api/index/**": ["./node_modules/sqlite-vec-*/**"],
-    "/api/chat/parse-document": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
+    "/api/chat/parse-document": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "./node_modules/pdfjs-dist/cmaps/**"],
   },
   // And ones it never loads. Marven doesn't use next/image (sharp), Prettier and
   // transformers.js run in the page, and @napi-rs/canvas only draws PDF pages.

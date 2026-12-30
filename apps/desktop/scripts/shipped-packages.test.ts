@@ -65,8 +65,10 @@ describe("the dependency audit", () => {
   it("reports only packages that ship", () => {
     const report = {
       vulnerabilities: {
-        next: { name: "next", severity: "high", nodes: ["node_modules/next"] },
-        vitest: { name: "vitest", severity: "critical", nodes: ["node_modules/vitest"] },
+        next: { name: "next", severity: "high", via: [{}], nodes: ["node_modules/next"] },
+        vitest: { name: "vitest", severity: "critical", via: [{}], nodes: ["node_modules/vitest"] },
+        // Only there because of a build tool it can use.
+        openai: { name: "openai", severity: "high", via: ["sharp"], nodes: ["node_modules/openai"] },
       },
     };
     expect(shippedVulnerabilities(report, shipped)).toEqual([{ name: "next", severity: "high", nodes: ["node_modules/next"] }]);
