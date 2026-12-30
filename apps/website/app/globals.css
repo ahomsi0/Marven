@@ -441,3 +441,66 @@
     transform: translateY(-14%);
   }
 }
+
+/* First section: pixel hills. 3 screen pixels per art pixel, the same as Mini Me. */
+.px-hills {
+  --hills: url(/hero/hills-night.png);
+  background: var(--hills) center bottom / 1920px 900px no-repeat;
+  image-rendering: pixelated;
+}
+:root[data-theme="light"] .px-hills {
+  --hills: url(/hero/hills-day.png);
+}
+@media (min-width: 1921px) {
+  .px-hills {
+    background-size: 2560px 1200px;
+  }
+}
+@media (min-width: 2561px) {
+  /* Wider than the picture: keep its size and fade the sides out. */
+  .px-hills {
+    right: auto;
+    left: calc(50% - 1280px);
+    width: 2560px;
+    mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  }
+}
+@media (max-width: 640px) {
+  .px-hills {
+    background-size: 1280px 600px;
+  }
+}
+.px-stroll {
+  animation: px-stroll 36s linear infinite;
+  pointer-events: none;
+}
+.px-stroll > * {
+  pointer-events: auto;
+}
+.px-turn {
+  animation: px-turn 36s steps(1) infinite;
+}
+/* Mini Me waits while you point at or tab to them. */
+.px-stroll:hover,
+.px-stroll:focus-within,
+.px-stroll:hover > .px-turn,
+.px-stroll:focus-within > .px-turn {
+  animation-play-state: paused;
+}
+@keyframes px-stroll {
+  0%,
+  100% {
+    transform: translateX(3%);
+  }
+  50% {
+    transform: translateX(calc(97% - 9rem));
+  }
+}
+@keyframes px-turn {
+  0% {
+    transform: none;
+  }
+  50% {
+    transform: scaleX(-1);
+  }
+}
