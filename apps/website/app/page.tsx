@@ -1,10 +1,7 @@
-import Link from "next/link";
 import { DownloadCta } from "@/components/DownloadButton";
-import { HeroWindow } from "@/components/HeroWindow";
-import { ArrowRight } from "@/components/Icons";
 import { Logo } from "@/components/Logo";
-import { MiniMeSprite } from "@/components/MiniMeSprite";
 import { Features } from "@/components/landing/Features";
+import { Hero } from "@/components/landing/Hero";
 import { MiniMe } from "@/components/landing/MiniMe";
 import { Models } from "@/components/landing/Models";
 import { Privacy } from "@/components/landing/Privacy";
@@ -18,63 +15,7 @@ export default async function Home() {
 
   return (
     <>
-      {/* Hero */}
-      <section className="grain relative -mt-16 overflow-hidden px-4 pb-20 pt-32 sm:px-6 lg:px-10 sm:pt-40">
-        <div aria-hidden="true" className="bg-grid pointer-events-none absolute inset-0" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-[-12rem] h-[42rem] w-[70rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)] [animation:drift_18s_ease-in-out_infinite]"
-        />
-        <div className="relative mx-auto max-w-[88rem]">
-          <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
-            <Link
-              href="/download"
-              className="reveal inline-flex items-center gap-2 rounded-full border border-line-2 bg-panel/60 py-1 pl-1 pr-3 font-mono text-xs text-mute backdrop-blur transition hover:border-brand/40 hover:text-ink"
-            >
-              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">
-                {release.version ? `v${release.version}` : "New"}
-              </span>
-              Free & open source<span className="hidden sm:inline"> · macOS, Windows, Linux</span>
-              <ArrowRight size={13} />
-            </Link>
-
-            <h1
-              className="reveal mt-7 text-balance text-[2.6rem] font-semibold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl md:text-[4.6rem]"
-              style={{ animationDelay: "80ms" }}
-            >
-              Your AI agent, <Em>inside your editor.</Em>
-            </h1>
-            <p
-              className="reveal mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-mute"
-              style={{ animationDelay: "160ms" }}
-            >
-              Marven is a coding agent, a full code editor, a real terminal and a browser in one desktop app. Bring your own
-              model or run everything locally. Your files, history and memory stay on your machine.
-            </p>
-            <div className="reveal mt-9 w-full sm:w-auto" style={{ animationDelay: "240ms" }}>
-              <DownloadCta release={release} secondary={{ href: REPO_URL, label: "View source" }} />
-            </div>
-          </div>
-
-          <div className="reveal relative mt-16 sm:mt-20" style={{ animationDelay: "380ms" }}>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-10 -bottom-10 top-10 rounded-[3rem] bg-[radial-gradient(closest-side,var(--glow),transparent)] blur-2xl"
-            />
-            {/* Mini Me, sitting on the window's edge */}
-            <a
-              href="#mini-me"
-              className="group absolute bottom-full right-3 z-10 flex items-end gap-1.5 sm:right-10"
-            >
-              <span className="mb-3 whitespace-nowrap rounded-full border border-line-2 bg-panel/80 px-2.5 py-1 font-mono text-[11px] text-mute backdrop-blur transition group-hover:border-amber/50 group-hover:text-ink">
-                <span className="text-amber">New in 2.19:</span> Mini Me builds websites
-              </span>
-              <MiniMeSprite state="sit" className="[--mm-scale:1] sm:[--mm-scale:2]" />
-            </a>
-            <HeroWindow />
-          </div>
-        </div>
-      </section>
+      <Hero release={release} />
 
       {/* Problem → answer strip */}
       <section className="border-y border-line bg-bg-2 px-4 py-6 sm:px-6 lg:px-10">

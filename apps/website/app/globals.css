@@ -419,16 +419,6 @@
   }
 }
 
-@keyframes drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(2%, -3%, 0) scale(1.05);
-  }
-}
-
 /* Mini Me: --mm-end is the last frame to show (frames for a loop, frames - 1 for a one-shot). */
 @keyframes mm-frames {
   to {
