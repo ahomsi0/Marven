@@ -8,7 +8,11 @@ export interface UpdateInfo {
   percent?: number;
   transferred?: number;
   total?: number;
+  /** Speed over the last few seconds. */
   bytesPerSecond?: number;
+  secondsLeft?: number;
+  /** No data has arrived for a while. */
+  stalled?: boolean;
   message?: string;
 }
 

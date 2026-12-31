@@ -59,6 +59,14 @@ describe("a waiting update", () => {
     expect(button("Update to v9.9.9")).toBeDefined();
   });
 
+  it("shows its version and the time left while it downloads", async () => {
+    const tell = await show({ type: "available", version: "9.9.9" });
+    act(() => button("Sam")!.click());
+    expect(button("Downloading v9.9.9")).toBeDefined();
+    await tell({ type: "progress", version: "9.9.9", percent: 40, transferred: 40, total: 100, secondsLeft: 170 });
+    expect(button("Downloading v9.9.9")!.textContent).toContain("40% · About 3 minutes left");
+  });
+
   it("shows when it was downloaded before the window opened", async () => {
     await show({ type: "ready", version: "9.9.9" });
     expect(button("An update is ready")).toBeDefined();

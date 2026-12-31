@@ -3,6 +3,7 @@
 import packageJson from "@/package.json";
 import type { UpdateInfo } from "@/hooks/useUpdateStatus";
 import { useT } from "@/lib/i18n";
+import { updateTimeLeft } from "@/lib/updateTimeLeft";
 import { MarvenLogo } from "../MarvenLogo";
 import { ReportProblemPanel } from "../ReportProblemPanel";
 import { AboutLink } from "./AboutLink";
@@ -28,7 +29,7 @@ export function AboutPage({
   reportOpen,
   setReportOpen,
 }: AboutPageProps) {
-  const { t: tr } = useT();
+  const { t: tr, i18n } = useT();
 
   async function handleExportDiagnostics() {
     try {
@@ -141,23 +142,16 @@ export function AboutPage({
                 style={{ width: `${update.percent ?? 0}%` }}
               />
             </div>
-            {update.type === "progress" &&
-              update.bytesPerSecond && (
-                <div className="flex justify-between font-mono text-[12px] text-[var(--m-text-faint)]">
-                  <span>
-                    {((update.transferred ?? 0) / 1024 / 1024).toFixed(
-                      1
-                    )}{" "}
-                    /{" "}
-                    {((update.total ?? 0) / 1024 / 1024).toFixed(1)}{" "}
-                    MB
-                  </span>
-                  <span>
-                    {(update.bytesPerSecond / 1024 / 1024).toFixed(1)}{" "}
-                    MB/s
-                  </span>
-                </div>
-              )}
+            {update.type === "progress" && (
+              <div className="flex flex-wrap justify-between gap-x-3 text-[12px]">
+                <span className="text-[var(--m-text)]">{updateTimeLeft(update, tr, i18n.language)}</span>
+                <span dir="ltr" className="font-mono text-[var(--m-text-faint)]">
+                  {((update.transferred ?? 0) / 1024 / 1024).toFixed(1)} / {((update.total ?? 0) / 1024 / 1024).toFixed(1)} MB
+                  {" · "}
+                  {((update.bytesPerSecond ?? 0) / 1024 / 1024).toFixed(1)} MB/s
+                </span>
+              </div>
+            )}
           </div>
         )}
 
