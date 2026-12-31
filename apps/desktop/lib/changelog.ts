@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.35.0",
+    items: [
+      { tag: "new", label: "While an update downloads, Marven says which version it is and about how long is left, going by your connection right now" },
+      { tag: "fix", label: "If the connection drops during an update, Marven says it's waiting for the internet" },
+      { tag: "fix", label: "Updated a library Marven uses to read update details, which had a security problem" },
+    ],
+  },
+  {
     version: "2.34.0",
     items: [
       { tag: "imp", label: "Marven takes about a third of the space on a Mac, the download is less than half the size, and it opens faster" },

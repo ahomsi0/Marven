@@ -7,6 +7,7 @@ import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { openSettingsPage } from "@/lib/settingsNav";
 import { REPO_URL } from "@/lib/glitchReport";
 import { useT } from "@/lib/i18n";
+import { updateTimeLeft } from "@/lib/updateTimeLeft";
 import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { formatBinding, isMacPlatform, loadKeybindings } from "@/lib/keybindings";
 import { LanguageModal } from "./LanguageModal";
@@ -42,14 +43,15 @@ function openExternal(url: string) {
  * Sidebar footer: a flat row with your picture and name, which opens a short
  * menu (Profile, Settings, Language, help, with the release notes, privacy
  * policy and source links underneath), and a gear that opens Settings directly.
- * A dot on the picture and a line in the menu say when an update is ready.
+ * A line in the menu follows an update while it downloads; a dot on the picture
+ * and that line say when it is ready.
  */
 export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }: AccountBarProps) {
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [settingsKey, setSettingsKey] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
-  const { t } = useT();
+  const { t, i18n } = useT();
   const { update } = useUpdateStatus();
   const updateReady = update.type === "ready";
 
@@ -94,6 +96,19 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
           role="menu"
           className="absolute bottom-full start-2 end-2 z-50 mb-1.5 rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-[5px] shadow-2xl"
         >
+          {(update.type === "available" || update.type === "progress") && (
+            <button type="button" role="menuitem" onClick={() => openPage("about")} className={MENU_ITEM}>
+              <DownloadIcon className={MENU_ICON} />
+              <span className="min-w-0">
+                <span className="block">{t("settings.about.downloading", { version: update.version })}</span>
+                {update.type === "progress" && (
+                  <span className="block text-[12px] text-[var(--m-text-muted)]">
+                    {[`${update.percent ?? 0}%`, updateTimeLeft(update, t, i18n.language)].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </span>
+            </button>
+          )}
           {updateReady && (
             <button type="button" role="menuitem" onClick={() => openPage("about")} className={`${MENU_ITEM} font-medium`}>
               <DownloadIcon className="h-[15px] w-[15px] shrink-0 text-[var(--m-accent)]" />
