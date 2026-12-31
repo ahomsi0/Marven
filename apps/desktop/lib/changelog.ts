@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.35.1",
+    items: [
+      { tag: "fix", label: "The Marven logo in Settings is no longer squashed" },
+      { tag: "imp", label: "The Settings menu scrolls without showing a scroll bar" },
+      { tag: "fix", label: "On Windows and Linux, hints say Ctrl instead of the Mac's ⌘ key, such as Ctrl+Enter to save" },
+    ],
+  },
+  {
     version: "2.35.0",
     items: [
       { tag: "new", label: "While an update downloads, Marven says which version it is and about how long is left, going by your connection right now" },
