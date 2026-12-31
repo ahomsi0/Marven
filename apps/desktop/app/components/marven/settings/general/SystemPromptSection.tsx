@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { getSystemPrompt, setSystemPrompt } from "@/lib/systemPrompt";
 import { useT } from "@/lib/i18n";
+import { isMacPlatform } from "@/lib/keybindings";
 import { useSavedFields } from "@/hooks/useSavedFields";
 
 // Called by SettingsModal so an unsaved draft survives switching pages.
@@ -44,7 +45,7 @@ export function SystemPromptSection({ settings }: { settings: SystemPromptSettin
         className="w-full resize-y rounded-lg border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-2 text-[12px] leading-5 text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
       />
       <div className="mt-2 flex items-center justify-end gap-2">
-        <span className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.saveShortcut")}</span>
+        <span className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.saveShortcut", { shortcut: isMacPlatform() ? "⌘↵" : "Ctrl+Enter" })}</span>
         <button
           type="button"
           onClick={saveSystemPrompt}

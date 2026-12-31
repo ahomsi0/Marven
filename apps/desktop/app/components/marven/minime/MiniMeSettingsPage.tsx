@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Activity } from "@/lib/companion/behaviour";
 import type { Personality } from "@/lib/companion/brain";
 import { DEFAULT_LOOK, parseLook, type Look } from "@/lib/companion/look";
+import { isMacPlatform } from "@/lib/keybindings";
 import { Dropdown } from "../Dropdown";
 import { AppearanceEditor } from "./AppearanceEditor";
 import { Card, Row, Switch, useTr } from "./primitives";
@@ -238,7 +239,7 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
           />
           <p className={`mt-1 text-[12px] ${hotkeyProblem ? "text-[var(--m-danger)]" : "text-[var(--m-text-faint)]"}`}>
             {hotkeyProblem === "reserved"
-              ? tr("settings.miniMe.hotkeyReserved")
+              ? tr("settings.miniMe.hotkeyReserved", { shortcut: isMacPlatform() ? "⌘⇧M" : "Ctrl+Shift+M" })
               : hotkeyProblem
                 ? tr("settings.miniMe.hotkeyUnavailable")
                 : tr("settings.miniMe.hotkeyHint")}

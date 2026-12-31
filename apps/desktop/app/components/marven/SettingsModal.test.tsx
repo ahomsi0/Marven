@@ -230,3 +230,15 @@ it("asks before clearing the browser's history and sign-ins", async () => {
   expect(clearBrowsingData).toHaveBeenCalledTimes(1);
   expect(button("Cleared")).toBeDefined();
 });
+
+it.each([
+  ["Win32", "Ctrl+Enter to save"],
+  ["Linux x86_64", "Ctrl+Enter to save"],
+  ["MacIntel", "⌘↵ to save"],
+])("shows the save shortcut for the computer it runs on (%s)", async (platform, hint) => {
+  const spy = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+  await go("general");
+  await render();
+  expect(box.textContent).toContain(hint);
+  spy.mockRestore();
+});

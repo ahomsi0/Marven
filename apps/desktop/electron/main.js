@@ -1058,7 +1058,7 @@ function buildTrayMenu() {
       },
     },
     {
-      label: 'Listen  (Cmd+Shift+M)',
+      label: `Listen  (${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+Shift+M)`,
       click() { triggerVoice(); },
     },
     {
