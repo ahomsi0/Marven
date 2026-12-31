@@ -370,7 +370,7 @@ export function SettingsModal({
             className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2.5 py-1.5 text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-text-faint)] [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
-        <nav aria-label={tr("settings.title")} className="min-h-0 flex-1 overflow-y-auto pb-3">
+        <nav aria-label={tr("settings.title")} className="min-h-0 flex-1 overflow-y-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {results
             ? results.map(({ page, found }) => navButton(page, found))
             : sections.map((section) => (
