@@ -8,7 +8,8 @@ import { useCompanionHitRects } from "./useCompanionHitRects";
 import { useCompanionTimers } from "./useCompanionTimers";
 import { useCompanionBrain, type BrainEvent, type BubbleAction } from "@/hooks/useCompanionBrain";
 import { isBuildActive, useCompanionBuild, type BuildAttention } from "@/hooks/useCompanionBuild";
-import { couldBeAnswer, useMisheard } from "@/hooks/useMisheard";
+import { useMisheard } from "@/hooks/useMisheard";
+import { approvalAsked, askedTogether, couldBeAnswer } from "@/lib/voice/misheard";
 import { useModelQuestion } from "@/hooks/useModelQuestion";
 import { useOwnSpeech } from "@/hooks/useOwnSpeech";
 import { useVoice } from "@/hooks/useVoice";
@@ -382,16 +383,21 @@ export default function CompanionPage() {
   const answered = (text: string, saidAt = Date.now()): boolean => {
     const approval = build?.approval;
     const allowed = approval ? approvalAnswer(text, true) : null;
-    if (approval && allowed !== null) {
+    // Said before he asked, it was for something else.
+    if (approval && allowed !== null && saidAt >= approvalSinceRef.current.at) {
       if (allowed && !approval.whole) setNotice(t("companion.build.readFirst"));
-      // Said before he asked, it was for something else.
-      else if (!allowed || saidAt >= approvalSinceRef.current.at) void buildAnswer(allowed);
+      else void buildAnswer(allowed);
       setDraft("");
       return true;
     }
     // The Agent's question is in Marven's window or the pill, so a plain yes isn't enough here.
     const clear = agentWaiting ? approvalAnswer(text, false) : null;
-    if (clear !== null) return answerAgent(clear, saidAt);
+    if (clear !== null && saidAt >= waitingSinceRef.current.at) return answerAgent(clear);
+    // Too early for either, a yes or a no still isn't a request.
+    if ((approval && allowed !== null) || clear !== null) {
+      setDraft("");
+      return true;
+    }
     if (modelQuestion.isOpen()) {
       if (modelQuestion.heard(text)) {
         setDraft("");
@@ -399,13 +405,13 @@ export default function CompanionPage() {
       }
       modelQuestion.drop();
     }
-    return !!agentWaiting && approvalAnswer(text, true) === false && answerAgent(false, saidAt);
+    return !!agentWaiting && approvalAnswer(text, true) === false && answerAgent(false);
   };
   const waitingSinceRef = useRef({ id: "", at: 0 });
   if (waitingSinceRef.current.id !== (agentWaiting?.id ?? "")) waitingSinceRef.current = { id: agentWaiting?.id ?? "", at: Date.now() };
-  function answerAgent(accept: boolean, saidAt: number): true {
+  function answerAgent(accept: boolean): true {
     if (accept && !agentWaiting!.whole) setNotice(t("voiceRequests.agentAsksLong"));
-    else if (!accept || saidAt >= waitingSinceRef.current.at) bridge?.answerAgent(agentWaiting!.id, accept);
+    else bridge?.answerAgent(agentWaiting!.id, accept);
     setDraft("");
     return true;
   }
@@ -435,13 +441,14 @@ export default function CompanionPage() {
     },
     // Empty updates just mean "capture ended"; keep the last text out of the draft entirely.
     (text) => text && setInterim(text),
-    (text) => {
-      if ((build?.approval || agentWaiting) && approvalAnswer(text, false) !== null) return true;
-      if (modelQuestion.overheard(text)) return true;
-      heardWrong(text);
-      if (agentWaiting && couldBeAnswer(text)) bridge?.misheardForAgent?.(agentWaiting.id, couldBeAnswer(text));
-      return false;
-    },
+    // In the order that `answered` takes them.
+    (saidAt) => askedTogether(
+      approvalId && saidAt >= approvalSinceRef.current.at ? approvalAsked(approvalId, heardWrong) : null,
+      agentWaiting && saidAt >= waitingSinceRef.current.at ? approvalAsked(agentWaiting.id, (text) => {
+        if (couldBeAnswer(text)) bridge?.misheardForAgent?.(agentWaiting.id, couldBeAnswer(text));
+      }) : null,
+      modelQuestion.asked(saidAt),
+    ),
   );
   voiceRef.current = { pause: pauseVoiceCapture, resume: resumeWakeWord };
   // Marven's window tests the microphone. Afterwards it may be allowed again.

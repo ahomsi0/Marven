@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { wakeSegmentAction, SPEECH_END_MS, WAKE_SEGMENT_MS, WAKE_OVERLAP_MS } from "./segments";
+import { wakeSegmentAction, withLead, SPEECH_END_MS, WAKE_SEGMENT_MS, WAKE_OVERLAP_MS } from "./segments";
 
 const base = { speaking: true, silenceMs: 0, soundMs: 0 };
 
@@ -60,4 +60,12 @@ describe("after the wake phrase", () => {
     const before = floor;
     expect(nextNoiseFloor(before, 0.5)).toBe(before); // speech doesn't move it
   });
+});
+
+it("gives words the asked-for quiet before them, cut off or added", () => {
+  const sound = Float32Array.from({ length: 1600 }, (_, i) => i + 1); // 100 ms
+  expect([...withLead(sound, 90, 60)].slice(0, 2)).toEqual([481, 482]);
+  const added = withLead(sound, 20, 60);
+  expect([added.length, added[639], added[640]]).toEqual([2240, 0, 1]);
+  expect(withLead(sound, 60, 60)).toEqual(sound);
 });

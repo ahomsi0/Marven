@@ -437,7 +437,7 @@ export default function Home() {
   const modelQuestion = useModelQuestion();
   const companionListensRef = useRef(false);
 
-  const { ask: agentAsk, answer: answerAgent, misheard, overheard } = useAgentAsk(waitingApproval, approve);
+  const { ask: agentAsk, answer: answerAgent, misheard, asked: agentAsked } = useAgentAsk(waitingApproval, approve);
 
   const {
     voiceState,
@@ -463,7 +463,7 @@ export default function Home() {
       if (!modelQuestion.isOpen()) setText(text);
       setInterimWords(text === "Listening..." ? "" : text);
     },
-    (text) => (modelQuestion.isOpen() ? modelQuestion.overheard(text) : overheard(text)),
+    (saidAt) => (modelQuestion.isOpen() ? modelQuestion.asked(saidAt) : agentAsked(saidAt)),
   );
 
   // ── Notch: voice progress while Marven's window is out of sight ──────────

@@ -59,13 +59,12 @@ it("takes a press and a no at once, but never a yes to what isn't shown whole", 
 
 it("shows what was heard when it is no answer, for that question only", () => {
   show(call("a", "npm test"));
-  let took: boolean[] = [];
-  act(() => { took = [asked.overheard("A groom."), asked.overheard("What are we having for dinner tonight?")]; });
-  expect([took, asked.misheard]).toEqual([[false, false], "A groom"]);
-  expect(asked.overheard("Okay, approve.")).toBe(true);
+  act(() => { asked.heardWrong("A groom."); });
+  act(() => { asked.heardWrong("What are we having for dinner tonight?"); });
+  expect(asked.misheard).toBe("A groom");
   act(() => { vi.advanceTimersByTime(11_000); });
   expect(asked.misheard).toBe("");
-  act(() => { for (const noise of ["[BLANK_AUDIO]", "(music)", "...", ""]) asked.overheard(noise); });
+  act(() => { for (const noise of ["[BLANK_AUDIO]", "(music)", "...", ""]) asked.heardWrong(noise); });
   expect(asked.misheard).toBe("");
   act(() => { misheardByMiniMe({ id: "old", text: "a proof" }); });
   expect(asked.misheard).toBe("");
@@ -73,7 +72,14 @@ it("shows what was heard when it is no answer, for that question only", () => {
   expect(asked.misheard).toBe("a proof");
   show(call("b", "git push"));
   expect(asked.misheard).toBe("");
-  show();
-  expect(asked.overheard("Approve.")).toBe(false);
   expect(approve).not.toHaveBeenCalled();
+});
+
+it("takes no words said before the question was up", () => {
+  show();
+  expect(asked.asked(Date.now())).toBeNull();
+  show(call("a", "npm test"));
+  const now = Date.now();
+  expect(asked.asked(now - 1)).toBeNull();
+  expect(asked.asked(now)!.id).toBe("a");
 });

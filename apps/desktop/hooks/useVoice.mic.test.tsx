@@ -3,17 +3,20 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setMicrophone } from "@/lib/voice/microphone";
+import { approvalAsked } from "@/lib/voice/misheard";
 import type { MicTestEvent } from "@/lib/voice/micTest";
 
-let heard = "";
+let heard: string | string[] = "";
 let transcribeMs = 0;
+let onTranscribe = () => {};
 /** How long each recording was that was turned into text. */
 let lengths: number[] = [];
 vi.mock("@/lib/localStt", async (original) => ({
   ...(await original<typeof import("@/lib/localStt")>()),
   blobToFloat32Mono16k: async (blob: Blob) => { lengths.push(blob.size - 4096); return new Float32Array(1); },
   transcribeLocal: async () => {
-    const text = heard;
+    onTranscribe();
+    const text = Array.isArray(heard) ? heard.shift() ?? "" : heard;
     if (transcribeMs) await new Promise((done) => setTimeout(done, transcribeMs));
     return { text, engine: "test" };
   },
@@ -65,7 +68,10 @@ class FakeContext {
 let voice: ReturnType<typeof useVoice>;
 const onCommand = vi.fn();
 const onWake = vi.fn();
-const overheard = vi.fn((_text: string) => false);
+let waiting = false;
+let waitingId = "q";
+const missed = vi.fn();
+const asked = () => (waiting ? approvalAsked(waitingId, missed) : null);
 let root: Root;
 let events: MicTestEvent[];
 const seen = () => events.map((e) => e.type).filter((t) => t !== "level");
@@ -73,7 +79,7 @@ const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync
 const live = () => opened.filter((m) => !m.stopped).map((m) => m.id);
 
 /** Say something: a second of sound, then a pause. */
-async function say(text: string) {
+async function say(text: string | string[]) {
   heard = text;
   await wait(200);
   level = 0.2;
@@ -87,9 +93,12 @@ beforeEach(async () => {
   localStorage.clear();
   onCommand.mockClear();
   onWake.mockClear();
-  overheard.mockReset().mockReturnValue(false);
+  missed.mockClear();
+  waiting = false;
+  waitingId = "q";
   level = ROOM;
   transcribeMs = 0;
+  onTranscribe = () => {};
   lengths = [];
   FakeRecorder.recording.clear();
   opened = [];
@@ -112,7 +121,7 @@ beforeEach(async () => {
 async function mount() {
   root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(() => {
-    voice = useVoice(onCommand, onWake, undefined, overheard);
+    voice = useVoice(onCommand, onWake, undefined, asked);
     return null;
   })));
 }
@@ -395,7 +404,7 @@ it("learns a new wake word at once, in Mini Me's window too", async () => {
 
 it("sends only a little of the quiet before the words: speech engines lose a short answer in it", async () => {
   await act(async () => voice.toggleWakeWord());
-  overheard.mockImplementation((text) => text === "Approve.");
+  waiting = true;
   for (const quiet of [0, 900, 2300, 15_000, 120_000]) {
     await wait(quiet);
     await say("Approve.");
@@ -420,4 +429,64 @@ it("keeps the whole command after his name, however long the wait was", async ()
   await wait(30_000);
   await say("Hello there");
   expect(FakeRecorder.recording.size).toBeLessThanOrEqual(2);
+});
+
+it("listens to an answer again when it came out wrong, and takes it only when both agree", async () => {
+  await act(async () => voice.toggleWakeWord());
+  const commands = () => onCommand.mock.calls.map((c) => c[0]);
+  await say(["Yes, agreem.", "Approve.", "Approve."]); // nothing was asked
+  expect([commands(), missed.mock.calls]).toEqual([[], []]);
+  waiting = true;
+  await say(["Yes, agreem.", "Approve.", "Approve."]);
+  expect([commands(), missed.mock.calls]).toEqual([["Approve."], []]);
+  await say(["A groove.", "Approve.", "A groove."]);
+  await say(["A groove.", "A groove.", "Approve."]);
+  await say(["What are we having for dinner", "Approve.", "Approve."]);
+  expect(commands()).toHaveLength(1);
+  expect(missed.mock.calls.map((c) => c[0])).toEqual(["A groove.", "A groove.", "What are we having for dinner"]);
+});
+
+it("still answers to his name while he waits for an answer", async () => {
+  await act(async () => voice.toggleWakeWord());
+  waiting = true;
+  await say("Hey Marven, open the door");
+  await wait(4000);
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
+});
+
+it("takes nothing from two listens that disagree, or from words that clearly weren't a yes", async () => {
+  await act(async () => voice.toggleWakeWord());
+  waiting = true;
+  const firsts = ["A groove.", "Don.", "Approve it?", "I can't approve."];
+  await say(["A groove.", "Yes, approve it.", "No, deny it."]);
+  await say(["Don.", "Deny.", "Approve."]);
+  await say(["Approve it?", "Approve it.", "Approve it."]);
+  await say(["I can't approve.", "I approve.", "I approve."]);
+  expect(onCommand).not.toHaveBeenCalled();
+  expect(missed.mock.calls.map((c) => c[0])).toEqual(firsts);
+  // A no does no harm.
+  await say(["No, the luggage.", "No, deny it.", "No, denied."]);
+  expect(onCommand).toHaveBeenCalledWith("No, deny it.", expect.any(Number));
+});
+
+it("shows what it heard when listening again fails", async () => {
+  await act(async () => voice.toggleWakeWord());
+  waiting = true;
+  let listens = 0;
+  onTranscribe = () => { if (++listens > 1) throw new Error("engine gone"); };
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await say("Agreem.");
+  log.mockRestore();
+  expect(onCommand).not.toHaveBeenCalled();
+  expect(missed).toHaveBeenCalledWith("Agreem.");
+});
+
+it("drops an answer when another question came up while it listened again", async () => {
+  await act(async () => voice.toggleWakeWord());
+  waiting = true;
+  let listens = 0;
+  onTranscribe = () => { if (++listens === 2) waitingId = "next"; };
+  await say(["Goodbye.", "Deny.", "Deny."]);
+  expect(onCommand).not.toHaveBeenCalled();
+  expect(missed).not.toHaveBeenCalled();
 });

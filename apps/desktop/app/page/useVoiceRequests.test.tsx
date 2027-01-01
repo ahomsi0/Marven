@@ -259,6 +259,10 @@ describe("which model", () => {
     await speak("tell me a joke");
     await speak("Mistral please");
     expect(question.question!.missed).toBe("Mistral please");
+    // Without his name, only what was said once the list was up counts.
+    expect(question.asked(0)).toBeNull();
+    const asked = question.asked(Date.now())!;
+    expect([asked.answer("Number two."), asked.answer("Banana."), asked.answer("Number two.", "Number two?")]).toEqual([choiceId(question.question!.choices![1]), null, null]);
     await speak("...");
     expect(question.question!.text).toBe("tell me a joke");
     await speak("what is the weather like in Paris today");

@@ -39,10 +39,18 @@ const ASKED = /[?؟][\s!?؟"'”’)]*$/;
 export function approvalAnswer(text: string, called: boolean): boolean | null {
   const said = tidy(tidy(text).replace(HESITATION, "")).replace(/[\u064B-\u0652]/g, "");
   if (NO_HEARD.test(said)) return false;
-  if (YES_HEARD.test(said) && (called || !ASKED.test(text) || said.startsWith("yes "))) return true;
+  if (YES_HEARD.test(said) && (called || !isQuestion(text) || said.startsWith("yes "))) return true;
   if (!called) return null;
   return NO_SAID.test(said) ? false : YES_SAID.test(said) ? true : null;
 }
+
+export const isQuestion = (text: string) => ASKED.test(text);
+const NOT_YES = /(?:^|\s)(?:no|nope|nah|not|never|cannot|\S+n't|stop|cancel|den(?:y|ied|ies)|reject\S*|refus\S*|\S*approv\S*|\S*allow\S*|أرفض|ارفض|مرفوض|لا|لن|لم|موافق|أوافق|اوافق|وافق)(?=\s|$)/;
+/**
+ * Words that were heard well enough to know they aren't a yes: "approve it?",
+ * "I can't approve that". Listening again mustn't make one of them.
+ */
+export const clearlyNotYes = (text: string) => isQuestion(text) || NOT_YES.test(tidy(text));
 
 const NUMBERS = [
   "1|one|first|واحد|واحدة|الأول|الاول|الأولى", "2|two|second|اثنان|اثنين|إثنين|الثاني|الثانية", "3|three|third|ثلاثة|الثالث|الثالثة",

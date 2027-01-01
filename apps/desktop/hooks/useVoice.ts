@@ -5,11 +5,12 @@ import { findWake, withoutWake } from "@/lib/voice/wake";
 import { storedWakeWords } from "@/lib/voice/wakeWords";
 import {
   wakeSegmentAction, WAKE_OVERLAP_MS, followAction, joinTranscripts, nextNoiseFloor, speechThreshold, MIN_VOICED_MS,
-  QUIET_PIECE_MS, QUIET_OVERLAP_MS,
+  QUIET_PIECE_MS, QUIET_OVERLAP_MS, HEAR_AGAIN_LEADS_MS, withLead,
 } from "@/lib/voice/segments";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { micProblem, microphoneToUse, onMicrophonesChanged, openMicrophone } from "@/lib/voice/microphone";
 import type { MicTestEvent } from "@/lib/voice/micTest";
+import { isLongForAnswer, type AskedAloud } from "@/lib/voice/misheard";
 import { HOLD_MAX_MS, releaseKind } from "@/lib/voice/pushToTalk";
 import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { blobToFloat32Mono16k, transcribeLocal, parseLocalSttModel, isNativeSttModel, nativeSttBridge, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel } from "@/lib/localStt";
@@ -117,8 +118,8 @@ export function useVoice(
   onCommand: (text: string, saidAt: number) => void,
   onWakeWordDetected?: () => void,
   onInterimTranscript?: (text: string) => void,
-  /** Told what is said without the wake word; true when it answers something Marven just asked. */
-  onOverheard?: (text: string) => boolean,
+  /** What Marven waits on that words said at `saidAt` can answer, without the wake word. */
+  asked?: (saidAt: number) => AskedAloud | null,
 ) {
   const [voiceState, setVoiceState]   = useState<VoiceState>("idle");
   const [isSupported, setIsSupported] = useState(false);
@@ -135,7 +136,7 @@ export function useVoice(
   const onCommandRef   = useRef(onCommand);           onCommandRef.current   = onCommand;
   const onWakeRef      = useRef(onWakeWordDetected);  onWakeRef.current      = onWakeWordDetected;
   const onInterimRef   = useRef(onInterimTranscript); onInterimRef.current   = onInterimTranscript;
-  const onOverheardRef = useRef(onOverheard);         onOverheardRef.current = onOverheard;
+  const askedRef       = useRef(asked);               askedRef.current       = asked;
   // Words being heard are shown in the message box. It is only emptied of those:
   // voice stopping (also for Read aloud) must not take what the user typed.
   const interimShownRef = useRef(false);
@@ -491,9 +492,16 @@ export function useVoice(
         }
         console.log("[wake] whisper →", JSON.stringify(text));
         const wake = findWake(text, ownWakeWordsRef.current);
-        if (!wake && !follow && onOverheardRef.current?.(text)) {
-          setLastHeard(text);
-          onCommandRef.current(text, piece.saidAt);
+        const asked = wake ? null : askedRef.current?.(piece.saidAt);
+        if (asked) {
+          const answer = asked.answer(text) ? text : await hearAgain(blob, piece, text, asked);
+          if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
+          // Answered some other way meanwhile: these words weren't for what he asks now.
+          if (askedRef.current?.(piece.saidAt)?.id !== asked.id) return;
+          if (answer) {
+            setLastHeard(answer);
+            onCommandRef.current(answer, piece.saidAt);
+          } else asked.missed(text);
           return;
         }
         if (!wake || follow) return;
@@ -510,6 +518,30 @@ export function useVoice(
           silenceStart: 0,
           finishing: false,
         };
+      }
+
+      // The small models are easily thrown: the same "approve" a hundredth of a
+      // second later is "agreem". Heard twice more, from other points in the
+      // quiet before it, it only counts when both are the same answer.
+      async function hearAgain(blob: Blob, piece: Piece, first: string, asked: AskedAloud): Promise<string | null> {
+        if (sttProviderRef.current !== "local" || isLongForAnswer(first)) return null;
+        try {
+          const audio = await blobToFloat32Mono16k(blob);
+          let heard: { text: string; answer: string } | null = null;
+          for (const lead of HEAR_AGAIN_LEADS_MS) {
+            // What was said since matters more; a slow engine would skip it.
+            if (pending > 1) return null;
+            const sound = withLead(audio, piece.saidAt - piece.startedAt, lead);
+            const { text } = await transcribeLocal(sound, localModelRef.current, { language: voiceLanguageRef.current });
+            const answer = asked.answer(text, first);
+            if (!answer || (heard && heard.answer !== answer)) return null;
+            heard ??= { text, answer };
+          }
+          return heard?.text ?? null;
+        } catch (err) {
+          console.error("[wake] listening again failed:", err);
+          return null;
+        }
       }
 
       function deliverCommand() {
