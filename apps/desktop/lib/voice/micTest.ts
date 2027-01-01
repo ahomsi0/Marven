@@ -13,6 +13,8 @@ export type MicTestEvent =
   | { type: "heard"; text: string; wake: boolean }
   | { type: "problem"; problem: MicProblem; message: string }
   | { type: "failed"; message: string }
+  /** Listening with another microphone now; what was being worked out is gone. */
+  | { type: "moved" }
   /** Something else took the microphone: the user talked to Marven, or Marven spoke. */
   | { type: "stopped" };
 
@@ -20,6 +22,8 @@ export interface MicTest {
   start: (onEvent: (event: MicTestEvent) => void) => void;
   stop: () => void;
   wakeEnabled: boolean;
+  /** The wake word is on and the microphone is really open for it. */
+  listening: boolean;
   toggleWakeWord: () => void;
 }
 

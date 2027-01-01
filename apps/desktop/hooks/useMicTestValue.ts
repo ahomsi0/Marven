@@ -7,7 +7,7 @@ import type { MicTest } from "@/lib/voice/micTest";
 export function useMicTestValue(args: MicTest): MicTest {
   const latest = useRef(args);
   latest.current = args;
-  const { wakeEnabled } = args;
+  const { wakeEnabled, listening } = args;
   return useMemo(() => {
     const miniMeWaits = (on: boolean) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,6 +15,7 @@ export function useMicTestValue(args: MicTest): MicTest {
     };
     return {
       wakeEnabled,
+      listening,
       start: (onEvent) => {
         // First the new test: starting it ends one that was running.
         latest.current.start((event) => {
@@ -29,5 +30,5 @@ export function useMicTestValue(args: MicTest): MicTest {
       },
       toggleWakeWord: () => latest.current.toggleWakeWord(),
     };
-  }, [wakeEnabled]);
+  }, [wakeEnabled, listening]);
 }

@@ -8,7 +8,7 @@ import { useCompanionHitRects } from "./useCompanionHitRects";
 import { useCompanionTimers } from "./useCompanionTimers";
 import { useCompanionBrain, type BrainEvent, type BubbleAction } from "@/hooks/useCompanionBrain";
 import { isBuildActive, useCompanionBuild, type BuildAttention } from "@/hooks/useCompanionBuild";
-import { useSpeakingSources } from "@/hooks/useSpeakingSources";
+import { useOwnSpeech } from "@/hooks/useOwnSpeech";
 import { useVoice } from "@/hooks/useVoice";
 import { stopSpeaking } from "@/lib/speak";
 import { initialState, reduce, type BehaviourEvent, type BehaviourState, type Strip } from "@/lib/companion/behaviour";
@@ -98,7 +98,7 @@ export default function CompanionPage() {
 
   // ── Brain and voice ────────────────────────────────────────────────────────
   const voiceRef = useRef<{ pause: () => void; resume: () => void }>({ pause: () => {}, resume: () => {} });
-  const { speaking, setSpeaking, interrupted } = useSpeakingSources(voiceRef);
+  const { speaking, setSpeaking, interrupted } = useOwnSpeech(voiceRef);
   // Destructured so the callbacks below depend on the hook's stable functions,
   // not on the object it returns (which is new every render).
   const { reply, question, busy, send, retry, stop: stopAnswer, dismiss, thread, announce, say, readAloud, stopReading, setProject, getProject, forgetCurrentProject, recordExchange } =
@@ -106,7 +106,7 @@ export default function CompanionPage() {
       speakReplies: settings.speak,
       personality: settings.personality,
       onEvent: (e: BrainEvent) => dispatch({ type: e, now: Date.now(), boxClosed: !bubbleOpenRef.current }),
-      onSpeakingChange: (speaking) => setSpeaking("mini-me", speaking),
+      onSpeakingChange: setSpeaking,
       onTimer: (ms, request) => timers.start(ms, timerName(request)),
       // No questions: a build or a change starts (or queues) straight away.
       onBuild: (request, name) => buildSubmit({ kind: "build", request, name }),
@@ -150,7 +150,7 @@ export default function CompanionPage() {
   } = useCompanionBuild({
     projectsDir: settings.projectsDir,
     speakReplies: settings.speak,
-    onSpeakingChange: (speaking) => setSpeaking("mini-me", speaking),
+    onSpeakingChange: setSpeaking,
     onAttention: (reason: BuildAttention) => {
       // Bring the bubble up without stealing focus, then react.
       if (!bubbleOpenRef.current) openBubble(false);
@@ -324,6 +324,7 @@ export default function CompanionPage() {
     startManualListen,
     pauseVoiceCapture,
     resumeWakeWord,
+    holdWakeWord,
   } = useVoice(
     (text) => {
       openForVoice();
@@ -338,6 +339,12 @@ export default function CompanionPage() {
     (text) => text && setInterim(text),
   );
   voiceRef.current = { pause: pauseVoiceCapture, resume: resumeWakeWord };
+  // Marven's window tests the microphone. Afterwards it may be allowed again.
+  const holdMicRef = useRef((_on: boolean) => {});
+  holdMicRef.current = (on) => {
+    holdWakeWord(on);
+    if (!on && micDenied && settings.wakeWord) toggleWakeWord();
+  };
   // useVoice recreates startManualListen every render; keep the latest in a ref
   // so the IPC subscriptions below aren't torn down and rebuilt each render.
   const startListenRef = useRef(startManualListen);
@@ -366,6 +373,7 @@ export default function CompanionPage() {
     };
     void bridge.getPosition().then((p) => p && place(p));
     void bridge.getAgentWaiting().then(setAgentWaiting);
+    void bridge.getHoldMic().then((on) => on && holdMicRef.current(true));
     const offs = [
       bridge.onSettings(setSettings),
       bridge.onAgentWaiting(setAgentWaiting),
@@ -376,7 +384,7 @@ export default function CompanionPage() {
       }),
       bridge.onOpenInput(() => openBubble(true)),
       bridge.onPreviewOpenInMarven((root) => void openProjectInMarvenRef.current(root)),
-      ...(bridge.onOtherSpeaking ? [bridge.onOtherSpeaking((speaking) => setSpeaking("main", speaking))] : []),
+      bridge.onHoldMic((on) => holdMicRef.current(on)),
       bridge.onListen(() => {
         openBubble(false, true);
         startListenRef.current();

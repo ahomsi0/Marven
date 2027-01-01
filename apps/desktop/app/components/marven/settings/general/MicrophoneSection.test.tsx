@@ -17,7 +17,7 @@ let root: Root;
 let send: (event: MicTestEvent) => void;
 let access = "granted";
 const openSettings = vi.fn(async () => {});
-const mic = { start: vi.fn((cb: typeof send) => { send = cb; }), stop: vi.fn(), toggleWakeWord: vi.fn(), wakeEnabled: false } satisfies MicTest;
+const mic = { start: vi.fn((cb: typeof send) => { send = cb; }), stop: vi.fn(), toggleWakeWord: vi.fn(), wakeEnabled: false, listening: false } satisfies MicTest;
 let visible = false;
 
 const show = () => act(async () => root.render(createElement(MicTestContext.Provider, { value: { ...mic } }, createElement(MicrophoneSection))));
@@ -117,10 +117,11 @@ it("shows the model's download, and waits for it", async () => {
   await press("Start test");
   await hear(level(0.1, true), { type: "working" });
   await act(async () => download({ done: 12, total: 145 }));
-  expect(says()).toContain("12 of 145 MB");
+  expect(box.textContent).toContain("12 of 145 MB");
+  expect(says()).not.toContain("145"); // not read out with every megabyte
   await act(async () => { await vi.advanceTimersByTimeAsync(150_000); });
   await hear(level(0.01), { type: "short" }, level(0.1, true));
-  expect(says()).toContain("12 of 145 MB");
+  expect(box.textContent).toContain("12 of 145 MB");
   await act(async () => download({ done: 145, total: 145 }));
   expect(says()).toMatch(/Working out/);
   await hear({ type: "heard", text: "Hello", wake: false });
@@ -129,9 +130,39 @@ it("shows the model's download, and waits for it", async () => {
   expect(says()).toMatch(/after a minute/);
 });
 
+it("goes back to waiting when another microphone is chosen while it works", async () => {
+  await show();
+  await press("Start test");
+  await hear(level(0.1, true), { type: "working" }, { type: "moved" });
+  expect(says()).toBe('Say "Hey Marven".');
+  await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+  expect(says()).toMatch(/after a minute/);
+});
+
+it("keeps saying why words couldn't be made out", async () => {
+  await show();
+  await press("Start test");
+  await hear(level(0.1, true), { type: "working" });
+  await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+  await hear({ type: "failed", message: "Groq API key missing" }, level(0.01));
+  expect(says()).toContain("Groq API key missing");
+  expect(mic.stop).toHaveBeenCalledOnce();
+});
+
+it("only says that Marven is listening when it is", async () => {
+  const render = (value: Partial<MicTest>) =>
+    act(async () => root.render(createElement(MicTestContext.Provider, { value: { ...mic, ...value } }, createElement(MicrophoneSection))));
+  await render({ wakeEnabled: true, listening: true });
+  expect(box.textContent).toContain("listening for it now");
+  await render({ wakeEnabled: true, listening: false });
+  expect(box.textContent).toContain("can't hear right now");
+  await render({ wakeEnabled: false });
+  expect(box.textContent).toContain("isn't listening");
+});
+
 it("names the system's microphone, and a chosen one that isn't connected", async () => {
   await show();
-  expect(names()).toContain("The system's: Built-in");
+  expect(names()).toContain("System default: Built-in");
   await act(async () => setMicrophone({ id: "b", label: "USB" }));
   expect(names()).toContain("USB (not connected)");
   expect(box.textContent).toContain("until it's back");

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findMicrophone, getMicrophone, listMicrophones, micProblem, openMicrophone, setMicrophone } from "./microphone";
+import { findMicrophone, getMicrophone, listMicrophones, micProblem, microphoneToUse, openMicrophone, setMicrophone } from "./microphone";
 import { meterShare } from "./micTest";
 
 const input = (deviceId: string, label: string) => ({ kind: "audioinput", deviceId, label });
@@ -43,9 +43,9 @@ describe("the list", () => {
 
 describe("opening it", () => {
   it("uses the system's until one is chosen", async () => {
-    expect((await openMicrophone()).id).toBe("");
+    await openMicrophone();
     setMicrophone({ id: "b", label: "Headset (Jabra)" });
-    expect((await openMicrophone()).id).toBe("b");
+    expect((await openMicrophone()).key).toBe("b");
     expect(asked()).toEqual([{ audio: true }, { audio: { deviceId: { exact: "b" } } }]);
     setMicrophone(null);
     expect(getMicrophone()).toBeNull();
@@ -53,7 +53,8 @@ describe("opening it", () => {
 
   it("falls back to the system's while the chosen one is unplugged, and remembers it", async () => {
     setMicrophone({ id: "gone", label: "USB" });
-    expect((await openMicrophone()).id).toBe("");
+    await openMicrophone();
+    expect(asked()).toEqual([{ audio: true }]);
     expect(getMicrophone()).toEqual({ id: "gone", label: "USB" });
   });
 
@@ -62,7 +63,16 @@ describe("opening it", () => {
     getUserMedia.mockRejectedValueOnce(denied("NotReadableError"));
     await expect(openMicrophone()).rejects.toThrow("NotReadableError");
     getUserMedia.mockRejectedValueOnce(denied("OverconstrainedError"));
-    expect((await openMicrophone()).id).toBe("");
+    await openMicrophone();
+    expect(asked().at(-1)).toEqual({ audio: true });
+  });
+
+  it("knows when the system's becomes another one, and when there is none", async () => {
+    const before = await microphoneToUse();
+    devices[0] = input("default", "Standard - Headset (Jabra)");
+    expect((await microphoneToUse()).key).not.toBe(before.key);
+    devices = devices.slice(4);
+    expect(await microphoneToUse()).toMatchObject({ id: "", connected: false });
   });
 
   it("names the problem", () => {

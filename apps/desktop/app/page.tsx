@@ -623,6 +623,7 @@ export default function Home() {
     },
     stop: stopMicTest,
     wakeEnabled,
+    listening: wakeEnabled && voiceState !== "idle",
     toggleWakeWord: requestToggleWakeWord,
   });
 

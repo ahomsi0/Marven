@@ -122,8 +122,9 @@ export interface CompanionBridge {
   onPosition(cb: (p: CompanionPosition) => void): Unsubscribe;
   onOpenInput(cb: () => void): Unsubscribe;
   onListen(cb: () => void): Unsubscribe;
-  /** Marven's main window started or stopped speaking a reply aloud. */
-  onOtherSpeaking?(cb: (speaking: boolean) => void): Unsubscribe;
+  /** Marven's window is testing the microphone (true) or done with it: no wake word meanwhile. */
+  onHoldMic(cb: (on: boolean) => void): Unsubscribe;
+  getHoldMic(): Promise<boolean>;
   onSettings(cb: (s: CompanionSettings) => void): Unsubscribe;
 }
 

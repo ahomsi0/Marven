@@ -440,6 +440,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
 
   ipcMain.handle('companion:get-position', (event) => (fromCompanion(event) ? positionPayload() : null));
   ipcMain.handle('companion:get-settings', (event) => (fromCompanion(event) ? rendererSettings() : null));
+  ipcMain.handle('companion:get-hold-mic', (event) => fromCompanion(event) && mainUsesMic);
   ipcMain.handle('companion:get-agent-waiting', (event) => (fromCompanion(event) ? agentWaiting : null));
   ipcMain.handle('companion:read-clipboard', async (event) => {
     if (!fromCompanion(event)) return '';
@@ -648,7 +649,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
     const next = !!on;
     if (next === mainUsesMic) return;
     mainUsesMic = next;
-    if (alive()) win.webContents.send('companion:other-speaking', next);
+    if (alive()) win.webContents.send('companion:hold-mic', next);
   }
 
   // What Marven's Agent is waiting for the user to answer, from the main window; null: nothing.

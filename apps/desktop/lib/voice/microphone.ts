@@ -72,25 +72,34 @@ export function findMicrophone(chosen: Microphone | null, list: Microphone[]): M
   return byName.length === 1 ? byName[0] : null;
 }
 
-/** The id to open now; "": the system's microphone, also while the chosen one isn't connected. */
-export async function microphoneToUse(): Promise<string> {
-  const chosen = getMicrophone();
-  if (!chosen) return "";
-  return findMicrophone(chosen, (await listMicrophones()).list)?.id ?? "";
+/**
+ * The microphone to open now. `id` is "" for the system's, also while the chosen
+ * one isn't connected; `key` also changes when the system's becomes another one.
+ */
+export async function microphoneToUse(): Promise<{ id: string; key: string; connected: boolean }> {
+  const all = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => null))?.filter((d) => d.kind === "audioinput");
+  if (!all) return { id: "", key: "", connected: true }; // it doesn't say: try
+  const chosen = findMicrophone(getMicrophone(), all.filter((d) => d.deviceId && !ALIASES.has(d.deviceId)).map((d) => ({ id: d.deviceId, label: d.label })));
+  const system = all.find((d) => d.deviceId === "default");
+  return {
+    id: chosen?.id ?? "",
+    key: chosen?.id ?? `system ${system?.groupId ?? ""} ${system?.label ?? ""}`,
+    connected: all.length > 0,
+  };
 }
 
-export async function openMicrophone(): Promise<{ stream: MediaStream; id: string }> {
-  const id = await microphoneToUse().catch(() => "");
+export async function openMicrophone(): Promise<{ stream: MediaStream; key: string }> {
+  const { id, key } = await microphoneToUse();
   if (id) {
     try {
-      return { stream: await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } }), id };
+      return { stream: await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } }), key };
     } catch (err) {
       // Unplugged in the meantime. Anything else (blocked, in use) is for the user to know.
       const name = (err as { name?: string })?.name;
       if (name !== "OverconstrainedError" && name !== "NotFoundError") throw err;
     }
   }
-  return { stream: await navigator.mediaDevices.getUserMedia({ audio: true }), id: "" };
+  return { stream: await navigator.mediaDevices.getUserMedia({ audio: true }), key: id ? "" : key };
 }
 
 export type MicProblem = "denied" | "missing" | "busy" | "other";

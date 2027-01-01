@@ -79,7 +79,7 @@ beforeEach(async () => {
   level = ROOM;
   opened = [];
   events = [];
-  devices = [{ kind: "audioinput", deviceId: "a", label: "Built-in" }, { kind: "audioinput", deviceId: "b", label: "USB" }];
+  devices = [{ kind: "audioinput", deviceId: "default", label: "Default - Built-in" }, { kind: "audioinput", deviceId: "a", label: "Built-in" }, { kind: "audioinput", deviceId: "b", label: "USB" }];
   getUserMedia.mockReset().mockImplementation(async (c: { audio: true | { deviceId: { exact: string } } }) =>
     open(c.audio === true ? "system" : c.audio.deviceId.exact));
   vi.stubGlobal("navigator", {
@@ -192,4 +192,104 @@ it("doesn't start the wake listener over a command that is being spoken", async 
   await act(async () => voice.resumeWakeWord());
   expect(live()).toHaveLength(1);
   expect(voice.voiceState).toBe("command-listening");
+});
+
+it("waits for a microphone when the only one is unplugged, and says so", async () => {
+  await act(async () => voice.toggleWakeWord());
+  const all = devices;
+  devices = [];
+  act(() => opened.at(-1)!.end());
+  act(() => deviceChange());
+  await wait(500);
+  expect(live()).toEqual([]);
+  expect(voice.wakeEnabled).toBe(true);
+  devices = all;
+  act(() => deviceChange());
+  await wait(500);
+  expect(live()).toEqual(["system"]);
+});
+
+it("keeps the wake word on when there is no microphone at launch", async () => {
+  getUserMedia.mockRejectedValueOnce(Object.assign(new Error("none"), { name: "NotFoundError" }));
+  await act(async () => voice.toggleWakeWord());
+  expect(voice.wakeEnabled).toBe(true);
+  expect(voice.voiceError).toMatch(/when one is connected/);
+  act(() => deviceChange());
+  await wait(500);
+  expect(live()).toEqual(["system"]);
+});
+
+it("follows the system when its default becomes another microphone", async () => {
+  await act(async () => voice.toggleWakeWord());
+  act(() => deviceChange()); // something else: stays
+  await wait(500);
+  expect(opened).toHaveLength(1);
+  devices[0] = { ...devices[0], label: "Default - USB" };
+  act(() => deviceChange());
+  await wait(500);
+  expect(opened).toHaveLength(2);
+  expect(live()).toHaveLength(1);
+});
+
+it("moves only after the sentence that is being said, unless the sound never stops", async () => {
+  await act(async () => voice.toggleWakeWord());
+  heard = "Hey Marven, open the door";
+  await wait(200);
+  level = 0.2;
+  await wait(500);
+  act(() => setMicrophone({ id: "b", label: "USB" }));
+  await wait(1000);
+  expect(live()).toEqual(["system"]);
+  level = ROOM;
+  await wait(4000);
+  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(live()).toEqual(["b"]);
+
+  await wait(200);
+  level = 0.2;
+  await wait(500);
+  act(() => setMicrophone(null));
+  await wait(6000);
+  expect(live()).toEqual(["system"]);
+});
+
+it("moves a test at once, and says so", async () => {
+  await test();
+  act(() => setMicrophone({ id: "b", label: "USB" }));
+  await wait(500);
+  expect(seen()).toEqual(["moved"]);
+  expect(live()).toEqual(["b"]);
+});
+
+it("goes on testing when the wake word is turned off", async () => {
+  await act(async () => voice.toggleWakeWord());
+  await test();
+  await act(async () => voice.toggleWakeWord());
+  await say("Hey Marven");
+  expect(seen()).toEqual(["working", "heard"]);
+  act(() => voice.stopMicTest());
+  expect(live()).toEqual([]);
+});
+
+it("doesn't listen while the other window has the microphone, whatever happens meanwhile", async () => {
+  await act(async () => voice.holdWakeWord(true));
+  await act(async () => voice.toggleWakeWord()); // turned on during it
+  act(() => deviceChange());
+  await wait(500);
+  expect(live()).toEqual([]);
+  // A command by button still works, and the wake word waits after it.
+  await act(async () => voice.startManualListen());
+  await say("open the door");
+  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(live()).toEqual([]);
+  await act(async () => voice.holdWakeWord(false));
+  expect(live()).toEqual(["system"]);
+
+  // Speaking when it is over: starts when that ends.
+  act(() => voice.pauseVoiceCapture());
+  await act(async () => voice.holdWakeWord(true));
+  await act(async () => voice.holdWakeWord(false));
+  expect(live()).toEqual([]);
+  await act(async () => voice.resumeWakeWord());
+  expect(live()).toEqual(["system"]);
 });

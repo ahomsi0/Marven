@@ -12,8 +12,9 @@ import { noteClass, quietButton, raisedButton, rowsClass } from "../styles";
 
 /** Nobody spoke for this long: say what may be wrong. */
 const QUIET_MS = 8000;
-/** A test that is left running ends by itself. */
+/** A test that is left running ends by itself; while words are being worked out, later. */
 const TEST_MAX_MS = 60_000;
+const WORKING_MAX_MS = 15 * 60_000;
 /** Below this there isn't even noise: a muted or blocked microphone. */
 const SILENCE = 0.0003;
 
@@ -112,8 +113,10 @@ export function MicrophoneSection() {
     const show = (next: TestState) => { if (runningRef.current) setState(next); };
     // Working out the words takes as long as it takes: the first time, a model is downloaded for it.
     let working = false;
+    const began = Date.now();
     const limit = () => {
-      timerRef.current = window.setTimeout(() => (working ? limit() : stop({ at: "ended" })), TEST_MAX_MS);
+      timerRef.current = window.setTimeout(
+        () => (working && Date.now() - began < WORKING_MAX_MS ? limit() : stop({ at: "ended" })), TEST_MAX_MS);
     };
     limit();
 
@@ -146,9 +149,12 @@ export function MicrophoneSection() {
         case "short":
           if (!working) show({ at: "short" });
           return;
-        case "failed":
+        case "moved":
           working = false;
-          return show({ at: "failed", message: event.message });
+          lastVoice = Date.now();
+          loudest = 0;
+          return show({ at: "waiting" });
+        case "failed": return stop({ at: "failed", message: event.message });
         case "heard":
           working = false;
           if (event.wake) return stop({ at: "passed" });
@@ -185,7 +191,6 @@ export function MicrophoneSection() {
   function message(): string {
     switch (state.at) {
       case "other": return tr("settings.mic.other", { text: state.text });
-      case "downloading": return tr("settings.mic.downloading", { done: state.done, total: state.total });
       case "failed": return tr("settings.mic.failed", { message: state.message });
       case "problem":
         return state.problem === "other"
@@ -210,7 +215,7 @@ export function MicrophoneSection() {
             value={chosen ? connected?.id ?? chosen.id : SYSTEM}
             onChange={(id) => setMicrophone(list.find((m) => m.id === id) ?? null)}
             options={options}
-            className="w-64"
+            className="w-72"
           />
         </Row>
         {mic && (
@@ -237,6 +242,10 @@ export function MicrophoneSection() {
                   {bad && <Icon name="warning-circle" className="mt-0.5 shrink-0 text-[var(--m-danger)]" />}
                   <span className="min-w-0 break-words">{message()}</span>
                 </p>
+                {/* Not in the status: it would be read out with every megabyte. */}
+                {state.at === "downloading" && (
+                  <span aria-hidden className="tabular-nums">{tr("settings.mic.downloaded", { done: state.done, total: state.total })}</span>
+                )}
                 {canOpenSettings && settingsPage && (
                   <button
                     type="button"
@@ -254,7 +263,7 @@ export function MicrophoneSection() {
           <Row
             id="wake-word-label"
             label={tr("settings.mic.wake")}
-            hint={tr(miniMeListens ? "settings.mic.wakeMiniMe" : mic.wakeEnabled ? "settings.mic.wakeOn" : "settings.mic.wakeOff")}
+            hint={tr(miniMeListens ? "settings.mic.wakeMiniMe" : mic.listening ? "settings.mic.wakeOn" : mic.wakeEnabled ? "settings.mic.wakeWaiting" : "settings.mic.wakeOff")}
           >
             <Switch
               labelledBy="wake-word-label"

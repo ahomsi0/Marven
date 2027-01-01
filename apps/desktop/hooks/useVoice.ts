@@ -42,6 +42,8 @@ function speechDetector(): SpeechDetector | null {
 const scheduleTick = (fn: () => void) => window.setTimeout(fn, VAD_TICK_MS);
 /** Plugging something in or out changes the list a few times, and ends the old microphone's track. */
 const DEVICES_SETTLE_MS = 300;
+/** Constant sound doesn't keep the listener on the old microphone longer than this. */
+const MOVE_MAX_WAIT_MS = 5000;
 const cancelTick = (id: number) => window.clearTimeout(id);
 
 function preferredMime() {
@@ -203,10 +205,13 @@ export function useVoice(
     testRef.current = null;
     test?.({ type: "stopped" });
   }
-  // The microphone the wake listener has open ("": the system's), and whether
-  // it should move to another one as soon as no command is being spoken.
+  // The microphone the wake listener has open (its key, see microphoneToUse), and
+  // whether it should move to another one as soon as nothing is being said.
   const wakeMicRef = useRef("");
-  const wakeMicStaleRef = useRef(false);
+  /** Since when; 0: it has the right one. */
+  const wakeMicStaleRef = useRef(0);
+  // Marven's other window needs the microphone for itself: don't listen for the wake word.
+  const heldRef = useRef(false);
   const checkMicrophoneRef = useRef(async () => {});
   const startWakeListenerRef = useRef(() => {});
 
@@ -267,8 +272,9 @@ export function useVoice(
     cmdStreamRef.current = null; cmdRecRef.current = null; cmdChunksRef.current = [];
   }, []);
 
-  // A refused or missing microphone: say so plainly and turn the wake word
-  // off, rather than showing it as on while nothing is listening.
+  // A refused or missing microphone: say so plainly. Refused, the wake word is
+  // turned off, rather than asking again and again; missing, it stays on and
+  // starts when a microphone is connected (checkMicrophone).
   function handleMicError(err: unknown) {
     const problem = micProblem(err);
     const message = (err as { message?: string })?.message ?? "Could not open the microphone";
@@ -281,12 +287,14 @@ export function useVoice(
       problem === "denied"
         ? "Microphone access is off for Marven. Allow it in your system's privacy settings, then turn the wake word on again."
         : problem === "missing"
-          ? "No microphone found. Connect one and turn the wake word on again."
+          ? wakeEnabledRef.current
+            ? "No microphone found. Marven will listen when one is connected."
+            : "No microphone found. Connect one and try again."
           : problem === "busy"
             ? "The microphone can't be used right now. Another app may be using it."
             : message,
     );
-    if (problem === "denied" || problem === "missing") {
+    if (problem === "denied") {
       setMicDenied(true);
       wakeEnabledRef.current = false;
       setWakeEnabled(false);
@@ -325,23 +333,24 @@ export function useVoice(
   // closed-and-reopened mic or a piece boundary.
   const startWakeListener = useCallback(() => {
     if (wakeActiveRef.current) return;
+    pausedRef.current = false;
+    if (heldRef.current) return; // starts when the other window is done
     wakeActiveRef.current = true;
     wakeSpeaking.current  = false;
     wakeSilStart.current  = 0;
-    pausedRef.current = false;
     // Taken before the mic opens: a stop (or a stop and a new start) while
     // getUserMedia is pending makes this attempt stale, and its stream is
     // closed instead of becoming a second listener nobody can stop.
     const session = ++wakeSessionRef.current;
 
-    wakeMicStaleRef.current = false;
-    openMicrophone().then(({ stream, id }) => {
+    wakeMicStaleRef.current = 0;
+    openMicrophone().then(({ stream, key }) => {
       if (!wakeActiveRef.current || wakeSessionRef.current !== session) {
         stream.getTracks().forEach(t => t.stop());
         return;
       }
       wakeStreamRef.current = stream;
-      wakeMicRef.current = id;
+      wakeMicRef.current = key;
       void checkMicrophoneRef.current(); // another one may have been chosen while it opened
       wakeMime.current = preferredMime();
       watchMicTrack(stream, session);
@@ -516,7 +525,9 @@ export function useVoice(
       // ── VAD loop ──────────────────────────────────────────────────────────
       const tick = () => {
         if (!wakeActiveRef.current || wakeSessionRef.current !== session) return;
-        if (wakeMicStaleRef.current && !follow) {
+        const stale = wakeMicStaleRef.current;
+        if (stale && !follow && (testRef.current || (!wakeSpeaking.current && !pending) || Date.now() - stale > MOVE_MAX_WAIT_MS)) {
+          testRef.current?.({ type: "moved" });
           stopWakeListener();
           startWakeListenerRef.current();
           return;
@@ -731,8 +742,9 @@ export function useVoice(
     setVoiceState("wake-listening"); startWakeListener();
   }
   function disableWakeWord() {
-    endTest();
     wakeEnabledRef.current = false; setWakeEnabled(false);
+    // A test goes on: it uses the listener, not the wake word.
+    if (testRef.current) { setVoiceState("idle"); return; }
     stopWakeListener(); stopCommandCapture(); showInterim(""); setVoiceState("idle");
   }
   function toggleWakeWord() { wakeEnabledRef.current ? disableWakeWord() : enableWakeWord(); }
@@ -781,6 +793,15 @@ export function useVoice(
     setVoiceState("wake-listening"); startWakeListener();
   }
 
+  /** Marven's other window needs the microphone (true), or is done with it. A command being spoken may end. */
+  function holdWakeWord(on: boolean) {
+    heldRef.current = on;
+    if (on) {
+      if (!wakeActiveRef.current) return;
+      stopWakeListener(); showInterim(""); setVoiceState("idle");
+    } else if (!pausedRef.current) resumeWakeWord();
+  }
+
   // Settings' microphone test. It starts the listener afresh, also when it was
   // already running, and leaves it as it was.
   function startMicTest(onEvent: (event: MicTestEvent) => void) {
@@ -804,11 +825,14 @@ export function useVoice(
   // to the one to use now; one that stopped (its microphone was unplugged)
   // starts again.
   checkMicrophoneRef.current = async () => {
-    const use = await microphoneToUse().catch(() => "");
+    const use = await microphoneToUse();
     if (wakeActiveRef.current) {
-      if (wakeStreamRef.current && use !== wakeMicRef.current) wakeMicStaleRef.current = true;
+      if (!wakeStreamRef.current) return;
+      if (use.key === wakeMicRef.current || !use.connected) wakeMicStaleRef.current = 0;
+      else if (!wakeMicStaleRef.current) wakeMicStaleRef.current = Date.now();
       return;
     }
+    if (!use.connected) return; // the next one that is plugged in
     if (!wakeEnabledRef.current || cmdActiveRef.current || pausedRef.current) return;
     setVoiceError(null);
     setVoiceState("wake-listening");
@@ -827,5 +851,5 @@ export function useVoice(
     wakeEnabledRef.current = false; testRef.current = null; stopWakeListener(); stopCommandCapture();
   }, [stopWakeListener, stopCommandCapture]);
 
-  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, micDenied, toggleWakeWord, startManualListen, pressVoice, releaseVoice, pauseVoiceCapture, resumeWakeWord, startMicTest, stopMicTest };
+  return { voiceState, isSupported, wakeEnabled, voiceError, lastHeard, transcribing, sttProvider, micDenied, toggleWakeWord, startManualListen, pressVoice, releaseVoice, pauseVoiceCapture, resumeWakeWord, holdWakeWord, startMicTest, stopMicTest };
 }

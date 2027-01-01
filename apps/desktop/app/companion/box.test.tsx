@@ -34,6 +34,8 @@ beforeEach(() => {
   companion = {
     getSettings: vi.fn(async () => null),
     getPosition: vi.fn(async () => null),
+    onHoldMic: () => () => {},
+    getHoldMic: async () => false,
     getAgentWaiting: vi.fn(async () => null),
     listProjects: vi.fn(async () => []),
     openInMarven: vi.fn(async () => ({ ok: true })),
