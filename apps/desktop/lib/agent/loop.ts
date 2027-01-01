@@ -1,3 +1,4 @@
+import { showHidden } from "@/lib/hiddenChars";
 import type { AgentEvent, ApprovalScope, BrowserAction, BrowserResult, BrowserToolName, ImageAttachment, InternalMessage, ToolDefinition } from "@/types";
 import { executeTool, assertSafePath, READ_FILE_OUTPUT_CAP, rememberScope, writeFileRefusal } from "./tools";
 import { sleep, type ProviderStepResult } from "./groq";
@@ -186,15 +187,6 @@ function isFailoverEligible(err: Error): boolean {
  */
 function infoPreview(label: string, lines: string[]): WritePreview {
   return { path: label, before: "", after: "", diff: lines.join("\n") };
-}
-
-/**
- * Text for an approval card with the characters nobody can see written out:
- * text-direction and zero-width marks can make a command look like another.
- */
-function showHidden(text: string): string {
-  return text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) =>
-    `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 function formatArgs(args: Record<string, unknown>): string {

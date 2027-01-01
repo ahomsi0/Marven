@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AIProvider, ConversationMode, OllamaModel } from "@/types";
+import type { ModelPick } from "@/lib/usableModels";
 import {
+  onKeptPick,
   loadChatProvider,
   loadAgentProvider,
   loadChatModelMap,
@@ -149,6 +151,15 @@ export function useModelSelection(activeMode: ConversationMode) {
     }
   }
 
+  /** Picked for one of the two, whichever is shown (asked by voice, or kept by Mini Me). */
+  function pickFor(kind: "chat" | "agent", { provider: next, model }: ModelPick) {
+    (kind === "agent" ? setAgentProvider : setChatProvider)(next);
+    (kind === "agent" ? setAgentModelByProvider : setChatModelByProvider)((prev) => ({ ...prev, [next]: model }));
+  }
+
+  // Mini Me saves one from his own window ("Don't ask again").
+  useEffect(() => onKeptPick(pickFor), []); // eslint-disable-line react-hooks/exhaustive-deps -- it only sets state
+
   /** What setup found or the user added there, for both chat and the agent. */
   function startWith(next: AIProvider, model?: string) {
     setChatProvider(next);
@@ -160,6 +171,7 @@ export function useModelSelection(activeMode: ConversationMode) {
 
   return {
     startWith,
+    pickFor,
     setChatProvider,
     setAgentProvider,
     setChatModelByProvider,

@@ -145,7 +145,7 @@ it("goes back to listening after a test when it was", async () => {
   expect(live()).toEqual(["system"]);
   await say("Hey Marven, open the door");
   await wait(4000);
-  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
 });
 
 it("ends a test when the user talks to Marven", async () => {
@@ -196,7 +196,7 @@ it("waits with moving while a command is being spoken", async () => {
   expect(live()).toEqual(["system"]);
   await say("open the door");
   await wait(3000);
-  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
   expect(live()).toEqual(["b"]);
 });
 
@@ -257,7 +257,7 @@ it("moves only after the sentence that is being said, unless the sound never sto
   expect(live()).toEqual(["system"]);
   level = ROOM;
   await wait(4000);
-  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
   expect(live()).toEqual(["b"]);
 
   await wait(200);
@@ -295,7 +295,7 @@ it("doesn't listen while the other window has the microphone, whatever happens m
   // A command by button still works, and the wake word waits after it.
   await act(async () => voice.startManualListen());
   await say("open the door");
-  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
   expect(live()).toEqual([]);
   await act(async () => voice.holdWakeWord(false));
   expect(live()).toEqual(["system"]);
@@ -317,7 +317,7 @@ it("moves only when a slow transcription is done", async () => {
   await wait(4000);
   expect(live()).toEqual(["system"]);
   await wait(8000);
-  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
   expect(live()).toEqual(["b"]);
 });
 
@@ -355,7 +355,7 @@ it("leaves alone what isn't said to him, and answers to his name and to each of 
     await say(`${word}, open the door`);
     await wait(6000);
   }
-  expect(onCommand.mock.calls).toEqual(Array(4).fill(["open the door"]));
+  expect(onCommand.mock.calls).toEqual(Array(4).fill(["open the door", expect.any(Number)]));
 });
 
 it("gives Groq no hint about his name: it would hear it in any noise", async () => {
@@ -365,4 +365,21 @@ it("gives Groq no hint about his name: it would hear it in any noise", async () 
   await act(async () => voice.toggleWakeWord());
   await say("anything");
   expect(sent.map((form) => [...form.keys()])).toEqual([["audio", "language"]]);
+});
+
+it("learns a new wake word at once, in Mini Me's window too", async () => {
+  let words: string[] = [];
+  let changed = () => {};
+  await act(async () => root.unmount());
+  vi.stubGlobal("marvenElectron", { getSettings: async () => ({ customWakeWords: words }), companion: { onSettings: (cb: () => void) => { changed = cb; return () => {}; } } });
+  await mount();
+  await act(async () => voice.toggleWakeWord());
+  await say("Jarvis, open the door");
+  await wait(6000);
+  expect(onCommand).not.toHaveBeenCalled();
+  words = ["Jarvis"];
+  await act(async () => changed());
+  await say("Jovis, open the door");
+  await wait(6000);
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
 });

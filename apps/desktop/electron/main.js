@@ -311,7 +311,7 @@ function loadIcon(filename, scaleFactor = 1) {
   }
 }
 
-const APP_ICON  = loadIcon('icon.png', 2);   // 512×512 dark background (@2x)
+const APP_ICON  = loadIcon(process.platform === 'win32' ? 'icon-win.png' : 'icon.png', 2);   // 512×512 dark background (@2x)
 const TRAY_ICON = loadIcon('tray.png', 2);   // 44×44 → rendered at 22×22 on Retina
 
 // ── Required for Web Speech API (SpeechRecognition) in Electron ────────────────
@@ -749,14 +749,19 @@ function fromMainFrame(event) {
 const notch = createNotch({
   appPort: APP_PORT,
   getMainWindow: () => mainWindow,
-  onOpen: () => {
+  // `agentWaits`: to the conversation whose agent needs an answer.
+  onOpen: (agentWaits) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
+    if (agentWaits) mainWindow.webContents.send('companion-review-agent');
   },
   onStop: () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('notch-stop');
+  },
+  onAnswer: (answer) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('notch-answer', answer);
   },
 });
 notch.registerIpc(ipcMain);
@@ -792,6 +797,11 @@ ipc.on('companion:review-agent', (event) => {
   mainWindow.show();
   mainWindow.focus();
   mainWindow.webContents.send('companion-review-agent');
+});
+// "Approve", said to Mini Me: Marven's window checks that it is still the call that waits.
+ipc.on('companion:answer-agent', (event, id, accept) => {
+  if (!fromCompanionWindow(event) || !companion || !companion.isAgentWaitingFor(id) || typeof accept !== 'boolean') return;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('companion-answer-agent', { id, accept });
 });
 ipc.on('voice:set-background-listening', (event, on) => {
   if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);

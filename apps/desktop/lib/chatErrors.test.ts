@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   ChatServerError,
   ChatStreamInterruptedError,
+  agentErrorMessage,
   chatErrorMessage,
   classifyProviderError,
   providerErrorMessage,
@@ -99,4 +100,10 @@ describe("chatErrorMessage for an interrupted stream", () => {
     expect(msg).toContain("cut off");
     expect(msg).not.toContain("Couldn't reach");
   });
+});
+
+it("puts an agent's failure in a sentence", () => {
+  expect(agentErrorMessage('Groq error (401): {"error":{"message":"Invalid API Key","code":"invalid_api_key"}}', "Groq")).toBe(providerErrorMessage({ provider: "Groq", status: 401, message: "" }));
+  expect(agentErrorMessage('Groq error (400): {"error":{"message":"Too long"}}', "Groq")).toBe("Too long");
+  expect(agentErrorMessage("The folder is gone", "Groq")).toBe("The folder is gone");
 });

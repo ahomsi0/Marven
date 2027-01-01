@@ -665,6 +665,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
     triggerListen,
     setMainUsesMic,
     setAgentWaiting,
+    isAgentWaitingFor: (id) => !!agentWaiting && typeof id === 'string' && agentWaiting.id === id,
     webContentsId: () => (alive() ? win.webContents.id : null),
   };
 }

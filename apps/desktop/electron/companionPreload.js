@@ -52,9 +52,10 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     onPreviewOpenInMarven: subscribe('companion:preview-open-in-marven'),
     readClipboard: () => ipcRenderer.invoke('companion:read-clipboard'),
     openSettings: (page) => ipcRenderer.send('companion:open-settings', page),
-    // Marven's Agent is waiting for an answer: { kind, detail } or null.
+    // Marven's Agent is waiting for an answer: { id, kind, detail, whole } or null.
     getAgentWaiting: () => ipcRenderer.invoke('companion:get-agent-waiting'),
     onAgentWaiting: subscribe('companion:agent-waiting'),
+    answerAgent: (id, accept) => ipcRenderer.send('companion:answer-agent', id, accept),
     reviewAgent: () => ipcRenderer.send('companion:review-agent'),
     onPosition: subscribe('companion:position'),
     onOpenInput: subscribe('companion:open-input'),

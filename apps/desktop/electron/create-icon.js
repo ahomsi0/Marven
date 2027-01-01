@@ -2,6 +2,7 @@
 /**
  * Generates:
  *   electron/assets/icon.png       – 1024×1024 dock / window icon (flat navy tile + blue logo)
+ *   electron/assets/icon-win.png   – the same for Windows, without the empty border of the Mac one
  *   electron/assets/tray.png       – 44×44 menu-bar tray icon (transparent bg, white logo)
  *
  * Uses only Node.js built-ins (zlib, fs, path, crypto). No npm packages needed.
@@ -125,18 +126,19 @@ function logo(cx, cy, size) {
   };
 }
 
-// ─── 1. Dock icon (1024×1024, flat navy tile on the macOS icon grid) ─────────
-{
+// ─── 1. App icons (1024×1024, flat navy tile with ~22% corner radius) ────────
+// On the macOS icon grid the tile is 824px with a 100px margin. Windows leaves
+// no such border around its icons, so there ours would look small beside others.
+for (const [file, tile] of [["icon.png", 824], ["icon-win.png", 976]]) {
   const W = 1024;
   const cv = makeCanvas(W, W);
+  fillShape(cv, roundedSquare((W - tile) / 2, (W - tile) / 2, tile, tile * 0.2245), [15, 23, 41]);
+  // The mark takes up three quarters of the tile's height, as in other apps' icons.
+  fillShape(cv, logo(W / 2, W / 2, tile * 0.9), [106, 166, 248]);
 
-  // 824px tile with a 100px margin and ~22% corner radius, like other dock icons
-  fillShape(cv, roundedSquare(100, 100, 824, 185), [15, 23, 41]);
-  fillShape(cv, logo(W / 2, W / 2, 640), [106, 166, 248]);
-
-  const outPath = path.join(__dirname, "assets", "icon.png");
+  const outPath = path.join(__dirname, "assets", file);
   writePNG(cv.buf, W, W, outPath);
-  console.log("✓  icon.png  →", outPath);
+  console.log(`✓  ${file}  →`, outPath);
 }
 
 // ─── 2. Tray icon (44×44, transparent bg, white logo for template) ────────────

@@ -153,7 +153,8 @@ export function approvalSummary(event: Extract<AgentEvent, { type: "pending_appr
     return { kind: "fetch", detail: host };
   }
   if (tool.startsWith("git_")) {
-    const what = str(args?.message) || str(args?.target) || str(args?.name);
+    // What that tool goes by; it may have been given more.
+    const what = str(tool === "git_commit" ? args?.message : tool === "git_checkout" ? args?.target : tool === "git_branch" ? args?.name : "");
     const verb = `git ${tool.slice(4)}`;
     return { kind: "git", detail: what ? `${verb}: ${what}` : verb };
   }

@@ -6,6 +6,7 @@ import { getWakeWordOn } from "@/lib/voice/wakeSetting";
 import { isWorkspaceTrusted, setWorkspaceTrusted } from "@/lib/workspaceTrust";
 import { findSiteEntry } from "@/lib/siteEntry";
 import { workspacePreviewUrl } from "@/lib/previewUrl";
+import { approvalAsk } from "@/lib/notch/work";
 import { waitingCall } from "@/lib/pendingApproval";
 import { autostartDecision, type PendingAutostart } from "@/lib/companion/autostart";
 import type { ThreadMessage } from "@/lib/companion/project";
@@ -96,7 +97,9 @@ type SiteOpen = {
 /** What the waiting call wants, for Mini Me's card (main checks it again on the way). */
 export function agentWaitingFor(call: ToolCallState): AgentWaiting {
   const kind = call.tool === "run_command" ? "command" : call.tool === "write_file" || call.tool === "apply_patch" ? "change" : "other";
-  return { kind, detail: String(call.args?.command ?? call.args?.path ?? call.browserApproval?.host ?? "") };
+  const { detail, whole } = approvalAsk(call);
+  // Of any other kind he only says that there is a question.
+  return { id: call.callId, kind, detail, whole: whole && kind !== "other" };
 }
 
 interface MiniMeHandoffArgs {

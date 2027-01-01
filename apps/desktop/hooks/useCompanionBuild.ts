@@ -27,8 +27,9 @@ import {
   type ProgressLabel,
   type TaskProgress,
 } from "@/lib/companion/buildRun";
+import { isWhole } from "@/lib/notch/work";
 import { setWorkspaceTrusted } from "@/lib/workspaceTrust";
-import { loadAgentModelMap, loadAgentProvider } from "@/lib/modelPrefs";
+import { currentPick, type ModelPick } from "@/lib/usableModels";
 import { buildMemoryContext } from "@/lib/chatPrompt";
 import { loadMemories } from "@/lib/userProfile";
 import { chatErrorMessage, classifyProviderError, providerErrorMessage } from "@/lib/chatErrors";
@@ -44,6 +45,8 @@ export interface BuildApproval {
   callId: string;
   kind: ApprovalKind;
   detail: string;
+  /** `detail` says all there is to it, so a spoken yes counts. */
+  whole: boolean;
   /** A command that runs code from the project (install hooks, scripts, files the Agent wrote). */
   runsProjectCode: boolean;
   /** The project's package.json scripts, when the command runs project code and there are any. */
@@ -88,8 +91,10 @@ interface Options {
   onAttention: (reason: BuildAttention) => void;
   /** The project a change applies to, read when the change runs. */
   getProject: () => CompanionProject | null;
+  /** The model picked for the project in this folder, null for the one in use. */
+  pickFor?: (root: string) => ModelPick | null;
   /** The project folder is ready (made, or reused for an edit): it is now Mini Me's current project. */
-  onFolderReady?: (root: string, name: string) => void;
+  onFolderReady?: (root: string, name: string, pick: ModelPick | null) => void;
   /** The current project's folder is gone. */
   onProjectGone?: (root: string) => void;
   /** The Agent wrote or patched a file in the project (the preview reloads). */
@@ -365,11 +370,12 @@ export function useCompanionBuild(options: Options) {
         // global memory) still asks in the bubble. Writes inside the project
         // folder are approved by shouldAutoApprove, so building stays hands-free.
         const safetyProfile = prep.profile === "trusted" ? "ask-before-write" : prep.profile;
+        // The project may be another one than when this was asked for.
+        const pick = job.pick ?? optionsRef.current.pickFor?.(runRoot) ?? null;
         patch(runId, { root: runRoot, phase: "running", label: { key: "companion.build.planning" } });
-        optionsRef.current.onFolderReady?.(runRoot, name);
+        optionsRef.current.onFolderReady?.(runRoot, name, pick);
 
-        const provider: AIProvider = loadAgentProvider() ?? "groq";
-        const model = loadAgentModelMap()?.[provider] ?? "";
+        const { provider, model } = pick ?? currentPick("agent");
         const memory =
           buildMemoryContext({ global: await loadGlobalMemories(), project: [], conversation: [], legacy: loadMemories() }) || undefined;
         if (!alive()) return;
@@ -438,11 +444,13 @@ export function useCompanionBuild(options: Options) {
                 return;
               }
               const asked = approvalSummary(event);
+              const whole = isWhole(asked.kind, asked.detail, event.args);
               const runsCode = asked.kind === "command" && runsProjectCode(asked.detail);
               const scripts = runsCode ? await readProjectScripts(runRoot) : null;
               if (!alive()) return;
-              patch(runId, { approval: { callId: event.callId, ...asked, runsProjectCode: runsCode, scripts, sending: false } });
+              patch(runId, { approval: { callId: event.callId, ...asked, whole, runsProjectCode: runsCode, scripts, sending: false } });
               optionsRef.current.onAttention("approval");
+              say(`${i18n.t(`companion.build.ask.${asked.kind}`)} ${whole ? asked.detail : ""}`);
               return;
             }
             case "browser_action": {

@@ -107,3 +107,11 @@ export function chatErrorMessage(err: unknown): string {
   // fetch() rejects with a TypeError when nothing answers at all.
   return i18n.t("chat.errorUnreachable");
 }
+
+/** An agent's failure ("Groq error (401): {…}") in a sentence. */
+export function agentErrorMessage(error: string, provider: string): string {
+  const status = Number(/\((\d{3})\)/.exec(error)?.[1]) || undefined;
+  const e = { provider, status, message: error };
+  if (classifyProviderError(e) !== "other") return providerErrorMessage(e);
+  return /"message"\s*:\s*"([^"]+)"/.exec(error)?.[1] ?? error;
+}

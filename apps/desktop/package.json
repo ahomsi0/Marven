@@ -104,7 +104,7 @@
           ]
         }
       ],
-      "icon": "electron/assets/icon.png"
+      "icon": "electron/assets/icon-win.png"
     },
     "linux": {
       "files": [

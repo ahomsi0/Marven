@@ -9,7 +9,7 @@ import type { ChatRequest } from "@/types";
 import { parseChatStream } from "@/lib/chatStream";
 import { ChatStreamInterruptedError, chatErrorMessage, providerErrorMessage, readChatReply } from "@/lib/chatErrors";
 import { getSystemPrompt } from "@/lib/systemPrompt";
-import { loadChatModelMap, loadChatProvider } from "@/lib/modelPrefs";
+import { currentPick, type ModelPick } from "@/lib/usableModels";
 import { loadMemories, loadProfile } from "@/lib/userProfile";
 import { buildSystemPrompt } from "@/lib/chatPrompt";
 import { clipboardPrompt } from "@/lib/chatIntents";
@@ -65,6 +65,8 @@ interface Options {
   onEdit?: (request: string) => void;
   /** "No, make a new one" / "no, just tell me" / "stop", about `previous` (the last job started), if any. */
   onCorrection?: (kind: "new-instead" | "chat-instead" | "stop", previous: LastJob | null) => void;
+  /** The model to answer `request` with: one the user picked, null for the one in use. */
+  chooseModel?: (request: string) => Promise<ModelPick | null | "cancelled">;
   /** A build or change is running (so "stop" means it, even after other chat). */
   isJobRunning?: () => boolean;
   /** Show a project in the preview panel: the one `query` names, else the current one. */
@@ -272,10 +274,18 @@ export function useCompanionBrain(options: Options) {
 
       // The model may answer a project request with [[BUILD: name]]; only on plain chat that hasn't opted out.
       const markerEnabled = route.kind === "chat" && !sendOpts?.skipBuild;
+      // A command (opening an app) is done without a model.
+      const pick = route.kind === "command" ? null : (await optionsRef.current.chooseModel?.(asked)) ?? null;
+      if (controller.signal.aborted) return;
+      if (pick === "cancelled") {
+        setQuestion(null);
+        setReply(null);
+        setBusy(false);
+        return;
+      }
       emit("thinking");
       show("", null, false);
-      const provider = loadChatProvider() ?? "groq";
-      const model = loadChatModelMap()?.[provider] ?? "";
+      const { provider, model } = pick ?? currentPick("chat");
       const globalMemories = await loadGlobalMemories();
       if (controller.signal.aborted) return;
       const base = buildSystemPrompt(loadProfile()?.name ?? null, {

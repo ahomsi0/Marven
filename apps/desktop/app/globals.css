@@ -59,7 +59,7 @@
     --m-violet: #c79be8;
     --m-link: #7cb8ff;
     /* The sidebar, one step behind the page. */
-    --m-sidebar: #121212;
+    --m-sidebar: #151515;
     /* A row in the sidebar under the pointer, or the one that is open. */
     --m-row: var(--m-surface-2);
     --m-composer: var(--m-surface-2);
@@ -91,7 +91,7 @@
     --m-warn: #845600;
     --m-violet: #7a3fa8;
     --m-link: #1b5fa0;
-    --m-sidebar: #f2f2f2;
+    --m-sidebar: #f5f5f5;
     --m-row: var(--m-surface-3);
     --m-composer: var(--m-surface);
     --m-logo: #2f6fd6;
@@ -121,7 +121,7 @@
     --m-warn: #e5b567;
     --m-violet: #cfa5ec;
     --m-link: #7cb8ff;
-    --m-sidebar: #1c1f25;
+    --m-sidebar: #20242a;
     --m-logo: #6eb6f0;
     --m-highlight: 97, 175, 239;
   }
@@ -149,7 +149,7 @@
     --m-warn: #ecc074;
     --m-violet: #d2adf0;
     --m-link: #7cc4ff;
-    --m-sidebar: #110f1a;
+    --m-sidebar: #13111d;
     --m-logo: #8fb8ff;
     --m-highlight: 226, 168, 111;
   }

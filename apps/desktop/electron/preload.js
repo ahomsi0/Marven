@@ -64,10 +64,12 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   },
   // ── Notch indicator (macOS, Windows) ───────────────────────────────────────
   notch: {
-    /** { state, text }: shown in the notch while this window is out of sight. */
+    /** NotchStatus (lib/notch/status.ts): shown in the notch while this window is out of sight. */
     update: (status) => ipcRenderer.send('notch:update', status),
     /** The notch's stop button was clicked. */
     onStop: subscribe('notch-stop'),
+    /** { id, value, always }: a button of its question was pressed. */
+    onAnswer: subscribe('notch-answer'),
   },
   /** Keep timers running while minimized so the wake word keeps listening. */
   setBackgroundListening: (on) => ipcRenderer.send('voice:set-background-listening', !!on),
@@ -98,6 +100,8 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   companionProjectFolders: (roots) => ipcRenderer.invoke('companion-project-folders', roots),
   onCompanionOpenSettings: subscribe('companion-open-settings'),
   // What the agent is waiting for ({ kind, detail }, or null), and Mini Me's Review button.
+  /** { id, accept }: the user told Mini Me. */
+  onCompanionAnswerAgent: subscribe('companion-answer-agent'),
   companionAgentWaiting: (waiting) => ipcRenderer.send('companion-agent-waiting', waiting),
   onCompanionReviewAgent: subscribe('companion-review-agent'),
 

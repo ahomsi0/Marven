@@ -11,10 +11,10 @@ import { pageClass } from "../styles";
 
 /** The themes' own colours, as in globals.css (a test keeps them the same). */
 export const THEME_PREVIEWS = [
-  { id: "dark", bg: "#181818", sidebar: "#121212", surface: "#1f1f1f", surface2: "#262626", border: "#444444", text: "#f2f2f2", muted: "#b9b9b9", accent: "#6aa6f8" },
-  { id: "light", bg: "#fafafa", sidebar: "#f2f2f2", surface: "#ffffff", surface2: "#f0f0f0", border: "#d4d4d4", text: "#141414", muted: "#474747", accent: "#245bb5" },
-  { id: "midnight", bg: "#282c34", sidebar: "#1c1f25", surface: "#21252b", surface2: "#313741", border: "#4b5363", text: "#eef1f6", muted: "#bcc5d4", accent: "#6eb6f0" },
-  { id: "aurora", bg: "#171521", sidebar: "#110f1a", surface: "#1e1b2b", surface2: "#282338", border: "#473b5d", text: "#f4f0fb", muted: "#c0b6d6", accent: "#e2a86f" },
+  { id: "dark", bg: "#181818", sidebar: "#151515", surface: "#1f1f1f", surface2: "#262626", border: "#444444", text: "#f2f2f2", muted: "#b9b9b9", accent: "#6aa6f8" },
+  { id: "light", bg: "#fafafa", sidebar: "#f5f5f5", surface: "#ffffff", surface2: "#f0f0f0", border: "#d4d4d4", text: "#141414", muted: "#474747", accent: "#245bb5" },
+  { id: "midnight", bg: "#282c34", sidebar: "#20242a", surface: "#21252b", surface2: "#313741", border: "#4b5363", text: "#eef1f6", muted: "#bcc5d4", accent: "#6eb6f0" },
+  { id: "aurora", bg: "#171521", sidebar: "#13111d", surface: "#1e1b2b", surface2: "#282338", border: "#473b5d", text: "#f4f0fb", muted: "#c0b6d6", accent: "#e2a86f" },
 ] as const;
 
 interface AppearanceSectionProps {

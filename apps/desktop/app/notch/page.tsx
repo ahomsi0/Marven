@@ -3,9 +3,10 @@
 // The notch indicator (electron/notch.js): a black pill that hangs from the
 // top of the screen, around the MacBook notch, or floats just below the edge
 // on Windows. It shows a voice request's progress while Marven's window is out of sight. Click it to open Marven;
-// hover while Marven speaks to stop.
+// hover while Marven speaks to stop. What Marven asks is answered here too.
 
 import { useEffect, useRef, useState } from "react";
+import type * as React from "react";
 import { Icon } from "@/app/components/marven/Icons";
 import { MarvenLogo } from "@/app/components/marven/MarvenLogo";
 import { useT } from "@/lib/i18n";
@@ -16,6 +17,7 @@ interface NotchBridge {
   onStatus(cb: (d: { status: NotchStatus; topInset: number; floating: boolean }) => void): () => void;
   open(): void;
   stop(): void;
+  answer(answer: { id: string; value: string; always: boolean }): void;
   setInteractive(on: boolean): void;
 }
 
@@ -32,7 +34,11 @@ const LABEL_KEY: Record<Exclude<NotchState, "idle">, string> = {
   speaking: "notch.speaking",
   reply: "notch.reply",
   error: "notch.error",
+  approval: "notch.approval",
+  choose: "notch.choose",
 };
+
+const DOUBLE_CLICK_MS = 700;
 
 function Wave() {
   return (
@@ -71,7 +77,21 @@ export default function NotchPage() {
 
   const open = status.state !== "idle";
   const state = shown.state === "idle" ? "listening" : shown.state;
-  const wide = shown.text.length > 0;
+  const asks = state === "approval" || state === "choose";
+  const text = shown.text || (state === "listening" ? tr("notch.hint") : "");
+  const wide = asks || text.length > 0;
+  const options = shown.options ?? [];
+  // Ticked for this question only.
+  const [alwaysFor, setAlwaysFor] = useState("");
+  const always = !!shown.id && alwaysFor === shown.id;
+  // A double click on Approve must not also approve the next question, which comes up in the same place.
+  const since = useRef({ id: "", at: 0 });
+  if (since.current.id !== (shown.id ?? "")) since.current = { id: shown.id ?? "", at: Date.now() };
+  const answer = (value: string) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (value === "approve" && Date.now() - since.current.at < DOUBLE_CLICK_MS) return;
+    if (open && shown.id) bridge.current?.answer({ id: shown.id, value, always });
+  };
   const canStop = state === "speaking";
 
   return (
@@ -93,8 +113,25 @@ export default function NotchPage() {
         .notch-row{display:flex;align-items:center;gap:8px;height:28px}
         .notch-error{color:#f87575}
         .notch-label{font-size:13px;color:#b9b9b9;flex:1;white-space:nowrap}
-        .notch-line{font-size:13px;line-height:18px;color:#f2f2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:10px}
-        .notch-line.quote{color:#b9b9b9}
+        .notch-step{font-size:12px;color:#b9b9b9;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .notch-text{font-size:13px;line-height:18px;color:#f2f2f2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow-wrap:anywhere}
+        .notch-text.soft{color:#b9b9b9}
+        .notch-code{font-family:var(--font-mono),ui-monospace,monospace;font-size:12px;background:#2a2a2a;border-radius:8px;padding:6px 9px;margin:3px 0 2px;-webkit-line-clamp:unset;display:block}
+        .notch-note{font-size:12px;line-height:17px;color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+        .notch-buttons{display:flex;align-items:center;gap:6px;margin-top:8px}
+        .notch-button{height:28px;padding:0 12px;border:0;border-radius:8px;background:#323232;color:#f2f2f2;font-size:13px;font-weight:500;line-height:1;font-family:inherit;cursor:pointer;transition:background-color .15s}
+        .notch-button:hover{background:#444}
+        .notch-button.main{background:var(--m-accent,#6aa6f8);color:#0b1220}
+        .notch-button.main:hover{opacity:.9}
+        .notch-hint{flex:1;min-width:0;text-align:end;font-size:12px;color:#9a9a9a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .notch-options{max-height:158px;overflow-y:auto;margin:4px -6px 0;padding:0;list-style:none;scrollbar-width:thin;scrollbar-color:#555 transparent}
+        .notch-option{display:flex;align-items:center;gap:9px;width:100%;height:30px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:#f2f2f2;font-size:13px;font-family:inherit;text-align:start;cursor:pointer}
+        .notch-option:hover{background:#323232}
+        .notch-option b{width:14px;font-weight:500;color:#9a9a9a;font-variant-numeric:tabular-nums}
+        .notch-option span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .notch-option i{font-style:normal;font-size:12px;color:#9a9a9a;white-space:nowrap}
+        .notch-always{display:flex;align-items:center;gap:6px;font-size:12px;color:#b9b9b9;cursor:pointer;white-space:nowrap}
+        .notch-always input{accent-color:var(--m-accent,#6aa6f8);margin:0}
         .notch-wave{display:inline-flex;align-items:center;gap:2px;height:16px}
         .notch-wave span{width:3px;height:100%;border-radius:2px;background:var(--m-accent,#6aa6f8);animation:notch-wave .9s ease-in-out infinite;transform-origin:center}
         .notch-stop{display:none;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:0;background:#323232;color:#f2f2f2;cursor:pointer;padding:0;transition:background-color .15s}
@@ -106,7 +143,7 @@ export default function NotchPage() {
       `}</style>
       <div
         className={`notch-pill${floating ? " floating" : ""}${open ? "" : " closed"}`}
-        style={{ width: wide ? 380 : 260, paddingTop: floating ? 7 : topInset + 4, paddingLeft: 16, paddingRight: 14, paddingBottom: wide ? 0 : floating ? 7 : 8 }}
+        style={{ width: wide ? 380 : 260, paddingTop: floating ? 7 : topInset + 4, paddingLeft: 16, paddingRight: 14, paddingBottom: wide ? 11 : floating ? 7 : 8 }}
         role="button"
         tabIndex={-1}
         aria-label={tr("notch.open")}
@@ -118,7 +155,8 @@ export default function NotchPage() {
           {state === "error"
             ? <Icon name="warning-circle" className="notch-error" />
             : <MarvenLogo size={18} decorative thinking={open && (state === "transcribing" || state === "thinking")} />}
-          <span className="notch-label">{tr(LABEL_KEY[state])}</span>
+          <span className="notch-label" dir="auto">{shown.title || tr(LABEL_KEY[state])}</span>
+          {shown.step && <span className="notch-step">{shown.step}</span>}
           {canStop && (
             <button
               type="button"
@@ -133,11 +171,47 @@ export default function NotchPage() {
               <Icon name="x" className="h-3 w-3" />
             </button>
           )}
-          {(state === "listening" || state === "speaking") && <Wave />}
+          {(state === "listening" || state === "speaking" || shown.listening) && <Wave />}
         </div>
         {wide && (
-          <div className={`notch-line${state === "thinking" ? " quote" : ""}`} dir="auto">
-            {state === "thinking" ? `“${shown.text}”` : shown.text}
+          <div aria-live="polite">
+            {text && <div className={`notch-text${state === "approval" ? " notch-code" : ""}${shown.text && state !== "choose" ? "" : " soft"}`} dir={state === "approval" ? "ltr" : "auto"}>{text}</div>}
+            {shown.note && <div className="notch-note" dir="auto">{shown.note}</div>}
+          </div>
+        )}
+        {state === "choose" && options.length > 0 && (
+          <ul className="notch-options" onClick={(e) => e.stopPropagation()}>
+            {options.map((o, i) => (
+              <li key={o.id}>
+                <button type="button" className="notch-option" onClick={answer(o.id)}>
+                  <b>{i < 9 ? i + 1 : ""}</b><span dir="ltr">{o.label}</span><i>{o.hint}</i>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {state === "approval" && (
+          <div className="notch-buttons">
+            {shown.answerable ? (
+              <>
+                <button type="button" className="notch-button main" onClick={answer("approve")}>{tr("notch.approve")}</button>
+                <button type="button" className="notch-button" onClick={answer("deny")}>{tr("notch.deny")}</button>
+              </>
+            ) : (
+              <button type="button" className="notch-button main">{tr("notch.open")}</button>
+            )}
+            <span className="notch-hint">{shown.hint}</span>
+          </div>
+        )}
+        {state === "choose" && (
+          <div className="notch-buttons" onClick={(e) => e.stopPropagation()}>
+            {shown.more && <button type="button" className="notch-button" onClick={answer("more")}>{tr("notch.more")}</button>}
+            <button type="button" className="notch-button" onClick={answer("cancel")}>{tr("notch.cancel")}</button>
+            <span className="notch-hint" />
+            <label className="notch-always">
+              <input type="checkbox" checked={always} onChange={(e) => setAlwaysFor(e.target.checked ? shown.id ?? "" : "")} />
+              {tr("notch.dontAsk")}
+            </label>
           </div>
         )}
       </div>

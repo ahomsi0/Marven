@@ -228,9 +228,10 @@ describe("what Mini Me's page is told", () => {
 
   it("what the Agent waits for, when it changes and when he comes up later; only to him", () => {
     const { calls, send, companion, handlers } = loadCompanion("darwin");
-    companion.setAgentWaiting({ kind: "command", detail: "npm test", extra: 1 });
+    companion.setAgentWaiting({ id: "c1", kind: "command", detail: "npm test", whole: true, extra: 1 });
+    expect([companion.isAgentWaitingFor("c1"), companion.isAgentWaitingFor("c2"), companion.isAgentWaitingFor("")]).toEqual([true, false, false]);
     companion.applySettings({ miniMeEnabled: true });
-    expect(send("companion:get-agent-waiting")).toEqual({ kind: "command", detail: "npm test" });
+    expect(send("companion:get-agent-waiting")).toEqual({ id: "c1", kind: "command", detail: "npm test", whole: true });
     expect(handlers.get("companion:get-agent-waiting")!({ sender: {} })).toBeNull();
     companion.setAgentWaiting(null);
     expect(calls.filter((c) => c.args[0] === "companion:agent-waiting").at(-1)!.args).toEqual(["companion:agent-waiting", null]);
