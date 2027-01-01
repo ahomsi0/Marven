@@ -58,13 +58,13 @@ it("says what it hears until the wake word, then that it works", async () => {
   await show();
   await press("Start test");
   await hear(level(0.01));
-  expect(says()).toBe('Say "Hey Marven".');
+  expect(says()).toBe('Say "Hey Marven" or one of your wake words.');
   await hear(level(0.1, true));
   expect(says()).toBe("I can hear you…");
   await hear({ type: "working" }, level(0.01), { type: "heard", text: "Hello", wake: false });
   expect(says()).toContain("“Hello”");
   await hear(level(0.1, true), { type: "working" }, { type: "heard", text: "Hey Marven", wake: true });
-  expect(says()).toBe('It works: I heard "Hey Marven".');
+  expect(says()).toBe('It works: I heard you call me.');
   expect(mic.stop).toHaveBeenCalledOnce();
   expect(names()).toContain("Test again");
 });
@@ -134,7 +134,7 @@ it("goes back to waiting when another microphone is chosen while it works", asyn
   await show();
   await press("Start test");
   await hear(level(0.1, true), { type: "working" }, { type: "moved" });
-  expect(says()).toBe('Say "Hey Marven".');
+  expect(says()).toBe('Say "Hey Marven" or one of your wake words.');
   await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
   expect(says()).toMatch(/after a minute/);
 });
@@ -174,4 +174,15 @@ it("leaves the wake word to Mini Me while he listens for it", async () => {
   const toggle = box.querySelector<HTMLButtonElement>("[role=switch]")!;
   expect(toggle.disabled).toBe(true);
   expect(toggle.getAttribute("aria-checked")).toBe("true");
+});
+
+it("learns a wake word the way this user's voice is heard", async () => {
+  const onTeach = vi.fn();
+  await act(async () => root.render(createElement(MicTestContext.Provider, { value: { ...mic } }, createElement(MicrophoneSection, { onTeach }))));
+  await press("Start test");
+  await hear({ type: "heard", text: "Hey, Charles.", wake: false });
+  await press("Answer to “Charles” too");
+  expect(onTeach).toHaveBeenCalledWith("Charles");
+  expect(says()).toContain("Charles");
+  expect(names()).toContain("Test again");
 });

@@ -121,7 +121,7 @@ describe("the voice indicator", () => {
     mac.page("notch:ready");
     expect(mac.windows[0].opts.type).toBe("panel");
     expect(mac.windows[0].sent.at(-1)).toMatchObject({ topInset: 38, floating: false });
-    expect(mac.windows[0].bounds).toMatchObject({ y: 0, height: 114 });
+    expect(mac.windows[0].bounds).toMatchObject({ y: 0, height: 338 });
     const linux = load("linux");
     linux.notch.update({ state: "listening", text: "" });
     expect(linux.windows).toEqual([]);

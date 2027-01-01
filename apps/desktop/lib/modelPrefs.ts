@@ -95,3 +95,25 @@ function sanitizeModelMap(v: unknown): Record<AIProvider, string> | null {
     claudecode: out.claudecode ?? "",
   };
 }
+
+const KEPT_PICK_KEY = "marven_model_kept";
+
+/** Mini Me's window saves a pick for good; Marven's window hears of it through the storage event. */
+export function keepPick(kind: "chat" | "agent", pick: { provider: AIProvider; model: string }): void {
+  const agent = kind === "agent";
+  const map = (agent ? loadAgentModelMap() : loadChatModelMap()) ?? sanitizeModelMap({})!;
+  (agent ? saveAgentModelMap : saveChatModelMap)({ ...map, [pick.provider]: pick.model });
+  (agent ? saveAgentProvider : saveChatProvider)(pick.provider);
+  writeJson(KEPT_PICK_KEY, { kind, ...pick, at: Date.now() });
+}
+
+export function onKeptPick(cb: (kind: "chat" | "agent", pick: { provider: AIProvider; model: string }) => void): () => void {
+  const handler = (e: StorageEvent) => {
+    if (e.key !== KEPT_PICK_KEY) return;
+    const kept = readJson<{ kind?: unknown; provider?: unknown; model?: unknown }>(KEPT_PICK_KEY);
+    if (!kept || !isProvider(kept.provider) || typeof kept.model !== "string" || !kept.model) return;
+    cb(kept.kind === "agent" ? "agent" : "chat", { provider: kept.provider, model: kept.model });
+  };
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
+}

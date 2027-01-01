@@ -6,11 +6,12 @@ import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { getLocalSttPipeline, setLocalSttModel, isNativeSttModel, parseLocalSttModel, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel, type LocalSttProgress } from "@/lib/localStt";
 import { useT } from "@/lib/i18n";
 import { addWakeWords, storedWakeWords } from "@/lib/voice/wakeWords";
+import { asksForModel, setAsksForModel } from "@/lib/usableModels";
 import { useSavedFields } from "@/hooks/useSavedFields";
 import { Dropdown } from "../../Dropdown";
 import { Icon } from "../../Icons";
 import { LocalSttModelPicker } from "../../LocalSttModelPicker";
-import { Group, Row } from "../primitives";
+import { Group, Row, Switch } from "../primitives";
 import { choiceClass, fieldClass, fieldHint, inputClass, labelClass, mainButton, quietButton, rowsClass } from "../styles";
 import { VoiceDiagnosticsCard } from "../VoiceDiagnosticsCard";
 import { MicrophoneSection } from "./MicrophoneSection";
@@ -80,6 +81,7 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
       elevenLabsModel: s.elevenLabsModel || DEFAULT_VOICE_MODEL,
     });
     showWakeWords(storedWakeWords(s));
+    setAskModel(asksForModel());
     setLocalModel(parseLocalSttModel(s.voiceLocalModel));
     setPushToTalkKey(parsePushToTalkKey(s.pushToTalkKey));
     setVoiceLanguage(parseVoiceLanguage(s.voiceLanguage));
@@ -119,9 +121,18 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
     typed.load({ newWakeWord: "" });
   }
 
-  async function removeWakeWord(word: string) {
+  // Read as Settings opens: "Don't ask again" turns it off elsewhere.
+  const [askModel, setAskModel] = useState(true);
+  function changeAskModel(on: boolean) {
+    setAskModel(on);
+    setAsksForModel(on);
+  }
+
+  const teachWakeWord = (word: string) => keepWakeWords(addWakeWords(wakeWordsRef.current, word));
+  const removeWakeWord = (word: string) => keepWakeWords(wakeWordsRef.current.filter((w) => w !== word));
+  async function keepWakeWords(words: string[]) {
     if (!electron) return;
-    showWakeWords(wakeWordsRef.current.filter((w) => w !== word));
+    showWakeWords(words);
     await electron.saveSettings({ customWakeWords: wakeWordsRef.current });
     window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
@@ -222,6 +233,9 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
     newWakeWord,
     addWakeWord,
     removeWakeWord,
+    teachWakeWord,
+    askModel,
+    changeAskModel,
     justSaved,
     pushToTalkKey,
     voiceLanguage,
@@ -260,6 +274,9 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
     newWakeWord,
     addWakeWord,
     removeWakeWord,
+    teachWakeWord,
+    askModel,
+    changeAskModel,
     justSaved,
     pushToTalkKey,
     voiceLanguage,
@@ -280,7 +297,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
 
   return (
     <>
-      <MicrophoneSection />
+      <MicrophoneSection onTeach={hasElectron ? (word) => void teachWakeWord(word) : undefined} />
       <Group title={tr("settings.general.speechOutput")} hint={tr("settings.general.speechOutputHint")}>
         <div className="grid grid-cols-2 gap-3">
           {TTS_PROVIDER_OPTIONS.map((opt) => {
@@ -386,6 +403,9 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
           <p className="mt-3 text-ui text-[var(--m-text-muted)]">{tr("settings.general.groqSttHint")}</p>
         )}
         <div className={`mt-7 ${rowsClass}`}>
+          <Row id="ask-model-label" label={tr("settings.general.askModel")} hint={tr("settings.general.askModelHint")}>
+            <Switch labelledBy="ask-model-label" checked={askModel} onChange={changeAskModel} />
+          </Row>
           <div>
             <Row id="wake-words-label" label={tr("settings.general.customWakeWord")} hint={tr("settings.general.customWakeWordHint")}>
               <input

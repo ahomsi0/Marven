@@ -141,4 +141,28 @@ describe("findWake in Arabic", () => {
     findWake("please ".repeat(700), ["computer"]);
     expect(performance.now() - start).toBeLessThan(500);
   });
+
+  it("knows the user's own word in the ways speech engines write it", () => {
+    // What two engines made of "Jarvis" in fourteen voices.
+    for (const [text, command] of [
+      ["Jovis", ""], ["Hey, Jovis.", ""], ["Hey drivers", ""], ["Drivers what time is it", "what time is it"], ["Javis, what time is it?", "what time is it?"],
+      ["Jovis, open YouTube.", "open YouTube."], ["Jervous", ""], ["Hey Travis, call Javis", "call Javis"],
+    ]) expect(findWake(text, ["Jarvis"]), text).toEqual({ command, custom: "Jarvis" });
+    expect(findWake("hey javis, mute", ["Hey Jarvis"])?.command).toBe("mute");
+    for (const text of ["Drivers are paid well.", "What do you think, Travis?", "The service was slow.", "Nervous, are you?", "Call Travis."]) expect(findWake(text, ["Jarvis"]), text).toBeNull();
+    expect(findWake("Never, what a day", ["Nova"])).toBeNull();
+  });
+});
+
+it("leaves somebody else's name further on in the request", () => {
+  expect(findWake("Hey Jarvis, write an email: Hello Travis, the invoice is attached.", ["Jarvis"])?.command).toBe("write an email: Hello Travis, the invoice is attached.");
+  expect(findWake("Hey Jovis, write an email: Hello Travis, see you.", ["Jarvis"])?.command).toBe("write an email: Hello Travis, see you.");
+  expect(withoutWake("write an email: Hello Travis, see you.", ["Jarvis"])).toBe("write an email: Hello Travis, see you.");
+  expect(withoutWake("Hey Jovis, mute", ["Jarvis"])).toBe("mute");
+});
+
+it("doesn't hear a name in everyday words", () => {
+  const heard: [string, string][] = [["Simon", "Someone please open the door."], ["Simon", "Hey, someone is at the door."], ["Claude", "Hey, could you pass me the salt?"], ["Claude", "Okay, could we go now?"], ["Dexter", "Doctor, what do you think?"], ["Master", "Mister."], ["Friday", "Fired."]];
+  for (const [word, text] of heard) expect(findWake(text, [word]), text).toBeNull();
+  expect(findWake("Computer, what time is it?", ["Computer"])).not.toBeNull();
 });

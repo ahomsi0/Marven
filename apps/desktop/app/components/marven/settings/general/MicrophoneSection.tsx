@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { findMicrophone, getMicrophone, listMicrophones, onMicrophonesChanged, setMicrophone, type MicProblem, type Microphone } from "@/lib/voice/microphone";
 import { meterShare, MicTestContext } from "@/lib/voice/micTest";
 import { onSpeechModelDownload } from "@/lib/localStt";
+import { heardAsWakeWord } from "@/lib/voice/wakeWords";
 import { useT } from "@/lib/i18n";
 import { Dropdown } from "../../Dropdown";
 import { Icon } from "../../Icons";
@@ -22,6 +23,7 @@ type Problem = MicProblem | "silent";
 type TestState =
   | { at: "off" | "opening" | "waiting" | "hearing" | "working" | "short" | "quiet" | "passed" | "interrupted" | "ended" }
   | { at: "other"; text: string }
+  | { at: "taught"; word: string }
   | { at: "downloading"; done: number; total: number }
   | { at: "failed"; message: string }
   | { at: "problem"; problem: Problem; message: string };
@@ -65,7 +67,8 @@ function useMiniMeListens() {
   return listens;
 }
 
-export function MicrophoneSection() {
+/** `onTeach`: adds a wake word, for one that comes out as another word with the user's voice. */
+export function MicrophoneSection({ onTeach }: { onTeach?: (word: string) => void }) {
   const { t: tr } = useT();
   const mic = useContext(MicTestContext);
   const { list, systemName, chosen, ready, refresh } = useMicrophones();
@@ -191,6 +194,7 @@ export function MicrophoneSection() {
   function message(): string {
     switch (state.at) {
       case "other": return tr("settings.mic.other", { text: state.text });
+      case "taught": return tr("settings.mic.taught", { word: state.word });
       case "failed": return tr("settings.mic.failed", { message: state.message });
       case "problem":
         return state.problem === "other"
@@ -200,6 +204,7 @@ export function MicrophoneSection() {
       default: return tr(`settings.mic.${state.at}`);
     }
   }
+  const teach = onTeach && state.at === "other" ? heardAsWakeWord(state.text) : null;
   const bad = state.at === "problem" || state.at === "failed";
 
   return (
@@ -238,13 +243,18 @@ export function MicrophoneSection() {
               )}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <p role="status" className="flex min-w-0 flex-1 basis-[200px] items-start gap-2 text-[var(--m-text)]">
-                  {state.at === "passed" && <Icon name="check-circle" className="mt-0.5 shrink-0 text-[var(--m-success)]" />}
+                  {(state.at === "passed" || state.at === "taught") && <Icon name="check-circle" className="mt-0.5 shrink-0 text-[var(--m-success)]" />}
                   {bad && <Icon name="warning-circle" className="mt-0.5 shrink-0 text-[var(--m-danger)]" />}
                   <span className="min-w-0 break-words">{message()}</span>
                 </p>
                 {/* Not in the status: it would be read out with every megabyte. */}
                 {state.at === "downloading" && (
                   <span aria-hidden className="tabular-nums">{tr("settings.mic.downloaded", { done: state.done, total: state.total })}</span>
+                )}
+                {teach && (
+                  <button type="button" className={raisedButton} onClick={() => { onTeach?.(teach); mic?.stop(); end({ at: "taught", word: teach }); }}>
+                    {tr("settings.mic.teach", { word: teach })}
+                  </button>
                 )}
                 {canOpenSettings && settingsPage && (
                   <button

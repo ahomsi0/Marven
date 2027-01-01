@@ -8,7 +8,8 @@ const P = require("./notchPlacement") as {
   notchLayout: (d: { bounds: Rect; workArea: Rect; internal?: boolean }) => {
     x: number; y: number; width: number; height: number; topInset: number; notched: boolean;
   };
-  sanitizeNotchStatus: (v: unknown) => { state: string; text: string };
+  sanitizeNotchStatus: (v: unknown) => { state: string; text: string } & Record<string, unknown>;
+  sanitizeNotchAnswer: (answer: unknown, status: unknown) => unknown;
   WINDOW_WIDTH: number;
   BODY_HEIGHT: number;
 };
@@ -59,7 +60,7 @@ describe("notchLayout", () => {
 describe("sanitizeNotchStatus", () => {
   it("keeps known states and trims text", () => {
     expect(P.sanitizeNotchStatus({ state: "thinking", text: "  what's\nup  " })).toEqual({ state: "thinking", text: "what's up" });
-    expect(P.sanitizeNotchStatus({ state: "reply", text: "x".repeat(500) }).text).toHaveLength(200);
+    expect(P.sanitizeNotchStatus({ state: "reply", text: "x".repeat(500) }).text).toHaveLength(300);
   });
 
   it("turns anything else into idle", () => {
@@ -67,5 +68,22 @@ describe("sanitizeNotchStatus", () => {
       expect(P.sanitizeNotchStatus(v)).toEqual({ state: "idle", text: "" });
     }
     expect(P.sanitizeNotchStatus({ state: "listening", text: 42 })).toEqual({ state: "listening", text: "" });
+  });
+
+  it("takes an answer only for the question shown, and only one it offers", () => {
+    const asks = P.sanitizeNotchStatus({ state: "approval", id: "c1", text: "npm test", answerable: true, options: ["x"], note: 5 });
+    expect(asks).toEqual({ state: "approval", id: "c1", text: "npm test", answerable: true });
+    expect(P.sanitizeNotchAnswer({ id: "c1", value: "approve", always: true }, asks)).toEqual({ id: "c1", value: "approve", always: false });
+    for (const a of [null, { id: "c2", value: "approve" }, { id: "c1", value: "more" }, { id: "c1" }]) expect(P.sanitizeNotchAnswer(a, asks)).toBeNull();
+    // Too long to show whole: it can't be answered from here.
+    const long = P.sanitizeNotchStatus({ state: "approval", id: "c1", text: "x".repeat(301), answerable: true });
+    expect(P.sanitizeNotchAnswer({ id: "c1", value: "approve" }, long)).toBeFalsy();
+    expect(P.sanitizeNotchStatus({ state: "approval", text: "npm test" }).state).toBe("idle");
+
+    const choose = P.sanitizeNotchStatus({ state: "choose", id: "q", text: "", more: true, options: [{ id: "groq:a", label: "a", hint: "Groq" }, { label: "no id" }, null] });
+    expect(choose.options).toEqual([{ id: "groq:a", label: "a", hint: "Groq" }]);
+    for (const value of ["groq:a", "more", "cancel"]) expect(P.sanitizeNotchAnswer({ id: "q", value, always: true }, choose)).toEqual({ id: "q", value, always: true });
+    for (const value of ["groq:b", "approve", 1]) expect(P.sanitizeNotchAnswer({ id: "q", value }, choose)).toBeNull();
+    expect(P.sanitizeNotchAnswer({ value: "approve" }, P.sanitizeNotchStatus({ state: "thinking", text: "x" }))).toBeNull();
   });
 });

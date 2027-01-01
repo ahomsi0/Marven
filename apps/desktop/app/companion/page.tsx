@@ -8,8 +8,13 @@ import { useCompanionHitRects } from "./useCompanionHitRects";
 import { useCompanionTimers } from "./useCompanionTimers";
 import { useCompanionBrain, type BrainEvent, type BubbleAction } from "@/hooks/useCompanionBrain";
 import { isBuildActive, useCompanionBuild, type BuildAttention } from "@/hooks/useCompanionBuild";
+import { useModelQuestion } from "@/hooks/useModelQuestion";
 import { useOwnSpeech } from "@/hooks/useOwnSpeech";
 import { useVoice } from "@/hooks/useVoice";
+import { keepPick } from "@/lib/modelPrefs";
+import { asksForModel, type ModelKind, type ModelPick } from "@/lib/usableModels";
+import { approvalAnswer } from "@/lib/voice/answers";
+import type { QueuedJob } from "@/lib/companion/queue";
 import { stopSpeaking } from "@/lib/speak";
 import { initialState, reduce, type BehaviourEvent, type BehaviourState, type Strip } from "@/lib/companion/behaviour";
 import { useT } from "@/lib/i18n";
@@ -33,6 +38,9 @@ const PREVIEW_RELOAD_MS = 300;
 const REST_AFTER_MS = 120_000;
 /** A voice-opened bubble that heard nothing closes itself after this. */
 const VOICE_IDLE_CLOSE_MS = 4000;
+/** A talk goes on with the model picked for it this long. */
+const KEEP_PICK_MS = 30 * 60_000;
+
 
 export default function CompanionPage() {
   const { t } = useT();
@@ -96,6 +104,42 @@ export default function CompanionPage() {
     [bridge],
   );
 
+  // ── Which model ────────────────────────────────────────────────────────────
+  const modelQuestion = useModelQuestion();
+  const talkPickRef = useRef<{ pick: ModelPick; until: number } | null>(null);
+  const projectPicksRef = useRef(new Map<string, ModelPick>());
+  async function askModel(kind: ModelKind, request: string, before?: ModelPick | null): Promise<ModelPick | null | "cancelled"> {
+    const answer = await modelQuestion.ask(kind, request, before ?? undefined);
+    if (typeof answer === "string") {
+      // Not done, so the words stay. (A question is just followed by the next one.)
+      if (answer === "late" || (answer === "replaced" && kind === "agent")) {
+        setDraft((typed) => typed || request);
+        setNotice(t("voiceRequests.notSent"));
+      }
+      return "cancelled";
+    }
+    // "Don't ask again" was ticked: this one from now on, in Marven too.
+    if (answer.pick && !asksForModel()) keepPick(kind, answer.pick);
+    return answer.pick;
+  }
+  async function pickForTalk(request: string) {
+    const kept = talkPickRef.current;
+    talkPickRef.current = null;
+    // Not to ask means: whichever is in use in Marven.
+    if (!asksForModel()) return null;
+    const pick = kept && Date.now() < kept.until ? kept.pick : await askModel("chat", request, kept?.pick);
+    if (pick && pick !== "cancelled" && asksForModel()) talkPickRef.current = { pick, until: Date.now() + KEEP_PICK_MS };
+    return pick;
+  }
+  /** A new site asks each time, a change only the first time for its project. */
+  async function startJob(job: QueuedJob) {
+    const root = job.kind === "edit" ? getProject()?.root : undefined;
+    if (root && pickFor(root)) return void buildSubmit(job);
+    const pick = await askModel("agent", job.request);
+    if (pick !== "cancelled") buildSubmit({ ...job, pick });
+  }
+  const pickFor = (root: string) => (asksForModel() && projectPicksRef.current.get(root)) || null;
+
   // ── Brain and voice ────────────────────────────────────────────────────────
   const voiceRef = useRef<{ pause: () => void; resume: () => void }>({ pause: () => {}, resume: () => {} });
   const { speaking, setSpeaking, interrupted } = useOwnSpeech(voiceRef);
@@ -105,12 +149,17 @@ export default function CompanionPage() {
     useCompanionBrain({
       speakReplies: settings.speak,
       personality: settings.personality,
-      onEvent: (e: BrainEvent) => dispatch({ type: e, now: Date.now(), boxClosed: !bubbleOpenRef.current }),
+      onEvent: (e: BrainEvent) => {
+        // It didn't work out: Retry may be with another one.
+        if (e === "failed") talkPickRef.current = null;
+        dispatch({ type: e, now: Date.now(), boxClosed: !bubbleOpenRef.current });
+      },
       onSpeakingChange: setSpeaking,
       onTimer: (ms, request) => timers.start(ms, timerName(request)),
-      // No questions: a build or a change starts (or queues) straight away.
-      onBuild: (request, name) => buildSubmit({ kind: "build", request, name }),
-      onEdit: (request) => buildSubmit({ kind: "edit", request }),
+      // Once the model is known, a build or a change starts (or queues) straight away.
+      onBuild: (request, name) => void startJob({ kind: "build", request, name }),
+      onEdit: (request) => void startJob({ kind: "edit", request }),
+      chooseModel: pickForTalk,
       onPreview: (query) => void showProjectPreviewRef.current(query),
       onCorrection: (kind, previous) => {
         if (kind === "stop") {
@@ -121,7 +170,7 @@ export default function CompanionPage() {
         buildStop();
         // "No, make a new one" after a change: the change becomes a new project.
         if (kind === "new-instead" && previous?.kind === "edit") {
-          buildSubmit({ kind: "build", request: previous.request, name: projectNameFor(previous.request) });
+          void startJob({ kind: "build", request: previous.request, name: projectNameFor(previous.request) });
         }
       },
       isJobRunning: () => isBuildActive(buildViewRef.current),
@@ -156,12 +205,21 @@ export default function CompanionPage() {
       if (!bubbleOpenRef.current) openBubble(false);
       const now = Date.now();
       if (reason === "done") dispatch({ type: "succeeded", now });
-      else if (reason === "failed" || reason === "blocked") dispatch({ type: "failed", now });
+      else if (reason === "failed" || reason === "blocked") {
+        // The next try may be with another model. What is queued was asked for with this one.
+        const root = getProject()?.root;
+        if (root && !buildViewRef.current?.queue.length) projectPicksRef.current.delete(root);
+        dispatch({ type: "failed", now });
+      }
       else dispatch({ type: "talking", now });
     },
     getProject,
     // The folder is Mini Me's current project: a follow-up change edits it.
-    onFolderReady: (root, name) => setProject(root, name),
+    pickFor,
+    onFolderReady: (root, name, pick) => {
+      setProject(root, name);
+      if (pick) projectPicksRef.current.set(root, pick);
+    },
     onProjectGone: () => forgetCurrentProject(),
     onFileWritten: reloadPreviewSoon,
     // So a follow-up in chat knows what was built (or changed).
@@ -214,13 +272,15 @@ export default function CompanionPage() {
     setNotice(null);
     openedByVoiceRef.current = false;
     bridge?.setFocusable(false);
+    const asking = modelQuestion.isOpen();
+    modelQuestion.cancel();
     // An answer under way carries on, and is there the next time he is pressed; only Stop ends it.
-    if (busyRef.current) return;
+    if (busyRef.current && !asking) return;
     dismiss();
     // Forget a build result once it has been seen; a running build carries on.
     if (showBuildRef.current) buildClear();
     dispatch({ type: "bubble-close", now: Date.now() });
-  }, [dismiss, buildClear, bridge, dispatch]);
+  }, [dismiss, buildClear, bridge, dispatch, modelQuestion.isOpen, modelQuestion.cancel]); // eslint-disable-line react-hooks/exhaustive-deps -- the rest of modelQuestion is new every render
 
   // ── Timers ─────────────────────────────────────────────────────────────────
   const timerTitle = (timer: CompanionTimer) => (timer.name ? t("companion.timer.upNamed", { name: timer.name }) : t("companion.timer.up"));
@@ -234,7 +294,7 @@ export default function CompanionPage() {
   /** An ended timer was dealt with: the box goes too if that was all it was open for. */
   const putTimerAway = (timer: CompanionTimer) => {
     timers.remove(timer.id);
-    if (timers.ended.length <= 1 && !reply && !busy && !build && !agentWaiting && !draft && voiceState !== "command-listening") closeBubble();
+    if (timers.ended.length <= 1 && !reply && !busy && !build && !agentWaiting && !draft && !modelQuestion.isOpen() && voiceState !== "command-listening") closeBubble();
   };
 
   // ── Preview of his last project, offered only while its folder is there ────
@@ -312,6 +372,42 @@ export default function CompanionPage() {
     void send(...question);
   };
 
+  // What he waits for: the model, or a yes to his build's question or the Agent's.
+  const approvalSinceRef = useRef({ id: "", at: 0 });
+  const approvalId = build?.approval?.callId ?? "";
+  if (approvalSinceRef.current.id !== approvalId) approvalSinceRef.current = { id: approvalId, at: Date.now() };
+  /** True when `text` was an answer to that. */
+  const answered = (text: string, saidAt = Date.now()): boolean => {
+    const approval = build?.approval;
+    const allowed = approval ? approvalAnswer(text, true) : null;
+    if (approval && allowed !== null) {
+      if (allowed && !approval.whole) setNotice(t("companion.build.readFirst"));
+      // Said before he asked, it was for something else.
+      else if (!allowed || saidAt >= approvalSinceRef.current.at) void buildAnswer(allowed);
+      setDraft("");
+      return true;
+    }
+    // The Agent's question is in Marven's window or the pill, so a plain yes isn't enough here.
+    const clear = agentWaiting ? approvalAnswer(text, false) : null;
+    if (clear !== null) return answerAgent(clear, saidAt);
+    if (modelQuestion.isOpen()) {
+      if (modelQuestion.heard(text)) {
+        setDraft("");
+        return true;
+      }
+      modelQuestion.drop();
+    }
+    return !!agentWaiting && approvalAnswer(text, true) === false && answerAgent(false, saidAt);
+  };
+  const waitingSinceRef = useRef({ id: "", at: 0 });
+  if (waitingSinceRef.current.id !== (agentWaiting?.id ?? "")) waitingSinceRef.current = { id: agentWaiting?.id ?? "", at: Date.now() };
+  function answerAgent(accept: boolean, saidAt: number): true {
+    if (accept && !agentWaiting!.whole) setNotice(t("voiceRequests.agentAsksLong"));
+    else if (!accept || saidAt >= waitingSinceRef.current.at) bridge?.answerAgent(agentWaiting!.id, accept);
+    setDraft("");
+    return true;
+  }
+
   // Only a box that voice opened closes again when nothing was heard.
   const openForVoice = () => openBubble(false, openedByVoiceRef.current || !bubbleOpenRef.current);
 
@@ -326,9 +422,9 @@ export default function CompanionPage() {
     resumeWakeWord,
     holdWakeWord,
   } = useVoice(
-    (text) => {
+    (text, saidAt) => {
       openForVoice();
-      ask(text);
+      if (!answered(text, saidAt)) ask(text);
     },
     () => {
       stopSpeaking();
@@ -337,6 +433,7 @@ export default function CompanionPage() {
     },
     // Empty updates just mean "capture ended"; keep the last text out of the draft entirely.
     (text) => text && setInterim(text),
+    (text) => modelQuestion.isAnswer(text) || (!!(build?.approval || agentWaiting) && approvalAnswer(text, false) !== null),
   );
   voiceRef.current = { pause: pauseVoiceCapture, resume: resumeWakeWord };
   // Marven's window tests the microphone. Afterwards it may be allowed again.
@@ -439,10 +536,10 @@ export default function CompanionPage() {
   // A bubble opened by voice that heard nothing shouldn't linger.
   useEffect(() => {
     if (!bubbleOpen || !openedByVoiceRef.current) return;
-    if (voiceState !== "idle" || draft || reply || busy || build || timers.ended.length) return;
+    if (voiceState !== "idle" || draft || reply || busy || build || modelQuestion.question || timers.ended.length) return;
     const timer = setTimeout(closeBubble, VOICE_IDLE_CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [bubbleOpen, voiceState, draft, reply, busy, build, timers.ended.length, closeBubble]);
+  }, [bubbleOpen, voiceState, draft, reply, busy, build, modelQuestion.question, timers.ended.length, closeBubble]);
 
   // Opening the bubble mid-build (or an approval just answered) puts him back to
   // painting rather than listening.
@@ -459,6 +556,16 @@ export default function CompanionPage() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [bubbleOpen, closeBubble]);
+
+  // Asked aloud too, when he speaks his answers.
+  const modelAsked = modelQuestion.question?.choices ? modelQuestion.question.id : "";
+  useEffect(() => {
+    if (!modelAsked) return;
+    if (!bubbleOpenRef.current) openBubble(false);
+    say(t("notch.choose"));
+    // Once for each question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelAsked]);
 
   const buildHandlers = {
     onStop: () => {
@@ -531,9 +638,15 @@ export default function CompanionPage() {
             interim={interim}
             inputRef={inputRef}
             onDraftChange={setDraft}
-            onSubmit={() => ask(draft)}
+            onSubmit={() => {
+              if (modelQuestion.isOpen() && answered(draft)) return;
+              ask(draft);
+            }}
+            modelQuestion={modelQuestion}
+            canSay={wakeEnabled}
             onStop={() => {
               stopAnswer();
+              modelQuestion.cancel();
               dispatch({ type: "bubble-open", now: Date.now() });
             }}
             onClose={closeBubble}

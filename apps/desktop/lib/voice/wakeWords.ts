@@ -23,6 +23,14 @@ export function storedWakeWords(s: { customWakeWords?: unknown; customWakeWord?:
   return unique(list.filter((w): w is string => typeof w === "string"));
 }
 
+/** What was heard instead of a wake word, as one to add: "Hey, Drivers." → "Drivers". Null when it's more than a name. */
+export function heardAsWakeWord(heard: string): string | null {
+  const words = heard.replace(/[^\p{L}\p{M}\p{N}'’\s-]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  while (words.length > 1 && GREETING.test(words[0])) words.shift();
+  const word = words.join(" ");
+  return words.length <= 2 && !GREETING.test(word) ? unique([word])[0] ?? null : null;
+}
+
 /** `words` with what was typed added: one word or phrase, or several with commas between them. */
 export function addWakeWords(words: string[], typed: string): string[] {
   const parts = typed.split(/[,،;\n]/).map(clean);

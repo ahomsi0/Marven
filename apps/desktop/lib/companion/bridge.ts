@@ -58,9 +58,13 @@ export type CompanionSettingsPage = "keys-ai" | "general" | "mini-me";
 
 /** What Marven's Agent is waiting for the user to answer: a command to run, a file to change, or something else. */
 export interface AgentWaiting {
+  /** The call that waits. */
+  id: string;
   kind: "command" | "change" | "other";
   /** The command, the file or the site; may be "". */
   detail: string;
+  /** `detail` is all of it, so "approve" can be said to him. */
+  whole: boolean;
 }
 
 type Unsubscribe = () => void;
@@ -119,6 +123,8 @@ export interface CompanionBridge {
   onAgentWaiting(cb: (waiting: AgentWaiting | null) => void): Unsubscribe;
   /** Bring Marven's window to the conversation whose Agent is waiting. */
   reviewAgent(): void;
+  /** The user's spoken answer to that Agent. */
+  answerAgent(id: string, accept: boolean): void;
   onPosition(cb: (p: CompanionPosition) => void): Unsubscribe;
   onOpenInput(cb: () => void): Unsubscribe;
   onListen(cb: () => void): Unsubscribe;

@@ -7,12 +7,12 @@
 
 const path = require('path');
 const { BrowserWindow, screen } = require('electron');
-const { notchLayout, floatingLayout, sanitizeNotchStatus } = require('./notchPlacement');
+const { notchLayout, floatingLayout, sanitizeNotchStatus, sanitizeNotchAnswer } = require('./notchPlacement');
 
 /** Lets the page's collapse animation finish before the window hides. */
 const HIDE_DELAY_MS = 260;
 
-function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = process.platform }) {
+function createNotch({ appPort, getMainWindow, onOpen, onStop, onAnswer = () => {}, platform = process.platform }) {
   const windows = platform === 'win32';
   const enabled = platform === 'darwin' || windows;
   const url = `http://localhost:${appPort}/notch`;
@@ -145,8 +145,12 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
       ready = true;
       refresh();
     });
-    ipcMain.on('notch:open', (event) => { if (fromNotch(event)) onOpen(); });
+    ipcMain.on('notch:open', (event) => { if (fromNotch(event)) onOpen(status.state === 'approval'); });
     ipcMain.on('notch:stop', (event) => { if (fromNotch(event)) onStop(); });
+    ipcMain.on('notch:answer', (event, answer) => {
+      const checked = fromNotch(event) && isNotchUrl(event.sender.getURL()) && sanitizeNotchAnswer(answer, status);
+      if (checked) onAnswer(checked);
+    });
     ipcMain.on('notch:set-interactive', (event, on) => {
       if (fromNotch(event)) win.setIgnoreMouseEvents(!on, { forward: true });
     });

@@ -343,7 +343,7 @@ describe("the agent waiting for an answer", () => {
     })));
     const turn = (status: string): AgentMessage[] => [{ id: "a", role: "assistant", content: "", toolCalls: [{ callId: "c", tool: "run_command", args: { command: "npm test" }, status }] } as AgentMessage];
     render(turn("awaiting_approval"));
-    expect(told.at(-1)).toEqual({ kind: "command", detail: "npm test" });
+    expect(told.at(-1)).toEqual({ id: "c", kind: "command", detail: "npm test", whole: true });
     review();
     expect(setActiveConversationId).toHaveBeenCalledWith("agent-1");
     render(turn("running"));

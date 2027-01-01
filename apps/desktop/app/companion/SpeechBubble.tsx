@@ -9,6 +9,8 @@ import { Icon } from "@/app/components/marven/Icons";
 import { IconButton } from "@/app/components/marven/IconButton";
 import type { BrainReply } from "@/hooks/useCompanionBrain";
 import type { BuildView } from "@/hooks/useCompanionBuild";
+import { ModelQuestionCard } from "@/app/components/marven/ModelQuestionCard";
+import type { useModelQuestion } from "@/hooks/useModelQuestion";
 import { plainSummary } from "@/lib/companion/buildRun";
 import { BUBBLE_HIT_OUTSET } from "@/lib/companion/hitRects";
 import type { AgentWaiting } from "@/lib/companion/bridge";
@@ -57,16 +59,22 @@ interface Props {
   onTimerMore: (timer: CompanionTimer) => void;
   canPreview: boolean;
   idleHandlers: IdleHandlers;
+  /** "Which model should I use?", before he starts on a request. */
+  modelQuestion: Pick<ReturnType<typeof useModelQuestion>, "question" | "choose" | "showAll" | "cancel">;
+  /** He is listening for "Hey Marven", so an answer can be said. */
+  canSay: boolean;
 }
 
 export function SpeechBubble(props: Props) {
   const { question, reply, busy, draft, listening, notice, showBuild, onClose, timers } = props;
   const { t } = useT();
   const buildTitle = useBuildTitle();
-  const build = showBuild ? props.build : null;
+  // An approval comes first; the question is there again after it.
+  const asking = showBuild && props.build?.approval ? null : props.modelQuestion.question;
+  const build = showBuild && !asking ? props.build : null;
   const behind = showBuild ? null : props.build;
-  const answering = !build && (busy || !!reply);
-  const idle = !build && !answering;
+  const answering = !build && !asking && (busy || !!reply);
+  const idle = !build && !answering && !asking;
   // A timer that has ended, and nothing else: just the card. The field stays while
   // the user is typing or talking, so a timer can't take their words away.
   const onlyTimer = idle && timers.ended.length > 0 && !draft && !listening;
@@ -108,7 +116,17 @@ export function SpeechBubble(props: Props) {
         {timers.ended.map((timer) => (
           <TimerCard key={timer.id} timer={timer} onDone={() => props.onTimerDone(timer)} onMore={() => props.onTimerMore(timer)} />
         ))}
+        {asking && (
+          <ModelQuestionCard
+            question={asking}
+            canSay={props.canSay}
+            onChoose={props.modelQuestion.choose}
+            onMore={props.modelQuestion.showAll}
+            onCancel={props.modelQuestion.cancel}
+          />
+        )}
         {build && <BuildBody view={build} />}
+        {build?.approval?.whole && props.canSay && <p className="text-caption text-[var(--m-text-muted)]">{t("notch.sayApproval")}</p>}
         {answering && behind && (
           <BoxCard title={buildTitle(behind)} action={busy ? undefined : <button type="button" onClick={props.onShowBuild} className={cardButton}>{t("companion.box.show")}</button>} />
         )}

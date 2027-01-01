@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addWakeWords, storedWakeWords } from "./wakeWords";
+import { addWakeWords, heardAsWakeWord, storedWakeWords } from "./wakeWords";
 
 describe("the user's wake words", () => {
   it("keeps the one word from before there was a list", () => {
@@ -19,4 +19,11 @@ describe("the user's wake words", () => {
   it("never takes something that would match everything", () => {
     for (const typed of ["", " ", ".", "a", "!!!"]) expect(addWakeWords(["doby"], typed)).toEqual(["doby"]);
   });
+});
+
+it("offers what was heard instead of a wake word", () => {
+  expect(heardAsWakeWord("Hey, Charles.")).toBe("Charles");
+  expect(heardAsWakeWord("Don't guess")).toBe("Don't guess");
+  expect(heardAsWakeWord("what a lovely day it is")).toBeNull();
+  expect(heardAsWakeWord("Hey.")).toBeNull();
 });

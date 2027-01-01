@@ -221,7 +221,8 @@ const MAX_WAITING_CHARS = 200;
 function sanitizeAgentWaiting(waiting) {
   if (!waiting || typeof waiting !== 'object' || !WAITING_KINDS.includes(waiting.kind)) return null;
   const detail = typeof waiting.detail === 'string' ? waiting.detail.slice(0, MAX_MESSAGE_CHARS).replace(/\s+/g, ' ').trim() : '';
-  return { kind: waiting.kind, detail: detail.slice(0, MAX_WAITING_CHARS) };
+  const id = typeof waiting.id === 'string' && waiting.id.length <= 200 ? waiting.id : '';
+  return { id, kind: waiting.kind, detail: detail.slice(0, MAX_WAITING_CHARS), whole: waiting.whole === true && detail.length <= MAX_WAITING_CHARS };
 }
 
 module.exports = {

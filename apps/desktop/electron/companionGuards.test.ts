@@ -279,8 +279,9 @@ describe("listProjectFolders", () => {
 
 describe("sanitizeAgentWaiting", () => {
   it("keeps a known kind and one short line", () => {
-    expect(sanitizeAgentWaiting({ kind: "command", detail: " npm\n  test ", x: 1 })).toEqual({ kind: "command", detail: "npm test" });
-    expect(sanitizeAgentWaiting({ kind: "other", detail: 5 })).toEqual({ kind: "other", detail: "" });
+    expect(sanitizeAgentWaiting({ kind: "command", detail: " npm\n  test ", x: 1, id: "c1", whole: true })).toEqual({ id: "c1", kind: "command", detail: "npm test", whole: true });
+    expect(sanitizeAgentWaiting({ kind: "other", detail: 5 })).toEqual({ id: "", kind: "other", detail: "", whole: false });
+    expect(sanitizeAgentWaiting({ kind: "command", detail: "a".repeat(999), whole: true }).whole).toBe(false);
     expect(sanitizeAgentWaiting({ kind: "change", detail: "a".repeat(999) }).detail).toHaveLength(200);
   });
   it("is null for anything else", () => {

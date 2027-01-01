@@ -12,12 +12,19 @@ import type {
   ImageAttachment,
 } from "@/types";
 import { useVoice } from "@/hooks/useVoice";
+import { useModelQuestion } from "@/hooks/useModelQuestion";
 import { useNotchStatus } from "@/hooks/useNotchStatus";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { useAgentStream } from "@/hooks/useAgentStream";
 import { useApprovalNotification } from "./page/useApprovalNotification";
+import { PROVIDER_LABELS, shortModelName } from "@/lib/modelNames";
+import { agentStatus, approvalStatus, modelStatus, spokenApproval } from "@/lib/notch/ask";
+import { approvalAnswer } from "@/lib/voice/answers";
+import { agentErrorMessage } from "@/lib/chatErrors";
+import { currentPick } from "@/lib/usableModels";
 import { callSummary, waitingCall } from "@/lib/pendingApproval";
 import { ChatLayout } from "@/app/components/marven/ChatLayout";
+import { ModelQuestionCard } from "@/app/components/marven/ModelQuestionCard";
 import { SetupModal, type SetupStart } from "@/app/components/marven/SetupModal";
 import { WhatsNewCard } from "@/app/components/marven/WhatsNewCard";
 import { GlobalPanels } from "@/app/components/marven/GlobalPanels";
@@ -48,9 +55,10 @@ import { useAgentThread } from "@/app/page/useAgentThread";
 import { useStartupLoad } from "@/app/page/useStartupLoad";
 import { useVoiceRequests } from "@/app/page/useVoiceRequests";
 import { useConversationPersistence } from "@/app/page/useConversationPersistence";
+import { useAgentAsk } from "@/app/page/useAgentAsk";
 import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
 import { useMiniMeThreads } from "@/app/page/useMiniMeThreads";
-import { useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
+import { agentWaitingFor, useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
 import { useChatSend } from "@/app/page/useChatSend";
 import { draftIsEmpty, joinDrafts, useDrafts, type Draft } from "@/app/page/useDrafts";
 import { useDeleteConversation } from "@/app/page/useDeleteConversation";
@@ -107,6 +115,7 @@ export default function Home() {
   // ─── Models (chat and agent each keep their own pick) ──────────────────────
   const {
     startWith,
+    pickFor,
     setChatProvider,
     setAgentProvider,
     setChatModelByProvider,
@@ -422,9 +431,14 @@ export default function Home() {
   }
 
   // ─── Voice ────────────────────────────────────────────────────────────────
-  const sendVoiceCommandRef = useRef<(text: string) => void>(() => {});
+  const sendVoiceCommandRef = useRef<(text: string, saidAt: number) => void>(() => {});
   // The conversation the last voice request went to.
   const [voiceConvId, setVoiceConvId] = useState<string | null>(null);
+  const [interimWords, setInterimWords] = useState("");
+  const modelQuestion = useModelQuestion();
+  const companionListensRef = useRef(false);
+
+  const { ask: agentAsk, answer: answerAgent } = useAgentAsk(waitingApproval, approve);
 
   const {
     voiceState,
@@ -443,11 +457,14 @@ export default function Home() {
     startMicTest,
     stopMicTest,
   } = useVoice(
-    (text) => sendVoiceCommandRef.current(text),
+    (text, saidAt) => sendVoiceCommandRef.current(text, saidAt),
     stopSpeech,
     (text) => {
-      setText(text);
+      // An answer about the model doesn't belong in the message box, which may hold something.
+      if (!modelQuestion.isOpen()) setText(text);
+      setInterimWords(text === "Listening..." ? "" : text);
     },
+    (text) => modelQuestion.isAnswer(text) || (!!agentAsk && approvalAnswer(text, false) !== null),
   );
 
   // ── Notch: voice progress while Marven's window is out of sight ──────────
@@ -455,26 +472,57 @@ export default function Home() {
   // isn't focused; here we just report what's happening.
   const lastAnswerIn = (convId: string | null) => {
     const conv = conversations.find((c) => c.id === convId);
-    const list: ReadonlyArray<{ id: string; role: string; content: string }> =
+    const list: ReadonlyArray<{ id: string; role: string; content: string; error?: unknown }> =
       conv?.mode !== "agent" ? conv?.messages ?? []
       : convId === lastAgentConvIdRef.current ? agentStreamMessages
       : agentMessagesByConvRef.current.get(conv.id) ?? [];
     const last = list.findLast((m) => m.role === "assistant");
-    return last ? { id: last.id, content: last.content } : null;
+    return last ? { id: last.id, content: last.content, failed: !!last.error } : null;
   };
+  // Mini Me may be the one who listens.
+  const canSay = wakeEnabled || companionListensRef.current;
+  const canSayApproval = wakeEnabled || (companionListensRef.current && !!waitingApproval && agentWaitingFor(waitingApproval).whole);
+  const folderName = workspaceRoot?.split(/[\\/]/).filter(Boolean).pop() ?? "";
+  /** What the pill says is being done for the last voice request. */
+  const workOn = (convId: string) => {
+    if (loadingConvIds.has(convId)) return { title: i18n.t("notch.answering"), note: `${PROVIDER_LABELS[provider]} · ${shortModelName(selectedModel)}` };
+    return agentStatus(agentStreamMessages.at(-1), folderName);
+  };
+  const voiceBusy = voiceConvId !== null && (loadingConvIds.has(voiceConvId) || (agentStreamIsRunning && lastAgentConvIdRef.current === voiceConvId));
   const { heard: spokenRequest, markVoiceCommand, endVoiceCommand } = useNotchStatus(
     {
       listening: voiceState === "command-listening",
       transcribing,
-      busy: voiceConvId !== null && (loadingConvIds.has(voiceConvId) || (agentStreamIsRunning && lastAgentConvIdRef.current === voiceConvId)),
+      busy: voiceBusy,
+      work: voiceBusy ? workOn(voiceConvId!) : null,
+      interim: interimWords,
+      ask: modelQuestion.question ? modelStatus(modelQuestion.question, wakeEnabled) : agentAsk ? approvalStatus(agentAsk, folderName, canSayApproval) : null,
       speaking: isSpeakingNow,
+      failed: voiceConvId !== null && voiceConvId === lastAgentConvIdRef.current && agentStreamError ? agentErrorMessage(agentStreamError, PROVIDER_LABELS[currentPick("agent").provider]) : null,
       lastAssistant: lastAnswerIn(voiceConvId),
     },
     {
       voiceError,
       onStop: stopSpeechAndListen,
+      onAnswer: ({ id, value, always }) => {
+        if (modelQuestion.question?.id !== id) return answerAgent(id, value === "approve");
+        if (value === "cancel") modelQuestion.cancel();
+        else if (value === "more") modelQuestion.showAll();
+        else modelQuestion.choose(value, always);
+      },
     },
   );
+
+  // Asked aloud too, when replies to what was said are.
+  const aloud = modelQuestion.question?.choices ? modelQuestion.question.id : spokenRequest && agentAsk ? agentAsk.id : "";
+  useEffect(() => {
+    // Reading it aloud would cut off what is being said.
+    if (!aloud || !speechEnabledRef.current || voiceState === "command-listening" || transcribing) return;
+    if (modelQuestion.question) say(i18n.t("notch.choose"));
+    else if (agentAsk) say(spokenApproval(agentAsk));
+    // Once for each question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aloud]);
 
   // A spoken request that waited its turn and then wasn't sent: the pill says so.
   voiceKeptRef.current = (text) => {
@@ -567,7 +615,6 @@ export default function Home() {
   const toggleWakeWordRef = useRef(toggleWakeWord);
   toggleWakeWordRef.current = toggleWakeWord;
   const restoreWakeRef = useRef(false);
-  const companionListensRef = useRef(false);
   useMiniMeWakeHandover({ wakeEnabledNowRef, toggleWakeWordRef, restoreWakeRef, companionListensRef });
 
   // His sites in Agents and his chats in Chats, by themselves.
@@ -796,12 +843,16 @@ export default function Home() {
     workspaceRoot,
     agentReady: agentSettingsLoaded,
     modelReady: !!selectedModel || !modelsLoading,
-    agentAsks: !!waitingApproval,
-    sendToChat: (convId, text, justOpened) => {
+    answerAgent: agentAsk ? (accept, saidAt) => answerAgent(agentAsk.id, accept, saidAt) : null,
+    models: modelQuestion,
+    pickModel: pickFor,
+    sendToChat: (convId, text, box) => {
       // Not sent: sendMessage put it back in the box itself.
-      if (!justOpened) return void sendMessage(text).then((sent) => { if (!sent) endVoiceCommand(i18n.t("voiceRequests.notSent")); });
-      void sendMessage(text, { convId, attachments: [], docs: [] }).then((sent) => {
-        if (!sent) giveBackDraft(convId, spoken(text));
+      if (box === "heard") return void sendMessage(text).then((sent) => { if (!sent) endVoiceCommand(i18n.t("voiceRequests.notSent")); });
+      const files = box === "asked" ? { attachments: draft.attachments, docs: draft.docs } : { attachments: [], docs: [] };
+      if (box === "asked") { setAttachments([]); setDocs([]); }
+      void sendMessage(text, { convId, ...files }).then((sent) => {
+        if (!sent) giveBackDraft(convId, { text, ...files });
       });
     },
     sendToAgent: (text) => void sendToAgent(text),
@@ -868,6 +919,17 @@ export default function Home() {
     <MicTestContext.Provider value={micTest}>
       {storageWarning && (
         <StorageWarningBanner message={storageWarning} onDismiss={() => setStorageWarning(null)} />
+      )}
+      {modelQuestion.question && (
+        <div className="pop-in fixed inset-x-0 top-14 z-50 mx-auto w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-3.5 text-row text-[var(--m-text)] shadow-2xl">
+          <ModelQuestionCard
+            question={modelQuestion.question}
+            canSay={wakeEnabled}
+            onChoose={modelQuestion.choose}
+            onMore={modelQuestion.showAll}
+            onCancel={modelQuestion.cancel}
+          />
+        </div>
       )}
       <ChatLayout
         mode={activeMode}

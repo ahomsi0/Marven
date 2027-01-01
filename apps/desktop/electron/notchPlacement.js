@@ -8,8 +8,8 @@
 // at the top edge.
 
 const WINDOW_WIDTH = 440;
-/** Room for the pill's status row, one line of text and its rounded bottom. */
-const BODY_HEIGHT = 76;
+/** Room for the tallest pill: a question with its choices. The rest of the window lets clicks through. */
+const BODY_HEIGHT = 300;
 /** Notched MacBook menu bars are 33-38 pt; others are 24-30 pt (30 on recent macOS). */
 const NOTCH_MENU_BAR_MIN = 32;
 /** Used for a built-in display whose menu bar is hidden: it may hide a notch. */
@@ -58,13 +58,48 @@ function floatingLayout({ workArea }) {
   };
 }
 
-const NOTCH_STATES = new Set(['idle', 'listening', 'transcribing', 'thinking', 'speaking', 'reply', 'error']);
+const NOTCH_STATES = new Set(['idle', 'listening', 'transcribing', 'thinking', 'speaking', 'reply', 'error', 'approval', 'choose']);
+const MAX_TEXT = 300;
+const MAX_LABEL = 80;
+const MAX_ID = 200;
+const MAX_OPTIONS = 80;
+
+const line = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** Status from the main window's renderer, reduced to what the notch page accepts. */
 function sanitizeNotchStatus(value) {
   if (!value || typeof value !== 'object' || !NOTCH_STATES.has(value.state)) return { state: 'idle', text: '' };
-  const text = typeof value.text === 'string' ? value.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  return { state: value.state, text };
+  const status = { state: value.state, text: line(value.text, MAX_TEXT) };
+  for (const key of ['title', 'note', 'hint', 'step']) {
+    const said = line(value[key], key === 'note' ? MAX_TEXT : MAX_LABEL);
+    if (said) status[key] = said;
+  }
+  if (value.listening === true) status.listening = true;
+  if (value.state !== 'approval' && value.state !== 'choose') return status;
+  // An answer is for this question only.
+  if (typeof value.id !== 'string' || !value.id || value.id.length > MAX_ID) return { state: 'idle', text: '' };
+  status.id = value.id;
+  if (value.state === 'approval') {
+    // Cut short here, it can't be judged from the pill.
+    status.answerable = value.answerable === true && typeof value.text === 'string' && value.text.trim().length <= MAX_TEXT;
+    return status;
+  }
+  status.options = (Array.isArray(value.options) ? value.options : [])
+    .filter((o) => o && typeof o === 'object' && typeof o.id === 'string' && o.id && o.id.length <= MAX_ID)
+    .slice(0, MAX_OPTIONS)
+    .map((o) => ({ id: o.id, label: line(o.label, MAX_LABEL), hint: line(o.hint, MAX_LABEL) }));
+  status.more = value.more === true;
+  return status;
 }
 
-module.exports = { notchLayout, floatingLayout, sanitizeNotchStatus, WINDOW_WIDTH, BODY_HEIGHT };
+/** A button pressed in the pill, if it belongs to the question it shows; else null. */
+function sanitizeNotchAnswer(answer, status) {
+  if (!answer || typeof answer !== 'object' || !status.id || answer.id !== status.id) return null;
+  const { value } = answer;
+  const known = status.state === 'approval'
+    ? status.answerable && (value === 'approve' || value === 'deny')
+    : value === 'cancel' || (value === 'more' && status.more) || status.options.some((o) => o.id === value);
+  return known ? { id: status.id, value, always: status.state === 'choose' && answer.always === true } : null;
+}
+
+module.exports = { notchLayout, floatingLayout, sanitizeNotchStatus, sanitizeNotchAnswer, WINDOW_WIDTH, BODY_HEIGHT };

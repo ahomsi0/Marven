@@ -6,26 +6,11 @@ import { Icon } from "./Icons";
 import { useT } from "@/lib/i18n";
 import { CLOUD_PROVIDERS, LOCAL_PROVIDERS, useProviderModels } from "@/hooks/useProviderModels";
 import { fitMenu } from "@/lib/menuFit";
+import { PROVIDER_LABELS, shortModelName } from "@/lib/modelNames";
 
 const MENU_WIDTH = 420;
 
-// Re-export so InputBar can keep the same import path for shortModelName
-export function shortModelName(name: string): string {
-  const base = name.includes("/") ? name.split("/").pop()! : name;
-  return base.replace(/-instruct.*$/, "").replace(/-\d{4}$/, "");
-}
-
-export const PROVIDER_LABELS: Record<AIProvider, string> = {
-  groq:        "Groq",
-  ollama:      "Ollama",
-  nim:         "NIM",
-  openrouter:  "OpenRouter",
-  openai:      "OpenAI",
-  anthropic:   "Anthropic",
-  lmstudio:    "LM Studio",
-  llamaserver: "llama-server",
-  claudecode:  "Claude Code",
-};
+export { shortModelName, PROVIDER_LABELS };
 
 // Cloud vs local get their own colours everywhere they appear.
 const KIND_TEXT = { cloud: "text-[var(--m-cloud)]", local: "text-[var(--m-local)]" } as const;

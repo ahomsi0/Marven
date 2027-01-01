@@ -112,9 +112,12 @@ async function transcribeBlob(
 }
 
 export function useVoice(
-  onCommand: (text: string) => void,
+  /** `saidAt`: when it began to be said. Turning it into text takes a while. */
+  onCommand: (text: string, saidAt: number) => void,
   onWakeWordDetected?: () => void,
   onInterimTranscript?: (text: string) => void,
+  /** Whether words said without the wake word answer something Marven just asked. */
+  isAnswer?: (text: string) => boolean,
 ) {
   const [voiceState, setVoiceState]   = useState<VoiceState>("idle");
   const [isSupported, setIsSupported] = useState(false);
@@ -131,6 +134,7 @@ export function useVoice(
   const onCommandRef   = useRef(onCommand);           onCommandRef.current   = onCommand;
   const onWakeRef      = useRef(onWakeWordDetected);  onWakeRef.current      = onWakeWordDetected;
   const onInterimRef   = useRef(onInterimTranscript); onInterimRef.current   = onInterimTranscript;
+  const isAnswerRef    = useRef(isAnswer);            isAnswerRef.current    = isAnswer;
   // Words being heard are shown in the message box. It is only emptied of those:
   // voice stopping (also for Read aloud) must not take what the user typed.
   const interimShownRef = useRef(false);
@@ -171,7 +175,12 @@ export function useVoice(
     // takes effect without a reload.
     const handler = () => load();
     window.addEventListener("marven:settings-changed", handler);
-    return () => window.removeEventListener("marven:settings-changed", handler);
+    // Mini Me has a window of his own, which that event doesn't reach.
+    const off = electron.companion?.onSettings?.(handler);
+    return () => {
+      window.removeEventListener("marven:settings-changed", handler);
+      off?.();
+    };
   }, []);
 
   // ── Wake state ────────────────────────────────────────────────────────────
@@ -184,6 +193,7 @@ export function useVoice(
   const wakeSpeaking   = useRef(false);
   const wakeMime       = useRef<string>("");
   const wakeSoundStart = useRef<number>(0);
+  const cmdSaidAt = useRef<number>(0);
   // Each start of the listener is a session; work queued by an older one is ignored.
   const wakeSessionRef = useRef(0);
   // Recorders kept running past a cut, and the timers that stop them.
@@ -393,11 +403,11 @@ export function useVoice(
       // A piece ends at a pause, or is cut after WAKE_SEGMENT_MS of constant
       // sound with the old recorder running WAKE_OVERLAP_MS past the cut.
       // `overlapped` marks a piece whose start overlaps the previous piece's tail.
-      type Piece = { mr: MediaRecorder; chunks: Blob[]; overlapped: boolean; voicedMs: number };
+      type Piece = { mr: MediaRecorder; chunks: Blob[]; overlapped: boolean; voicedMs: number; saidAt: number };
       function startPiece(overlapped: boolean): Piece {
         const mime = wakeMime.current;
         const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-        const piece: Piece = { mr, chunks: [], overlapped, voicedMs: 0 };
+        const piece: Piece = { mr, chunks: [], overlapped, voicedMs: 0, saidAt: 0 };
         mr.ondataavailable = e => { if (e.data.size > 0) piece.chunks.push(e.data); };
         mr.start(100);
         wakeRecRef.current = mr;
@@ -440,6 +450,7 @@ export function useVoice(
       // ── The command after the wake phrase ──────────────────────────────────
       let follow: null | {
         text: string;
+        saidAt: number;
         overlappedNext: boolean;
         since: number;
         heardSpeech: boolean;
@@ -479,6 +490,11 @@ export function useVoice(
         }
         console.log("[wake] whisper →", JSON.stringify(text));
         const wake = findWake(text, ownWakeWordsRef.current);
+        if (!wake && !follow && isAnswerRef.current?.(text)) {
+          setLastHeard(text);
+          onCommandRef.current(text, piece.saidAt);
+          return;
+        }
         if (!wake || follow) return;
         setLastHeard(wake.custom || "Hey Marven");
         onWakeRef.current?.();
@@ -486,6 +502,7 @@ export function useVoice(
         showInterim(wake.command || "Listening...");
         follow = {
           text: wake.command,
+          saidAt: piece.saidAt,
           overlappedNext: false,
           since: Date.now(),
           heardSpeech: false,
@@ -497,17 +514,18 @@ export function useVoice(
       function deliverCommand() {
         if (wakeSessionRef.current !== session || !follow) return;
         const heard = follow.text.trim();
+        const { saidAt } = follow;
         follow = null;
         // The wake phrase may be repeated inside the command ("hey marven, hey marven open…").
         const cmd = withoutWake(heard, ownWakeWordsRef.current);
         showInterim("");
         setVoiceState(wakeActiveRef.current ? "wake-listening" : "idle");
-        if (cmd.length > 1) {
+        if (cmd.length > 1 || /\d/.test(cmd)) {
           setLastHeard(cmd);
           const now = Date.now();
           if (now - lastCommandTimeRef.current >= 2500) {
             lastCommandTimeRef.current = now;
-            onCommandRef.current(cmd);
+            onCommandRef.current(cmd, saidAt);
           }
         }
       }
@@ -537,7 +555,10 @@ export function useVoice(
         const voiced = vadOk
           ? speechProb > (wakeSpeaking.current ? VAD_CONTINUE : VAD_START)
           : rms > speechThreshold(noiseFloor);
-        if (voiced) current.voicedMs += VAD_TICK_MS;
+        if (voiced) {
+          current.voicedMs += VAD_TICK_MS;
+          current.saidAt ||= now;
+        }
         testRef.current?.({ type: "level", level: rms, voiced });
 
         if (voiced) {
@@ -642,7 +663,7 @@ export function useVoice(
       const mime = preferredMime();
       const mr   = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       cmdRecRef.current = mr;
-      cmdSpeaking.current = false; cmdSilStart.current = 0;
+      cmdSpeaking.current = false; cmdSilStart.current = 0; cmdSaidAt.current = Date.now();
 
       mr.ondataavailable = e => { if (e.data.size > 0) cmdChunksRef.current.push(e.data); };
 
@@ -655,6 +676,8 @@ export function useVoice(
 
         const blob = new Blob(cmdChunksRef.current, { type: mr.mimeType || "audio/webm" });
         cmdChunksRef.current = [];
+        // The microphone can be opened again while this is worked out.
+        const saidAt = cmdSaidAt.current;
         showInterim("");
 
         setTranscribing(true);
@@ -663,12 +686,12 @@ export function useVoice(
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();
         const cmd = withoutWake(clean, ownWakeWordsRef.current);
-        if (cmd.length > 1) {
+        if (cmd.length > 1 || /\d/.test(cmd)) {
           setLastHeard(cmd);
           const now = Date.now();
           if (now - lastCommandTimeRef.current >= 2500) {
             lastCommandTimeRef.current = now;
-            onCommandRef.current(cmd);
+            onCommandRef.current(cmd, saidAt);
           }
         }
 
@@ -687,6 +710,7 @@ export function useVoice(
       cmdAudioRef.current = { ctx: ctx2, analyser: analyser2, buf: buf2 };
       const startedAt = Date.now();
       let floor2 = 0;
+      let spoke = false;
 
       const cmdTick = () => {
         if (!cmdActiveRef.current || cmdSessionRef.current !== session) return;
@@ -698,7 +722,7 @@ export function useVoice(
           if (mr.state !== "inactive") try { mr.stop(); } catch { /**/ }
           return;
         }
-        if (rms2 > speechThreshold(floor2)) { cmdSpeaking.current = true; cmdSilStart.current = 0; }
+        if (rms2 > speechThreshold(floor2)) { if (!cmdSpeaking.current && !spoke) { spoke = true; cmdSaidAt.current = now2; } cmdSpeaking.current = true; cmdSilStart.current = 0; }
         else if (holdRef.current) { cmdSilStart.current = 0; }
         else if (cmdSpeaking.current) {
           if (!cmdSilStart.current) cmdSilStart.current = now2;

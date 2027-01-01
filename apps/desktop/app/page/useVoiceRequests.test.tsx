@@ -2,8 +2,10 @@
 import { act, createElement, useState } from "react";
 import { LAST_AGENT_KEY } from "./chatHelpers";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conversation } from "@/types";
+import { choiceId, useModelQuestion } from "@/hooks/useModelQuestion";
+import { setAsksForModel } from "@/lib/usableModels";
 import { useVoiceRequests } from "./useVoiceRequests";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,6 +20,7 @@ let show: (id: string) => void;
 let shownId: string | null;
 let list: Conversation[];
 let log: string[];
+let question: ReturnType<typeof useModelQuestion>;
 let started: { convId: string } | { problem: string };
 /** What the page would know at that moment. */
 let now: { asks?: boolean; running: boolean; loading: string[]; folder: string | null; agentMessages: number; lastAgent: { current: string | null } };
@@ -26,6 +29,8 @@ function Harness({ first, shownFirst }: { first: Conversation[]; shownFirst: str
   const [conversations, setConversations] = useState(first);
   const [shown, setShown] = useState(shownFirst);
   const [, tick] = useState(0);
+  const models = useModelQuestion();
+  question = models;
   render = () => act(() => tick((n) => n + 1));
   show = (id) => act(() => setShown(id));
   shownId = shown;
@@ -36,8 +41,8 @@ function Harness({ first, shownFirst }: { first: Conversation[]; shownFirst: str
     conversations, setConversations, activeConversationId: shown, activeMode: mode,
     openConversation: setShown, loadingConvIds: new Set(now.loading), agentRunning: now.running,
     lastAgentConvIdRef: now.lastAgent, agentMessageCount: now.agentMessages, workspaceRoot: now.folder, agentReady: true, modelReady: true,
-    agentAsks: !!now.asks,
-    sendToChat: (id, t, justOpened) => { expect(id).toBe(shown); add(justOpened ? "chat (box kept)" : "chat")(id, t); }, sendToAgent: (t) => add("agent")(shown!, t),
+    answerAgent: now.asks ? (accept) => add(accept ? "approved" : "denied")("") : null, models, pickModel: (kind, p) => add("pick")(kind, p.model),
+    sendToChat: (id, t, box) => { expect(id).toBe(shown); add({ heard: "chat", asked: "chat (words kept)", opened: "chat (box kept)" }[box])(id, t); }, sendToAgent: (t) => add("agent")(shown!, t),
     queueForChat: add("queue chat"), queueForAgent: add("queue agent"), stopChat: add("stop chat"), stopAgent: () => add("stop agent")(""),
     putInBox: add("box"), startProject: async (name, t) => { add("project")(name, t); return started; },
     follow: () => {}, failed: () => add("failed")(""), done: () => {},
@@ -50,6 +55,7 @@ const speak = (text: string) => act(async () => say(text));
 
 beforeEach(() => {
   localStorage.clear();
+  setAsksForModel(false);
   log = [];
   started = { convId: "new" };
   now = { running: false, loading: [], folder: null, agentMessages: 0, lastAgent: { current: null } };
@@ -109,7 +115,21 @@ it("doesn't queue an answer meant for the agent's card", async () => {
   now = { ...now, asks: true, running: true, folder: "/a", lastAgent: { current: "a" } };
   open([conv("a", "agent", "/a")], "a");
   await speak("approve");
-  expect(log).toEqual(["failed"]);
+  await speak("don't approve");
+  await speak("go on");
+  expect(log).toEqual(["approved", "denied", "failed"]);
+});
+
+it("takes a plain yes for the agent's card, not one said in a chat", async () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  now = { ...now, asks: true, running: true, folder: "/a", lastAgent: { current: "a" } };
+  open([conv("talk", "chat"), conv("a", "agent", "/a")], "a");
+  await speak("yes");
+  show("talk");
+  await speak("yes");
+  await speak("approve");
+  expect(log).toEqual(["approved", "chat: talk: yes", "approved"]);
+  vi.restoreAllMocks();
 });
 
 it("stays where the user is when that's the right place", async () => {
@@ -193,4 +213,135 @@ it("\"stop\" with nothing going on does nothing", async () => {
   open([conv("talk", "chat")], "talk");
   await speak("stop");
   expect(log).toEqual([]);
+});
+
+describe("which model", () => {
+  const offered: Record<string, string[]> = { groq: ["llama-3.3-70b", "gemma2"], openai: ["gpt-4o"] };
+  beforeEach(() => {
+    setAsksForModel(true);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const list = offered[new URL(url, "http://x").searchParams.get("provider")!];
+      return Response.json(list ? { models: list.map((name) => ({ name })), defaultModel: list[0] } : { models: [], error: "No API key" });
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const names = () => question.question?.choices?.map((c) => c.model);
+
+  it("asks once for each conversation, with what has a key, and sends with the one that was named", async () => {
+    open([conv("talk", "chat")], "talk");
+    await speak("tell me a joke");
+    expect(names()).toEqual(["llama-3.3-70b", "gpt-4o", "gemma2"]);
+    expect(log).toEqual([]);
+    await speak("the GPT one");
+    render();
+    expect(question.question).toBeNull();
+    await speak("and another one about cats");
+    expect(log).toEqual(["pick: chat: gpt-4o", "chat (words kept): talk: tell me a joke", "chat: talk: and another one about cats"]);
+  });
+
+  it("picks for an agent once its conversation is open, and for a new project before it starts", async () => {
+    now = { ...now, folder: "/a", agentMessages: 4, lastAgent: { current: "a" } };
+    open([conv("talk", "chat"), conv("a", "agent", "/a")], "talk");
+    await speak("fix the bug in the login page");
+    await act(async () => question.choose(choiceId({ provider: "groq", model: "gemma2" })));
+    render();
+    await speak("build me a landing page for my cafe");
+    await speak("number two");
+    expect(log.slice(0, 3)).toEqual(["pick: agent: gemma2", "agent: a: fix the bug in the login page", "pick: agent: gpt-4o"]);
+    expect(log[3]).toContain("build me a landing page for my cafe");
+  });
+
+  it("doesn't lose a request: cancelled it's gone, but another one or no answer keeps it in the box", async () => {
+    open([conv("talk", "chat")], "talk");
+    await speak("tell me a joke");
+    await speak("never mind");
+    expect([question.question, log]).toEqual([null, []]);
+    await speak("tell me a joke");
+    await speak("Mistral please");
+    expect(question.question!.missed).toBe(true);
+    await speak("what is the weather like in Paris today");
+    expect(log).toEqual(["box: talk: tell me a joke"]);
+    expect(question.question!.text).toBe("what is the weather like in Paris today");
+  });
+
+  it("doesn't ask for what needs no model, or once told not to", async () => {
+    open([conv("talk", "chat"), conv("other", "chat")], "talk");
+    await speak("open youtube");
+    expect(question.question).toBeNull();
+    await speak("tell me a joke");
+    await act(async () => question.choose(choiceId({ provider: "groq", model: "gemma2" }), true));
+    render();
+    show("other");
+    await speak("tell me a joke");
+    expect(log).toEqual(["chat: talk: open youtube", "pick: chat: gemma2", "chat (words kept): talk: tell me a joke", "chat: other: tell me a joke"]);
+  });
+
+  it("goes to the conversation it was said in, also when another one is open by the time a model is picked", async () => {
+    now = { ...now, folder: "/a", agentMessages: 4, lastAgent: { current: "a" } };
+    open([conv("a", "agent", "/a"), conv("b", "agent", "/b")], "a");
+    await speak("fix the bug in the login page");
+    show("b");
+    now = { ...now, folder: "/b", lastAgent: { current: "b" } };
+    await act(async () => question.choose(choiceId({ provider: "groq", model: "gemma2" })));
+    render();
+    expect([shownId, log.filter((l) => l.startsWith("agent"))]).toEqual(["a", []]);
+    now = { ...now, folder: "/a", lastAgent: { current: "a" } };
+    render();
+    render();
+    expect(log.at(-1)).toBe("agent: a: fix the bug in the login page");
+  });
+
+  it("with no chat yet, a request that took the place of another is still sent, and the first is kept beside it", async () => {
+    open([], null);
+    await speak("tell me a joke about cats and dogs");
+    await speak("set a timer for 10 minutes");
+    render();
+    render();
+    expect(list).toHaveLength(1);
+    expect(log.sort()).toEqual([`box: ${list[0].id}: tell me a joke about cats and dogs`, `chat (box kept): ${list[0].id}: set a timer for 10 minutes`]);
+  });
+
+  it("keeps a question for a chat of its own out of the chat that was opened meanwhile", async () => {
+    now = { ...now, folder: "/a", agentMessages: 4, lastAgent: { current: "a" } };
+    open([conv("old", "chat"), conv("a", "agent", "/a")], "a");
+    await speak("how do I make pasta?");
+    show("old");
+    await act(async () => question.choose(choiceId({ provider: "groq", model: "gemma2" })));
+    render();
+    render();
+    expect([list.length, shownId === "old"]).toEqual([3, false]);
+    expect(log.at(-1)).toBe(`chat (box kept): ${shownId}: how do I make pasta?`);
+  });
+
+  it("never queues a request for one project behind another project's agent", async () => {
+    now = { ...now, folder: "/a", agentMessages: 4, lastAgent: { current: "a" } };
+    open([conv("a", "agent", "/a"), conv("b", "agent", "/b")], "a");
+    await speak("fix the bug in the login page");
+    show("b");
+    now = { ...now, folder: "/b", running: true, lastAgent: { current: "b" } };
+    render();
+    await act(async () => question.choose(choiceId({ provider: "groq", model: "gemma2" })));
+    expect(log).toEqual(["box: a: fix the bug in the login page", "failed"]);
+  });
+
+  it("asks about an agent again once another one was given a different model", async () => {
+    now = { ...now, folder: "/a", agentMessages: 4, lastAgent: { current: "a" } };
+    open([conv("a", "agent", "/a"), conv("b", "agent", "/b")], "a");
+    await speak("fix the bug in the login page");
+    await speak("number one");
+    render();
+    await speak("fix the header too");
+    expect(question.question).toBeNull();
+    show("b");
+    now = { ...now, folder: "/b", lastAgent: { current: "b" } };
+    render();
+    await speak("fix the bug in the login page");
+    await speak("number two");
+    render();
+    show("a");
+    now = { ...now, folder: "/a", lastAgent: { current: "a" } };
+    render();
+    await speak("fix the footer too");
+    expect(question.question).not.toBeNull();
+  });
 });

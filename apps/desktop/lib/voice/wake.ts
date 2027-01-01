@@ -8,6 +8,8 @@
 // yesterday", "a new computer"). It counts only when he is being called: the
 // name comes first, and a pause, a question or a request follows it.
 
+import { lookalikes } from "./soundsLike";
+
 export interface WakeMatch {
   /** What was said to him (may be empty). */
   command: string;
@@ -61,36 +63,50 @@ interface Word {
   custom: string | false;
   /** Counts anywhere: "hey" and the name, or a phrase of several words. */
   strong: RegExp;
+  /** The same with words that sound like his name. Only for the first call: "… Hello Travis" later on is for Travis. */
+  loose: RegExp | null;
   alone: RegExp | null;
   last: RegExp | null;
 }
-const HIS_NAME: Word = { custom: false, strong: HEY_MARVEN, alone: called(MARVEN), last: calledLast(MARVEN) };
+const HIS_NAME: Word = { custom: false, strong: HEY_MARVEN, loose: null, alone: called(MARVEN), last: calledLast(MARVEN) };
 
-function ownWord(phrase: string): Word | null {
-  const words = phrase.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (words.length === 0) return null;
+const escaped = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** `heard`: the transcript, whose "Jovis" may be the user's "Jarvis". */
+function ownWord(phrase: string, heard: string): Word | null {
+  const plain = phrase.trim().split(/\s+/).filter(Boolean);
+  if (plain.length === 0) return null;
+  const words = plain.map((w) => {
+    const all = [w, ...lookalikes(heard, w)];
+    return all.length === 1 ? escaped(w) : `(?:${all.map(escaped).join("|")})`;
+  });
   // Speech-to-text may put punctuation between the words.
-  const body = words.join("[\\s,.:;!?]*");
-  if (words.length > 1) return { custom: phrase, strong: new RegExp(`${BEFORE}${body}${AFTER}`, "giu"), alone: null, last: null };
+  const gap = "[\\s,.:;!?]*";
+  const body = words.join(gap);
+  const written = plain.map(escaped).join(gap);
+  const call = (name: string) => new RegExp(words.length > 1 ? `${BEFORE}${name}${AFTER}` : `${BEFORE}(?:${HEY}|${ARABIC_HEY})[\\s,،]+${name}${AFTER}`, "giu");
+  const strong = call(written);
+  const loose = body === written ? null : call(body);
+  if (words.length > 1) return { custom: phrase, strong, loose, alone: null, last: null };
   return {
     custom: phrase,
-    strong: new RegExp(`${BEFORE}(?:${HEY}|${ARABIC_HEY})[\\s,،]+${body}${AFTER}`, "giu"),
+    strong,
+    loose,
     alone: called(body),
-    last: calledLast(body),
+    // As it is written: "What do you think, Travis?" is a question for Travis.
+    last: calledLast(escaped(plain[0])),
   };
 }
-let ownCache: { words: string[]; made: Word[] } = { words: [], made: [HIS_NAME] };
-function wordsFor(own: string[]): Word[] {
-  if (own.length !== ownCache.words.length || own.some((w, i) => w !== ownCache.words[i])) {
-    ownCache = { words: [...own], made: [HIS_NAME, ...own.map(ownWord).filter((w): w is Word => !!w)] };
-  }
-  return ownCache.made;
-}
+const wordsFor = (own: string[], heard: string): Word[] =>
+  [HIS_NAME, ...own.map((w) => ownWord(w, heard)).filter((w): w is Word => !!w)];
 
 const tidy = (text: string) => text.replace(/^[\s,.:;!?،؛؟…-]+/u, "").trim();
 
-/** `text` from after the last "Hey Marven" (or the like), or null without one. */
-function afterStrong(text: string, words: Word[]): WakeMatch | null {
+/**
+ * `text` from after the last "Hey Marven" (or the like), or else the first call
+ * that only sounds like it (`opening`: when it opens the text); null without one.
+ */
+function afterStrong(text: string, words: Word[], opening: boolean): WakeMatch | null {
   let end = -1;
   let custom: string | false = false;
   for (const word of words) {
@@ -98,6 +114,12 @@ function afterStrong(text: string, words: Word[]): WakeMatch | null {
       const at = (m.index ?? 0) + m[0].length;
       if (at > end) { end = at; custom = word.custom; }
     }
+  }
+  if (end >= 0) return { command: tidy(text.slice(end)), custom };
+  let start = Infinity;
+  for (const word of words) {
+    const m = word.loose && [...text.matchAll(word.loose)][0];
+    if (m && m.index < start && !(opening && tidy(text.slice(0, m.index)))) { start = m.index; end = start + m[0].length; custom = word.custom; }
   }
   return end < 0 ? null : { command: tidy(text.slice(end)), custom };
 }
@@ -113,8 +135,8 @@ function withoutName(text: string, words: Word[]): string {
 
 export function findWake(text: string, ownWords: string[] = []): WakeMatch | null {
   if (!text) return null;
-  const words = wordsFor(ownWords);
-  const strong = afterStrong(text, words);
+  const words = wordsFor(ownWords, text);
+  const strong = afterStrong(text, words, false);
   if (strong) return { ...strong, command: withoutName(strong.command, words) };
 
   for (const { last, custom } of words) {
@@ -139,7 +161,7 @@ export function findWake(text: string, ownWords: string[] = []): WakeMatch | nul
  * that opens it goes ("Marven, mute"), not a Marvin mentioned later on.
  */
 export function withoutWake(text: string, ownWords: string[] = []): string {
-  const words = wordsFor(ownWords);
-  const strong = afterStrong(text, words);
+  const words = wordsFor(ownWords, text);
+  const strong = afterStrong(text, words, true);
   return withoutName(strong ? strong.command : text.trim(), words);
 }
