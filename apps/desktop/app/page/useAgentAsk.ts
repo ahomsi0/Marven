@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import i18n from "@/lib/i18n";
 import { showNotice } from "@/lib/notices";
 import { approvalAsk } from "@/lib/notch/work";
+import { useMisheard } from "@/hooks/useMisheard";
+import { approvalAsked } from "@/lib/voice/misheard";
 import type { ToolCallState } from "@/types";
 
 /**
@@ -27,13 +29,19 @@ export function useAgentAsk(call: ToolCallState | undefined, approve: (callId: s
     // The card stays when it didn't get through.
     void approve(id, accept).catch(() => {});
   }
-  const latest = useRef(answer);
-  latest.current = answer;
+  const [misheard, heardWrong] = useMisheard(ask?.id ?? "");
+  /** The question, for words that weren't said to him; null when they began before it was up. */
+  const asked = (saidAt: number) => (ask && saidAt >= since.current.at ? approvalAsked(ask.id, heardWrong) : null);
+  const latest = useRef({ answer, id: ask?.id, heardWrong });
+  latest.current = { answer, id: ask?.id, heardWrong };
   useEffect(() => {
-    // He has checked when it was said.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (window as any).marvenElectron?.onCompanionAnswerAgent?.((said: { id: string; accept: boolean }) => latest.current(said.id, said.accept));
+    const electron = (window as any).marvenElectron;
+    // He has checked when it was said.
+    const offAnswer = electron?.onCompanionAnswerAgent?.((said: { id: string; accept: boolean }) => latest.current.answer(said.id, said.accept));
+    const offMisheard = electron?.onCompanionMisheard?.((said: { id: string; text: string }) => { if (said.id === latest.current.id) latest.current.heardWrong(said.text); });
+    return () => { offAnswer?.(); offMisheard?.(); };
   }, []);
 
-  return { ask, answer };
+  return { ask, answer, misheard, heardWrong, asked };
 }

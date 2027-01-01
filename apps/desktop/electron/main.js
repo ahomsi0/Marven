@@ -803,6 +803,10 @@ ipc.on('companion:answer-agent', (event, id, accept) => {
   if (!fromCompanionWindow(event) || !companion || !companion.isAgentWaitingFor(id) || typeof accept !== 'boolean') return;
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('companion-answer-agent', { id, accept });
 });
+ipc.on('companion:misheard-for-agent', (event, id, text) => {
+  if (!fromCompanionWindow(event) || !companion || !companion.isAgentWaitingFor(id) || typeof text !== 'string') return;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('companion-misheard', { id, text: text.slice(0, 120) });
+});
 ipc.on('voice:set-background-listening', (event, on) => {
   if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);
 });

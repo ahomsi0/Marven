@@ -13,6 +13,27 @@ export const WAKE_SEGMENT_MS = 6000;
 /** How long consecutive pieces overlap when cut mid-sound. */
 export const WAKE_OVERLAP_MS = 1500;
 
+/**
+ * In a quiet room a piece starts afresh, so that it never holds more than about
+ * the sum of these before the first word: after 15 s of quiet, speech engines
+ * hear "Goodbye" for "Deny", and after a minute nothing at all. The next piece
+ * runs along for the second one, so the start of a word is never cut off.
+ */
+export const QUIET_PIECE_MS = 2000;
+export const QUIET_OVERLAP_MS = 1000;
+
+/** How much quiet is kept before an answer that is listened to again. */
+export const HEAR_AGAIN_LEADS_MS = [600, 1000];
+
+/** 16 kHz sound with `leadMs` of quiet before the words; `quietMs` is what it has. Silence is added when that is less. */
+export function withLead(audio: Float32Array, quietMs: number, leadMs: number): Float32Array {
+  const extra = Math.round((leadMs - quietMs) * 16);
+  if (extra <= 0) return audio.slice(-extra);
+  const padded = new Float32Array(extra + audio.length);
+  padded.set(audio, extra);
+  return padded;
+}
+
 export type SegmentAction = "none" | "end" | "roll";
 
 /**

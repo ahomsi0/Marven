@@ -102,6 +102,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   // What the agent is waiting for ({ kind, detail }, or null), and Mini Me's Review button.
   /** { id, accept }: the user told Mini Me. */
   onCompanionAnswerAgent: subscribe('companion-answer-agent'),
+  onCompanionMisheard: subscribe('companion-misheard'),
   companionAgentWaiting: (waiting) => ipcRenderer.send('companion-agent-waiting', waiting),
   onCompanionReviewAgent: subscribe('companion-review-agent'),
 

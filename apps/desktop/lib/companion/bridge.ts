@@ -125,6 +125,8 @@ export interface CompanionBridge {
   reviewAgent(): void;
   /** The user's spoken answer to that Agent. */
   answerAgent(id: string, accept: boolean): void;
+  /** What he heard that was no answer to it, for the pill to show. */
+  misheardForAgent?(id: string, text: string): void;
   onPosition(cb: (p: CompanionPosition) => void): Unsubscribe;
   onOpenInput(cb: () => void): Unsubscribe;
   onListen(cb: () => void): Unsubscribe;

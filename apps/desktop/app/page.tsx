@@ -19,7 +19,6 @@ import { useAgentStream } from "@/hooks/useAgentStream";
 import { useApprovalNotification } from "./page/useApprovalNotification";
 import { PROVIDER_LABELS, shortModelName } from "@/lib/modelNames";
 import { agentStatus, approvalStatus, modelStatus, spokenApproval } from "@/lib/notch/ask";
-import { approvalAnswer } from "@/lib/voice/answers";
 import { agentErrorMessage } from "@/lib/chatErrors";
 import { currentPick } from "@/lib/usableModels";
 import { callSummary, waitingCall } from "@/lib/pendingApproval";
@@ -438,7 +437,7 @@ export default function Home() {
   const modelQuestion = useModelQuestion();
   const companionListensRef = useRef(false);
 
-  const { ask: agentAsk, answer: answerAgent } = useAgentAsk(waitingApproval, approve);
+  const { ask: agentAsk, answer: answerAgent, misheard, asked: agentAsked } = useAgentAsk(waitingApproval, approve);
 
   const {
     voiceState,
@@ -464,7 +463,7 @@ export default function Home() {
       if (!modelQuestion.isOpen()) setText(text);
       setInterimWords(text === "Listening..." ? "" : text);
     },
-    (text) => modelQuestion.isAnswer(text) || (!!agentAsk && approvalAnswer(text, false) !== null),
+    (saidAt) => (modelQuestion.isOpen() ? modelQuestion.asked(saidAt) : agentAsked(saidAt)),
   );
 
   // ── Notch: voice progress while Marven's window is out of sight ──────────
@@ -496,7 +495,7 @@ export default function Home() {
       busy: voiceBusy,
       work: voiceBusy ? workOn(voiceConvId!) : null,
       interim: interimWords,
-      ask: modelQuestion.question ? modelStatus(modelQuestion.question, wakeEnabled) : agentAsk ? approvalStatus(agentAsk, folderName, canSayApproval) : null,
+      ask: modelQuestion.question ? modelStatus(modelQuestion.question, wakeEnabled) : agentAsk ? approvalStatus(agentAsk, folderName, canSayApproval, misheard) : null,
       speaking: isSpeakingNow,
       failed: voiceConvId !== null && voiceConvId === lastAgentConvIdRef.current && agentStreamError ? agentErrorMessage(agentStreamError, PROVIDER_LABELS[currentPick("agent").provider]) : null,
       lastAssistant: lastAnswerIn(voiceConvId),
