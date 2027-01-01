@@ -28,6 +28,14 @@ describe("findWake", () => {
     expect(findWake("Um, Marvin, mute")?.command).toBe("mute");
   });
 
+  it("hears a question as one, with or without the comma", () => {
+    for (const [name, own] of [["Marven", []], ["Jarvis", ["Jarvis"]]] as const)
+      for (const ask of ["who painted the Mona Lisa?", "is it raining?", "will it rain?", "did they win?", "could you mute?", "what's on?", "in Tokyo, what time is it?"])
+        expect(findWake(`${name}, ${ask}`, [...own])?.command, `${name} ${ask}`).toBe(ask);
+    expect(findWake("marven is it raining")?.command).toBe("is it raining");
+    expect(findWake("marven who won the match")?.command).toBe("who won the match");
+  });
+
   it("isn't called when somebody talks about him, or about something else", () => {
     for (const text of [
       "Marvin went to the shops", "Marvin is late again", "Marvin's car broke down", "Marvin and Sue are here", "Marvin, and then Sue", "I told Marvin to come",

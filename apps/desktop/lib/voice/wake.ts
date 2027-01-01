@@ -24,8 +24,10 @@ const DEFAULT_WAKE = new RegExp(
   "giu",
 );
 
-// What follows a name that is being talked about, not called.
-const TALKED_ABOUT = String.raw`(?![\s,،]*(?:['’]s|['’]ll|(?:gaye|and|or|is|isn['’]t|was|has|had|went|goes|said|says|told|will|does|doesn['’]t|did|didn['’]t|would|could|who|that|which|for|on|in|at|to|with|from|seems|looks|wants|wanted|keeps|never|always|itself|himself|و|هو|كان|قال|في|من|على)${AFTER}))`;
+// What follows a name that is being talked about, not called: "Marvin went",
+// "Marvin is late", "Marvin, and Sue". A comma or a question ("Marven, who won?",
+// "Marven is it raining") means he is being asked.
+const TALKED_ABOUT = String.raw`(?![\s,،]*(?:and|or|gaye|و)${AFTER}|['’](?:s|ll|d)${AFTER}|\s+(?:(?:is|was|will|does|did|would|could)(?!\s+(?:it|there|this|you|we|they|i|he|she)${AFTER})|isn['’]t|has|had|went|goes|said|says|told|doesn['’]t|didn['’]t|that|for|on|in|at|to|with|from|seems|looks|wants|wanted|keeps|never|always|itself|himself|هو|كان|قال|في|من|على)${AFTER})`;
 const SMALL_WORDS = String.raw`(?:(?:so|um|uh|oh|yo|hey|hay|hi|hello|ok|okay|يا|هاي)[\s,،]+)?`;
 const NAME_ALONE = new RegExp(
   String.raw`(?:^|[.!?؟…\n])[\s"“«]*${SMALL_WORDS}(?:(?:marv|merv)(?:en|in|yn)|مارفن|مارفين|مارڤن|مارفان)${AFTER}${TALKED_ABOUT}`,
