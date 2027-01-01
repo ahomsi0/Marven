@@ -805,7 +805,9 @@ async function installUpdate() {
   // hide-on-close handler must already know this is a real quit.
   isQuitting = true;
   skipUnsavedCheck = true;
-  autoUpdater.quitAndInstall();
+  // Silent, then open again: otherwise Windows shows the whole setup wizard for
+  // every update. macOS and Linux have no installer window and ignore this.
+  autoUpdater.quitAndInstall(true, true);
   return { ok: true };
 }
 ipc.handle('install-update', installUpdate);
