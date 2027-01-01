@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement, useState } from "react";
+import { LAST_AGENT_KEY } from "./chatHelpers";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Conversation } from "@/types";
@@ -19,7 +20,7 @@ let list: Conversation[];
 let log: string[];
 let started: { convId: string } | { problem: string };
 /** What the page would know at that moment. */
-let now: { asks?: boolean; used?: string; running: boolean; loading: string[]; folder: string | null; agentMessages: number; lastAgent: { current: string | null } };
+let now: { asks?: boolean; running: boolean; loading: string[]; folder: string | null; agentMessages: number; lastAgent: { current: string | null } };
 
 function Harness({ first, shownFirst }: { first: Conversation[]; shownFirst: string | null }) {
   const [conversations, setConversations] = useState(first);
@@ -35,7 +36,7 @@ function Harness({ first, shownFirst }: { first: Conversation[]; shownFirst: str
     conversations, setConversations, activeConversationId: shown, activeMode: mode,
     openConversation: setShown, loadingConvIds: new Set(now.loading), agentRunning: now.running,
     lastAgentConvIdRef: now.lastAgent, agentMessageCount: now.agentMessages, workspaceRoot: now.folder, agentReady: true, modelReady: true,
-    agentAsks: !!now.asks, lastAgentId: () => now.used ?? null,
+    agentAsks: !!now.asks,
     sendToChat: (id, t, justOpened) => { expect(id).toBe(shown); add(justOpened ? "chat (box kept)" : "chat")(id, t); }, sendToAgent: (t) => add("agent")(shown!, t),
     queueForChat: add("queue chat"), queueForAgent: add("queue agent"), stopChat: add("stop chat"), stopAgent: () => add("stop agent")(""),
     putInBox: add("box"), startProject: async (name, t) => { add("project")(name, t); return started; },
@@ -48,6 +49,7 @@ const open = (conversations: Conversation[], shown: string | null) =>
 const speak = (text: string) => act(async () => say(text));
 
 beforeEach(() => {
+  localStorage.clear();
   log = [];
   started = { convId: "new" };
   now = { running: false, loading: [], folder: null, agentMessages: 0, lastAgent: { current: null } };
@@ -82,11 +84,11 @@ it("coding work asked in Chats goes to the last project, once its folder is open
 
 it("goes on with the project last worked in, never one Mini Me added by himself", async () => {
   const his = { ...conv("his", "agent", "/his", "9"), origin: "mini-me" } as Conversation;
-  now.used = "a";
+  localStorage.setItem(LAST_AGENT_KEY, "a");
   open([conv("talk", "chat"), conv("a", "agent", "/a", "1"), conv("b", "agent", "/b", "2"), his], "talk");
   await speak("fix the bug in the login page");
   expect(shownId).toBe("a");
-  now.used = undefined;
+  localStorage.clear();
   show("talk");
   await speak("fix the bug in the login page");
   expect(shownId).toBe("b");
@@ -128,9 +130,21 @@ it("never stops a working agent: questions go to Chats, more work waits", async 
   await speak("fix the login page");
   expect(shownId).toBe("a");
   await speak("build me a landing page for my cafe");
-  expect(log.filter((l) => !l.startsWith("chat"))).toEqual(["queue agent: a: run the tests", "queue agent: a: fix the login page", "failed"]);
+  expect(log.filter((l) => !l.startsWith("chat"))).toEqual(["queue agent: a: run the tests", "queue agent: a: fix the login page", "box: a: build me a landing page for my cafe", "failed"]);
   await speak("stop");
   expect(log.at(-1)).toBe("stop agent");
+});
+
+it("\"never mind\" in a chat leaves the agent working out of sight alone; \"stop\" doesn't", async () => {
+  now = { ...now, running: true, folder: "/a", lastAgent: { current: "a" } };
+  open([conv("talk", "chat"), conv("a", "agent", "/a")], "talk");
+  await speak("never mind");
+  await speak("stop talking");
+  expect(log).toEqual([]);
+  await speak("stop");
+  show("a");
+  await speak("never mind");
+  expect(log).toEqual(["stop agent", "stop agent"]);
 });
 
 it("a question during an answer waits its turn", async () => {
@@ -147,7 +161,7 @@ it("a new project gets its own folder, unless an empty agent is open on one", as
   expect(log).toEqual(["project: landing page cafe: build me a landing page for my cafe"]);
   started = { problem: "no" };
   await speak("make a new game");
-  expect(log.slice(1)).toEqual(["project: game: make a new game", "failed"]);
+  expect(log.slice(1)).toEqual(["project: game: make a new game", "box: talk: make a new game", "failed"]);
   log = [];
   now = { ...now, folder: "/a", lastAgent: { current: "a" } };
   show("a");

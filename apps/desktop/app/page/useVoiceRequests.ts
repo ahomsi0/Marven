@@ -8,7 +8,7 @@ import { showNotice } from "@/lib/notices";
 import { createConversation, createConversationWithMode } from "@/lib/storage";
 import { isStopCommand } from "@/lib/voice/stopCommand";
 import { isShortAnswer, voiceTarget } from "@/lib/voice/target";
-import type { Setter } from "./chatHelpers";
+import { LAST_AGENT_KEY, type Setter } from "./chatHelpers";
 
 /** A conversation that hasn't opened by then gets the request in its message box instead. */
 const OPEN_MAX_MS = 15_000;
@@ -31,8 +31,6 @@ interface VoiceRequestsArgs {
   modelReady: boolean;
   /** The agent is waiting for an answer on its card. */
   agentAsks: boolean;
-  /** The agent conversation something was last sent in, also before a restart. */
-  lastAgentId: () => string | null;
   /** To the chat shown. `justOpened`: for this request, so what's in its message box stays there. */
   sendToChat: (convId: string, text: string, justOpened: boolean) => void;
   sendToAgent: (text: string) => void;
@@ -155,7 +153,7 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
       args.sendToAgent(text);
       return;
     }
-    const conv = shown ?? agentToUse(conversations, args.lastAgentConvIdRef.current, args.lastAgentId());
+    const conv = shown ?? agentToUse(conversations, args.lastAgentConvIdRef.current, localStorage.getItem(LAST_AGENT_KEY));
     if (conv?.workspaceRoot) {
       sendWhenOpen(conv.id, "agent", text);
       return;
@@ -171,15 +169,28 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
   }
 
   const startingRef = useRef(false);
+  /** Nothing was made, and the words stay: in the message box that is there. */
+  function notStarted(message: string, text: string) {
+    let convId = args.activeConversationId;
+    if (!convId) {
+      const conv = createConversation("New chat");
+      args.setConversations((prev) => [...prev, conv]);
+      args.openConversation(conv.id);
+      convId = conv.id;
+    }
+    args.putInBox(convId, text);
+    problem(message);
+  }
+
   async function toNewProject(text: string) {
     const { activeMode, workspaceRoot, agentMessageCount, agentRunning } = args;
-    if (agentRunning || startingRef.current) return problem(i18n.t("companion.build.marvenBusy"));
+    if (agentRunning || startingRef.current) return notStarted(i18n.t("companion.build.marvenBusy"), text);
     // A folder was just opened for it.
     if (activeMode === "agent" && workspaceRoot && agentMessageCount === 0) return toAgent(text);
     startingRef.current = true;
     const started = await args.startProject(projectNameFor(text), text).catch(() => ({ problem: i18n.t("voiceRequests.noProject") }));
     startingRef.current = false;
-    if ("problem" in started) problem(started.problem);
+    if ("problem" in started) notStarted(started.problem, text);
     else args.follow(started.convId, text);
   }
 
@@ -191,7 +202,12 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
       // What's shown first, then whatever else is working.
       const chat = [activeConversationId, voiceChatRef.current].find((id) => id && loadingConvIds.has(id));
       if (chat && (activeMode === "chat" || !args.agentRunning)) { args.done(); return args.stopChat(chat); }
-      if (args.agentRunning) { args.done(); return args.stopAgent(); }
+      if (args.agentRunning) {
+        args.done();
+        // "Never mind" takes back what was just said, not work going on out of sight.
+        if (activeMode === "agent" || /^(?:please\s+)?(?:stop|halt|abort)\b(?!\s+talking)/i.test(text.trim())) args.stopAgent();
+        return;
+      }
       if (parseCommand(text).type === null) return args.done(); // nothing to stop
     }
     // Queued, a "yes" would only start another run later; and a misheard one must not approve anything.

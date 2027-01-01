@@ -45,17 +45,17 @@ const REQUEST = [
   String.raw`set (?:(?:a|an|the|my) )?(?:new )?(?:timer|alarm|reminder|volume|brightness|temperature|lights?)|read (?:me|this|that|my|out)|put on (?:some|music)`,
   String.raw`(?:let['’]?s|let me (?:know|see|hear)|help me|i need|i want|i['’]d like|i have a|say|sing|go (?:to|back|ahead|on)|don['’]?t|good (?:morning|afternoon|evening|night)|thanks|thank you)`,
   "كم|ماذا|ما (?:هو|هي|هذا|هذه|اسم|معنى)|من (?:هو|هي|فضلك)|متى|أين|اين|وين|كيف|لماذا|ليش|هل|شو|لو سمحت",
-  "افتح|شغل|شغّل|أغلق|اغلق|سكر|أوقف|اوقف|وقف|اكتب|أرسل|ارسل|اعمل|أنشئ|انشئ|اصنع|صمم|أصلح|اصلح|صلح|أضف|اضف|احذف|ابحث|قل|أخبرني|اخبرني|خبرني|احكي|ترجم|اشرح|ذكرني|اضبط|عدل|عدّل|غيّر|ساعدني|أريد|اريد|بدي|أكمل|اكمل|كمل|تابع|نفذ|أعطني|اعطني|عطيني|أرني|ارني|وريني|ارفع|اخفض|ألغ|الغ",
+  "افتح|شغل|شغّل|أغلق|اغلق|سكر|أوقف|اوقف|وقف|اكتب|أرسل|ارسل|اعمل|أنشئ|انشئ|اصنع|صمم|أصلح|اصلح|صلح|أضف|اضف|احذف|ابحث|قل|أخبرني|اخبرني|خبرني|احكي|ترجم|اشرح|ذكرني|اضبط|عدل|عدّل|غيّر|شكرا|شكراً|ساعدني|أريد|اريد|بدي|أكمل|اكمل|كمل|تابع|نفذ|أعطني|اعطني|عطيني|أرني|ارني|وريني|ارفع|اخفض|ألغ|الغ",
 ].join("|");
 const CALLED = `(?=\\s*(?:$|[.!?؟…\\n])|\\s*[,،](?!\\s*(?:and|or)${AFTER})(?!\\s*و(?!ين|قف|ريني))|\\s+(?:${REQUEST})${AFTER})`;
 const MARVEN = `(?:(?:marv|merv)(?:en|in|yn)|${ARABIC_NAME})`;
 const SENTENCE = String.raw`(?:^|[.!?؟…\n])[\s"“«]*`;
 
 /** `name` called on its own. */
-const called = (name: string) => new RegExp(`${SENTENCE}${LEAD}${name}${AFTER}${CALLED}`, "iu");
+const called = (name: string) => new RegExp(`${SENTENCE}${LEAD}(?:${name}${AFTER}${CALLED}|(?<=يا\\s+)${name}${AFTER}(?!\\s*و(?!ين|قف|ريني)))`, "iu");
 /** "What time is it, Marven?": a question or request with the name after it, also heard as "What time is it? Marven." */
 const calledLast = (name: string) =>
-  new RegExp(`(?:^|[.!?؟…\\n])\\s*(${LEAD}(?:${REQUEST})${AFTER}[^.,،!?؟…\\n]*(?:[,،][^.,،!?؟…\\n]+)*)([,،.!?؟…])\\s*${name}\\s*([.!?؟…]?)\\s*$`, "iu");
+  new RegExp(`(?:^|[.!?؟…\\n])\\s*(${LEAD}(?:${REQUEST})${AFTER}[^.,،!?؟…\\n]*(?:[,،][^.,،!?؟…\\n]+)*)([,،.!?؟…]\\s*(?:يا\\s+)?|\\s+يا\\s+)${name}\\s*([.!?؟…]?)\\s*$`, "iu");
 
 interface Word {
   custom: string | false;
@@ -119,7 +119,7 @@ export function findWake(text: string, ownWords: string[] = []): WakeMatch | nul
 
   for (const { last, custom } of words) {
     const m = last?.exec(text);
-    if (m) return { command: `${m[1].trim()}${/[,،]/.test(m[2]) ? m[3] : m[2]}`, custom };
+    if (m) return { command: `${m[1].trim()}${/^[.!?؟…]/.test(m[2]) ? m[2][0] : m[3]}`, custom };
   }
   // The first call, so what follows it stays whole.
   let first: { at: number; end: number; custom: string | false } | null = null;

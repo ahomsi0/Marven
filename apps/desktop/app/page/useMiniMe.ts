@@ -13,7 +13,7 @@ import type { useMiniMeThreads } from "./useMiniMeThreads";
 import type { AgentWaiting } from "@/lib/companion/bridge";
 import { openSettingsPage } from "@/lib/settingsNav";
 import type { useAgentStream } from "@/hooks/useAgentStream";
-import { AUTOSTART_TIMEOUT_MS, createMessage, type Setter } from "./chatHelpers";
+import { AUTOSTART_TIMEOUT_MS, createMessage, rememberAgent, type Setter } from "./chatHelpers";
 
 interface MiniMeWakeHandoverArgs {
   wakeEnabledNowRef: MutableRefObject<boolean>;
@@ -341,6 +341,7 @@ export function useMiniMeHandoff({
       updateDraft(pending.convId, (draft) => (draft.text ? draft : { ...draft, text: pending.prompt }));
     } else if (decision === "send") {
       autoRenameConversation(pending.convId, pending.prompt);
+      rememberAgent(pending.convId);
       void agentStreamSend(pending.prompt);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -31,7 +31,7 @@ import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
 import { ScreenCaptureModal } from "@/app/components/marven/ScreenCaptureModal";
 import { StopAgentModal } from "@/app/components/marven/StopAgentModal";
 import { UnsavedChangesModal } from "@/app/components/marven/UnsavedChangesModal";
-import { createMessage, getGreeting, mergeUsage, zeroUsage } from "@/app/page/chatHelpers";
+import { createMessage, getGreeting, mergeUsage, rememberAgent, zeroUsage } from "@/app/page/chatHelpers";
 import { useModelSelection } from "@/app/page/useModelSelection";
 import { useConversationActions } from "@/app/page/useConversationActions";
 import { useLibrarySettings } from "@/app/page/useLibrarySettings";
@@ -62,8 +62,6 @@ import { MicTestContext } from "@/lib/voice/micTest";
 import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 
 const NO_QUEUE: QueuedMessage[] = [];
-/** The agent conversation something was last sent in. */
-const LAST_AGENT_KEY = "marven-last-agent";
 
 export default function Home() {
   const [chatTokenUsage, setChatTokenUsage] = useState<TokenUsage>(zeroUsage("actual"));
@@ -757,7 +755,7 @@ export default function Home() {
   function sendToAgent(text: string, opts?: Parameters<typeof agentStreamSend>[1]) {
     if (activeConversationId) {
       autoRenameConversation(activeConversationId, text);
-      try { localStorage.setItem(LAST_AGENT_KEY, activeConversationId); } catch { /* best effort */ }
+      rememberAgent(activeConversationId);
     }
     return agentStreamSend(text, opts);
   }
@@ -799,9 +797,9 @@ export default function Home() {
     agentReady: agentSettingsLoaded,
     modelReady: !!selectedModel || !modelsLoading,
     agentAsks: !!waitingApproval,
-    lastAgentId: () => localStorage.getItem(LAST_AGENT_KEY),
     sendToChat: (convId, text, justOpened) => {
-      if (!justOpened) return void sendMessage(text);
+      // Not sent: sendMessage put it back in the box itself.
+      if (!justOpened) return void sendMessage(text).then((sent) => { if (!sent) endVoiceCommand(i18n.t("voiceRequests.notSent")); });
       void sendMessage(text, { convId, attachments: [], docs: [] }).then((sent) => {
         if (!sent) giveBackDraft(convId, spoken(text));
       });
