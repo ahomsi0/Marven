@@ -740,7 +740,7 @@ const nativeStt = createNativeStt({
 });
 nativeStt.registerIpc(ipcMain);
 
-// Notch indicator (macOS): voice progress while the main window is out of sight.
+// Notch indicator (macOS, Windows): voice progress while the main window is out of sight.
 function fromMainFrame(event) {
   if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
   return !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
@@ -762,7 +762,7 @@ notch.registerIpc(ipcMain);
 ipc.on('notch:update', (event, status) => {
   if (!fromMainFrame(event)) return;
   notch.update(status);
-  if (companion) companion.setOtherSpeaking(!!(status && status.speaking));
+  if (companion) companion.setOtherSpeaking(!!status && status.state === 'speaking');
 });
 // The agent is waiting for an answer: Mini Me's box says so, and its Review button shows the conversation.
 ipc.on('companion-agent-waiting', (event, waiting) => {

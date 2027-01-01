@@ -36,6 +36,28 @@ function notchLayout(display) {
   };
 }
 
+/** Windows: free space above the pill, and below it for its shadow. */
+const FLOAT_GAP = 10;
+const FLOAT_SHADOW = 30;
+
+/**
+ * Windows has no notch to hang from, so the pill floats just below the top edge,
+ * or below the taskbar when that is at the top.
+ * @param {{ workArea: {x:number,y:number,width:number,height:number} }} display
+ */
+function floatingLayout({ workArea }) {
+  const width = Math.min(WINDOW_WIDTH, workArea.width);
+  return {
+    x: Math.round(workArea.x + (workArea.width - width) / 2),
+    y: workArea.y,
+    width,
+    height: FLOAT_GAP + BODY_HEIGHT + FLOAT_SHADOW,
+    topInset: 0,
+    notched: false,
+    floating: true,
+  };
+}
+
 const NOTCH_STATES = new Set(['idle', 'listening', 'transcribing', 'thinking', 'speaking', 'reply', 'error']);
 
 /** Status from the main window's renderer, reduced to what the notch page accepts. */
@@ -45,4 +67,4 @@ function sanitizeNotchStatus(value) {
   return { state: value.state, text };
 }
 
-module.exports = { notchLayout, sanitizeNotchStatus, WINDOW_WIDTH, BODY_HEIGHT };
+module.exports = { notchLayout, floatingLayout, sanitizeNotchStatus, WINDOW_WIDTH, BODY_HEIGHT };

@@ -1,18 +1,20 @@
-// The notch indicator (macOS): a small always-on-top, never-focused window at
-// the top of the screen that shows a voice request's progress while Marven's
+// The notch indicator (macOS and Windows): a small always-on-top, never-focused
+// window at the top of the screen, around the notch on a Mac and as a floating
+// pill on Windows. It shows a voice request's progress while Marven's
 // main window is out of sight (minimized, hidden, behind other apps, or on
 // another Space). The main window reports status (hooks/useNotchStatus.ts);
 // this decides when the indicator is visible and where.
 
 const path = require('path');
 const { BrowserWindow, screen } = require('electron');
-const { notchLayout, sanitizeNotchStatus } = require('./notchPlacement');
+const { notchLayout, floatingLayout, sanitizeNotchStatus } = require('./notchPlacement');
 
 /** Lets the page's collapse animation finish before the window hides. */
 const HIDE_DELAY_MS = 260;
 
 function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = process.platform }) {
-  const enabled = platform === 'darwin';
+  const windows = platform === 'win32';
+  const enabled = platform === 'darwin' || windows;
   const url = `http://localhost:${appPort}/notch`;
   const appOrigin = `http://localhost:${appPort}`;
   let win = null;
@@ -28,8 +30,9 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
     return !!mw && !mw.isDestroyed() && mw.isVisible() && !mw.isMinimized() && mw.isFocused();
   }
 
-  function send() {
-    if (alive() && ready) win.webContents.send('notch:status', { status, topInset: layout ? layout.topInset : 0, notched: !!(layout && layout.notched) });
+  function send(shown = status) {
+    if (!alive() || !ready) return;
+    win.webContents.send('notch:status', { status: shown, topInset: layout ? layout.topInset : 0, floating: windows });
   }
 
   function isNotchUrl(target) {
@@ -60,7 +63,7 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
       // Lets the window sit over the menu bar instead of being pushed below it.
       enableLargerThanScreen: true,
       backgroundColor: '#00000000',
-      type: 'panel',
+      ...(windows ? {} : { type: 'panel' }),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -89,8 +92,11 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
 
   function place() {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    layout = notchLayout(display);
-    win.setBounds({ x: layout.x, y: layout.y, width: layout.width, height: layout.height });
+    layout = windows ? floatingLayout(display) : notchLayout(display);
+    const bounds = { x: layout.x, y: layout.y, width: layout.width, height: layout.height };
+    win.setBounds(bounds);
+    // Moving to a screen with another scale resizes the window by the old one: set it again there.
+    if (windows) win.setBounds(bounds);
   }
 
   function refresh() {
@@ -113,7 +119,7 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
     }
     if (!alive() || !win.isVisible() || hideTimer) return;
     // Let the page animate out, then hide.
-    win.webContents.send('notch:status', { status: { state: 'idle', text: '' }, topInset: layout ? layout.topInset : 0, notched: !!(layout && layout.notched) });
+    send({ state: 'idle', text: '' });
     hideTimer = setTimeout(() => {
       hideTimer = null;
       if (alive() && (status.state === 'idle' || mainInView())) {

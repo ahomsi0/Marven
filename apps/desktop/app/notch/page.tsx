@@ -1,8 +1,8 @@
 "use client";
 
 // The notch indicator (electron/notch.js): a black pill that hangs from the
-// top of the screen, around the MacBook notch, showing a voice request's
-// progress while Marven's window is out of sight. Click it to open Marven;
+// top of the screen, around the MacBook notch, or floats just below the edge
+// on Windows. It shows a voice request's progress while Marven's window is out of sight. Click it to open Marven;
 // hover while Marven speaks to stop.
 
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import type { NotchState, NotchStatus } from "@/lib/notch/status";
 
 interface NotchBridge {
   ready(): void;
-  onStatus(cb: (d: { status: NotchStatus; topInset: number; notched: boolean }) => void): () => void;
+  onStatus(cb: (d: { status: NotchStatus; topInset: number; floating: boolean }) => void): () => void;
   open(): void;
   stop(): void;
   setInteractive(on: boolean): void;
@@ -52,6 +52,7 @@ export default function NotchPage() {
   // What's drawn: kept through the collapse animation after going idle.
   const [shown, setShown] = useState<NotchStatus>({ state: "idle", text: "" });
   const [topInset, setTopInset] = useState(0);
+  const [floating, setFloating] = useState(false);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -59,6 +60,7 @@ export default function NotchPage() {
     bridge.current = notchBridge();
     const off = bridge.current?.onStatus((d) => {
       setTopInset(Math.max(0, Math.min(60, d.topInset | 0)));
+      setFloating(!!d.floating);
       setStatus(d.status);
       if (d.status.state !== "idle") setShown(d.status);
     });
@@ -85,6 +87,9 @@ export default function NotchPage() {
         .notch-pill::before,.notch-pill::after{content:"";position:absolute;top:0;width:10px;height:10px}
         .notch-pill::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 10px,#000 10.5px)}
         .notch-pill::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 10px,#000 10.5px)}
+        .notch-pill.floating{margin-top:10px;background:#1f1f1f;border:1px solid #444;border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+        .notch-pill.floating.closed{transform:translateY(-14px) scale(.96)}
+        .notch-pill.floating::before,.notch-pill.floating::after{content:none}
         .notch-row{display:flex;align-items:center;gap:8px;height:28px}
         .notch-error{color:#f87575}
         .notch-label{font-size:13px;color:#b9b9b9;flex:1;white-space:nowrap}
@@ -100,8 +105,8 @@ export default function NotchPage() {
         @media (prefers-reduced-motion: reduce){.notch-wave span{animation:none}.notch-pill{transition:opacity .15s}}
       `}</style>
       <div
-        className={`notch-pill${open ? "" : " closed"}`}
-        style={{ width: wide ? 380 : 260, paddingTop: topInset + 4, paddingLeft: 16, paddingRight: 14, paddingBottom: wide ? 0 : 8 }}
+        className={`notch-pill${floating ? " floating" : ""}${open ? "" : " closed"}`}
+        style={{ width: wide ? 380 : 260, paddingTop: floating ? 7 : topInset + 4, paddingLeft: 16, paddingRight: 14, paddingBottom: wide ? 0 : floating ? 7 : 8 }}
         role="button"
         tabIndex={-1}
         aria-label={tr("notch.open")}

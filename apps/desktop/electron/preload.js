@@ -62,7 +62,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     remove: (modelId) => ipcRenderer.invoke('stt-native:remove', modelId),
     onProgress: subscribe('stt-native:progress'),
   },
-  // ── Notch indicator (macOS) ────────────────────────────────────────────────
+  // ── Notch indicator (macOS, Windows) ───────────────────────────────────────
   notch: {
     /** { state, text }: shown in the notch while this window is out of sight. */
     update: (status) => ipcRenderer.send('notch:update', status),
