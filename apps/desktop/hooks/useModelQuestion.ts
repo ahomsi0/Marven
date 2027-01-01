@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { asksForModel, loadUsableModels, setAsksForModel, type ModelChoice, type ModelKind, type ModelPick } from "@/lib/usableModels";
 import { isStopCommand } from "@/lib/voice/stopCommand";
 import { namedModel } from "@/lib/voice/answers";
+import { couldBeAnswer, isLongForAnswer } from "@/hooks/useMisheard";
 
 /** Left unanswered this long, the request isn't sent. */
 const ANSWER_MAX_MS = 90_000;
@@ -20,8 +21,8 @@ export interface ModelQuestion {
   choices: ModelChoice[] | null;
   /** "More models" was pressed. */
   all: boolean;
-  /** Something was said that isn't one of them. */
-  missed: boolean;
+  /** What was said that isn't one of them. */
+  missed: string;
 }
 
 export type ModelAnswer = { pick: ModelPick | null } | "cancelled" | "late" | "replaced";
@@ -62,7 +63,7 @@ export function useModelQuestion() {
     finish("replaced");
     if (!asksForModel()) return Promise.resolve({ pick: null });
     return new Promise((done) => {
-      const asked: ModelQuestion = { id: `model-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, kind, text, choices: null, all: false, missed: false };
+      const asked: ModelQuestion = { id: `model-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, kind, text, choices: null, all: false, missed: "" };
       const timer = window.setTimeout(() => finish("late"), ANSWER_MAX_MS);
       openRef.current = { question: asked, done, timer };
       setQuestion(asked);
@@ -95,15 +96,23 @@ export function useModelQuestion() {
   const heard = useCallback((text: string): boolean => {
     if (!openRef.current) return false;
     if (isStopCommand(text)) { finish("cancelled"); return true; }
-    const choice = named(text, true);
+    // The same choice that made overheard words count.
+    const choice = named(text, false) ?? named(text, true);
     if (choice) { choose(choiceId(choice)); return true; }
-    if (text.trim().split(/\s+/).length > 4) return false;
-    change({ missed: true });
+    if (isLongForAnswer(text)) return false;
+    const missed = couldBeAnswer(text);
+    if (missed) change({ missed });
     return true;
   }, [change, choose, finish]);
 
-  /** Whether words that weren't said to him are an answer all the same. */
-  const isAnswer = useCallback((text: string) => !!named(text, false), []);
+  /** Words that weren't said to him: whether they are an answer all the same. */
+  const overheard = useCallback((text: string): boolean => {
+    if (!openRef.current?.question.choices) return false;
+    if (named(text, false)) return true;
+    const missed = couldBeAnswer(text);
+    if (missed) change({ missed });
+    return false;
+  }, [change]);
   const isOpen = useCallback(() => !!openRef.current, []);
   const showAll = useCallback(() => change({ all: true }), [change]);
   const cancel = useCallback(() => finish("cancelled"), [finish]);
@@ -111,5 +120,5 @@ export function useModelQuestion() {
   /** Something else was asked for: its request isn't sent. */
   const drop = useCallback(() => finish("replaced"), [finish]);
 
-  return { question, ask, choose, heard, isAnswer, isOpen, showAll, cancel, drop };
+  return { question, ask, choose, heard, overheard, isOpen, showAll, cancel, drop };
 }

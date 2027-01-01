@@ -24,17 +24,21 @@ export function agentStatus(last: AgentMessage | undefined, folder: string) {
 /** The question read aloud. It doesn't say "approve", which the microphone could hear. */
 export const spokenApproval = (ask: ApprovalAsk) => `${t(`companion.build.ask.${ask.kind}`)} ${ask.whole ? ask.detail : ""}`.trim();
 
-/** `canSay`: Marven is listening, so the answer can be spoken. */
-export function approvalStatus(ask: ApprovalAsk, folder: string, canSay: boolean): NotchStatus {
+export const sayApproval = (misheard: string) => (misheard ? t("notch.misheardApproval", { heard: misheard }) : t("notch.sayApproval"));
+
+/** `canSay`: Marven is listening, so the answer can be spoken. `misheard`: what he heard instead of one. */
+export function approvalStatus(ask: ApprovalAsk, folder: string, canSay: boolean, misheard = ""): NotchStatus {
+  const wrong = ask.whole && canSay && !!misheard;
   return {
     state: "approval",
     id: ask.id,
     title: t(`companion.build.ask.${ask.kind}`),
     // As it is: taking out what looks like formatting would show another command.
     text: ask.whole ? ask.detail : ask.detail.replace(/\s+/g, " ").trim().slice(0, 280),
-    note: folder ? t("notch.workingOn", { name: folder }) : undefined,
+    // There is no room for it beside the buttons.
+    note: wrong ? sayApproval(misheard) : folder ? t("notch.workingOn", { name: folder }) : undefined,
     answerable: ask.whole,
-    hint: ask.whole ? (canSay ? t("notch.sayApproval") : undefined) : t("notch.readFirst"),
+    hint: ask.whole ? (canSay && !wrong ? t("notch.sayApproval") : undefined) : t("notch.readFirst"),
   };
 }
 
@@ -44,7 +48,7 @@ export function modelStatus(question: ModelQuestion, canSay: boolean): NotchStat
   return {
     state: "choose",
     id: question.id,
-    text: t(question.missed ? "notch.missed" : canSay ? "notch.sayModel" : "notch.press"),
+    text: question.missed ? t("notch.missed", { heard: question.missed }) : t(canSay ? "notch.sayModel" : "notch.press"),
     note: `“${notchLine(question.text, 120)}”`,
     options: shown.map((c) => ({ id: choiceId(c), label: c.name, hint: c.by })),
     more: shown.length < question.choices.length,

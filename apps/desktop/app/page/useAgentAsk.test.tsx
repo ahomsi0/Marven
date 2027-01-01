@@ -10,6 +10,7 @@ const call = (callId: string, command: string): ToolCallState => ({ callId, tool
 const approve = vi.fn(async (_id: string, _accept: boolean) => {});
 let root: Root;
 let asked: ReturnType<typeof useAgentAsk>;
+let misheardByMiniMe: (said: { id: string; text: string }) => void;
 let fromMiniMe: (said: { id: string; accept: boolean }) => void;
 function App({ waiting }: { waiting?: ToolCallState }) {
   asked = useAgentAsk(waiting, approve);
@@ -20,7 +21,7 @@ const show = (waiting?: ToolCallState) => act(() => root.render(<App waiting={wa
 beforeEach(() => {
   vi.useFakeTimers();
   approve.mockClear();
-  (window as unknown as { marvenElectron: unknown }).marvenElectron = { onCompanionAnswerAgent: (cb: typeof fromMiniMe) => { fromMiniMe = cb; return () => {}; } };
+  (window as unknown as { marvenElectron: unknown }).marvenElectron = { onCompanionAnswerAgent: (cb: typeof fromMiniMe) => { fromMiniMe = cb; return () => {}; }, onCompanionMisheard: (cb: typeof misheardByMiniMe) => { misheardByMiniMe = cb; return () => {}; } };
   root = createRoot(document.createElement("div"));
 });
 afterEach(() => {
@@ -54,4 +55,25 @@ it("takes a press and a no at once, but never a yes to what isn't shown whole", 
   show();
   asked.answer("b", true);
   expect(approve.mock.calls).toEqual([["a", true], ["b", false]]);
+});
+
+it("shows what was heard when it is no answer, for that question only", () => {
+  show(call("a", "npm test"));
+  let took: boolean[] = [];
+  act(() => { took = [asked.overheard("A groom."), asked.overheard("What are we having for dinner tonight?")]; });
+  expect([took, asked.misheard]).toEqual([[false, false], "A groom"]);
+  expect(asked.overheard("Okay, approve.")).toBe(true);
+  act(() => { vi.advanceTimersByTime(11_000); });
+  expect(asked.misheard).toBe("");
+  act(() => { for (const noise of ["[BLANK_AUDIO]", "(music)", "...", ""]) asked.overheard(noise); });
+  expect(asked.misheard).toBe("");
+  act(() => { misheardByMiniMe({ id: "old", text: "a proof" }); });
+  expect(asked.misheard).toBe("");
+  act(() => { misheardByMiniMe({ id: "a", text: "a proof" }); });
+  expect(asked.misheard).toBe("a proof");
+  show(call("b", "git push"));
+  expect(asked.misheard).toBe("");
+  show();
+  expect(asked.overheard("Approve.")).toBe(false);
+  expect(approve).not.toHaveBeenCalled();
 });

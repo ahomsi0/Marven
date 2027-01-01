@@ -5,6 +5,7 @@ import { findWake, withoutWake } from "@/lib/voice/wake";
 import { storedWakeWords } from "@/lib/voice/wakeWords";
 import {
   wakeSegmentAction, WAKE_OVERLAP_MS, followAction, joinTranscripts, nextNoiseFloor, speechThreshold, MIN_VOICED_MS,
+  QUIET_PIECE_MS, QUIET_OVERLAP_MS,
 } from "@/lib/voice/segments";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { micProblem, microphoneToUse, onMicrophonesChanged, openMicrophone } from "@/lib/voice/microphone";
@@ -116,8 +117,8 @@ export function useVoice(
   onCommand: (text: string, saidAt: number) => void,
   onWakeWordDetected?: () => void,
   onInterimTranscript?: (text: string) => void,
-  /** Whether words said without the wake word answer something Marven just asked. */
-  isAnswer?: (text: string) => boolean,
+  /** Told what is said without the wake word; true when it answers something Marven just asked. */
+  onOverheard?: (text: string) => boolean,
 ) {
   const [voiceState, setVoiceState]   = useState<VoiceState>("idle");
   const [isSupported, setIsSupported] = useState(false);
@@ -134,7 +135,7 @@ export function useVoice(
   const onCommandRef   = useRef(onCommand);           onCommandRef.current   = onCommand;
   const onWakeRef      = useRef(onWakeWordDetected);  onWakeRef.current      = onWakeWordDetected;
   const onInterimRef   = useRef(onInterimTranscript); onInterimRef.current   = onInterimTranscript;
-  const isAnswerRef    = useRef(isAnswer);            isAnswerRef.current    = isAnswer;
+  const onOverheardRef = useRef(onOverheard);         onOverheardRef.current = onOverheard;
   // Words being heard are shown in the message box. It is only emptied of those:
   // voice stopping (also for Read aloud) must not take what the user typed.
   const interimShownRef = useRef(false);
@@ -403,11 +404,11 @@ export function useVoice(
       // A piece ends at a pause, or is cut after WAKE_SEGMENT_MS of constant
       // sound with the old recorder running WAKE_OVERLAP_MS past the cut.
       // `overlapped` marks a piece whose start overlaps the previous piece's tail.
-      type Piece = { mr: MediaRecorder; chunks: Blob[]; overlapped: boolean; voicedMs: number; saidAt: number };
+      type Piece = { mr: MediaRecorder; chunks: Blob[]; overlapped: boolean; voicedMs: number; saidAt: number; startedAt: number };
       function startPiece(overlapped: boolean): Piece {
         const mime = wakeMime.current;
         const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-        const piece: Piece = { mr, chunks: [], overlapped, voicedMs: 0, saidAt: 0 };
+        const piece: Piece = { mr, chunks: [], overlapped, voicedMs: 0, saidAt: 0, startedAt: Date.now() };
         mr.ondataavailable = e => { if (e.data.size > 0) piece.chunks.push(e.data); };
         mr.start(100);
         wakeRecRef.current = mr;
@@ -490,7 +491,7 @@ export function useVoice(
         }
         console.log("[wake] whisper →", JSON.stringify(text));
         const wake = findWake(text, ownWakeWordsRef.current);
-        if (!wake && !follow && isAnswerRef.current?.(text)) {
+        if (!wake && !follow && onOverheardRef.current?.(text)) {
           setLastHeard(text);
           onCommandRef.current(text, piece.saidAt);
           return;
@@ -531,6 +532,28 @@ export function useVoice(
       }
 
       let current = startPiece(false);
+      // While it is quiet: the piece that takes over from `current`, which is then thrown away.
+      let fresh: Piece | null = null;
+      function renewQuietPiece(now: number) {
+        if (!fresh) {
+          if (now - current.startedAt < QUIET_PIECE_MS) return;
+          fresh = startPiece(false);
+          wakeOldRecsRef.current.add(fresh.mr);
+          wakeRecRef.current = current.mr;
+        } else if (now - fresh.startedAt >= QUIET_OVERLAP_MS) {
+          const old = current;
+          current = fresh;
+          fresh = null;
+          wakeOldRecsRef.current.delete(current.mr);
+          wakeRecRef.current = current.mr;
+          dropPiece(old);
+        }
+      }
+      function dropPiece(piece: Piece) {
+        wakeOldRecsRef.current.delete(piece.mr);
+        piece.mr.ondataavailable = null;
+        if (piece.mr.state !== "inactive") try { piece.mr.stop(); } catch { /**/ }
+      }
 
       // ── VAD loop ──────────────────────────────────────────────────────────
       const tick = () => {
@@ -567,6 +590,12 @@ export function useVoice(
           wakeSilStart.current = 0;
         } else if (wakeSpeaking.current && !wakeSilStart.current) {
           wakeSilStart.current = now;
+        }
+
+        if (!follow && !wakeSpeaking.current) renewQuietPiece(now);
+        else if (fresh) {
+          dropPiece(fresh);
+          fresh = null;
         }
 
         if (follow && !follow.finishing) {

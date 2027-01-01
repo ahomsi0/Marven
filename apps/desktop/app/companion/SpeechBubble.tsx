@@ -16,6 +16,7 @@ import { BUBBLE_HIT_OUTSET } from "@/lib/companion/hitRects";
 import type { AgentWaiting } from "@/lib/companion/bridge";
 import type { CompanionTimer } from "@/lib/companion/timers";
 import { useT } from "@/lib/i18n";
+import { sayApproval } from "@/lib/notch/ask";
 import { AnswerButtons, QuestionHeader, type AnswerHandlers } from "./AnswerView";
 import { BuildBody, BuildButtons, useBuildTitle, type BuildCardHandlers } from "./BuildCard";
 import { BoxCard, BoxHeader, cardButton } from "./boxParts";
@@ -63,6 +64,8 @@ interface Props {
   modelQuestion: Pick<ReturnType<typeof useModelQuestion>, "question" | "choose" | "showAll" | "cancel">;
   /** He is listening for "Hey Marven", so an answer can be said. */
   canSay: boolean;
+  /** What he heard instead of an answer to his build's question. */
+  misheard: string;
 }
 
 export function SpeechBubble(props: Props) {
@@ -126,7 +129,7 @@ export function SpeechBubble(props: Props) {
           />
         )}
         {build && <BuildBody view={build} />}
-        {build?.approval?.whole && props.canSay && <p className="text-caption text-[var(--m-text-muted)]">{t("notch.sayApproval")}</p>}
+        {build?.approval?.whole && props.canSay && <p className="text-caption text-[var(--m-text-muted)]">{sayApproval(props.misheard)}</p>}
         {answering && behind && (
           <BoxCard title={buildTitle(behind)} action={busy ? undefined : <button type="button" onClick={props.onShowBuild} className={cardButton}>{t("companion.box.show")}</button>} />
         )}

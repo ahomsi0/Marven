@@ -37,7 +37,7 @@ export function ModelQuestionCard({ question, canSay, onChoose, onMore, onCancel
     <div role="group" aria-label={t("notch.choose")} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }}>
       <p className="font-medium" aria-live="polite">{t("notch.choose")}</p>
       <p className="text-ui text-[var(--m-text-muted)]" aria-live="polite" dir="auto">
-        {question.missed ? t("notch.missed") : canSay ? t("notch.sayModel") : t("notch.pressModel", { request: question.text.slice(0, 120) })}
+        {question.missed ? t("notch.missed", { heard: question.missed }) : canSay ? t("notch.sayModel") : t("notch.pressModel", { request: question.text.slice(0, 120) })}
       </p>
       <ul className="marven-scroll -mx-1.5 my-1.5 max-h-[156px] overflow-y-auto">
         {shown.map((c, i) => (

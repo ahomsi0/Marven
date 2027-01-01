@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     getAgentWaiting: () => ipcRenderer.invoke('companion:get-agent-waiting'),
     onAgentWaiting: subscribe('companion:agent-waiting'),
     answerAgent: (id, accept) => ipcRenderer.send('companion:answer-agent', id, accept),
+    misheardForAgent: (id, text) => ipcRenderer.send('companion:misheard-for-agent', id, text),
     reviewAgent: () => ipcRenderer.send('companion:review-agent'),
     onPosition: subscribe('companion:position'),
     onOpenInput: subscribe('companion:open-input'),

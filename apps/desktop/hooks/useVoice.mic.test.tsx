@@ -7,9 +7,11 @@ import type { MicTestEvent } from "@/lib/voice/micTest";
 
 let heard = "";
 let transcribeMs = 0;
+/** How long each recording was that was turned into text. */
+let lengths: number[] = [];
 vi.mock("@/lib/localStt", async (original) => ({
   ...(await original<typeof import("@/lib/localStt")>()),
-  blobToFloat32Mono16k: async () => new Float32Array(1),
+  blobToFloat32Mono16k: async (blob: Blob) => { lengths.push(blob.size - 4096); return new Float32Array(1); },
   transcribeLocal: async () => {
     const text = heard;
     if (transcribeMs) await new Promise((done) => setTimeout(done, transcribeMs));
@@ -42,10 +44,13 @@ class FakeRecorder {
   mimeType = "audio/webm";
   ondataavailable: (e: { data: Blob }) => void = () => {};
   onstop: () => void = () => {};
-  start() {}
+  startedAt = Date.now();
+  static recording = new Set<FakeRecorder>();
+  start() { FakeRecorder.recording.add(this); }
   stop() {
     this.state = "inactive";
-    this.ondataavailable({ data: new Blob([new Uint8Array(4096)]) });
+    FakeRecorder.recording.delete(this);
+    this.ondataavailable({ data: new Blob([new Uint8Array(4096 + Date.now() - this.startedAt)]) });
     this.onstop();
   }
 }
@@ -60,6 +65,7 @@ class FakeContext {
 let voice: ReturnType<typeof useVoice>;
 const onCommand = vi.fn();
 const onWake = vi.fn();
+const overheard = vi.fn((_text: string) => false);
 let root: Root;
 let events: MicTestEvent[];
 const seen = () => events.map((e) => e.type).filter((t) => t !== "level");
@@ -81,8 +87,11 @@ beforeEach(async () => {
   localStorage.clear();
   onCommand.mockClear();
   onWake.mockClear();
+  overheard.mockReset().mockReturnValue(false);
   level = ROOM;
   transcribeMs = 0;
+  lengths = [];
+  FakeRecorder.recording.clear();
   opened = [];
   events = [];
   devices = [{ kind: "audioinput", deviceId: "default", label: "Default - Built-in" }, { kind: "audioinput", deviceId: "a", label: "Built-in" }, { kind: "audioinput", deviceId: "b", label: "USB" }];
@@ -103,7 +112,7 @@ beforeEach(async () => {
 async function mount() {
   root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(() => {
-    voice = useVoice(onCommand, onWake);
+    voice = useVoice(onCommand, onWake, undefined, overheard);
     return null;
   })));
 }
@@ -382,4 +391,33 @@ it("learns a new wake word at once, in Mini Me's window too", async () => {
   await say("Jovis, open the door");
   await wait(6000);
   expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
+});
+
+it("sends only a little of the quiet before the words: speech engines lose a short answer in it", async () => {
+  await act(async () => voice.toggleWakeWord());
+  overheard.mockImplementation((text) => text === "Approve.");
+  for (const quiet of [0, 900, 2300, 15_000, 120_000]) {
+    await wait(quiet);
+    await say("Approve.");
+  }
+  expect(onCommand.mock.calls.map((c) => c[0])).toEqual(Array(5).fill("Approve."));
+  // A second of speech and the pause after it, and no more than 3 s before.
+  for (const ms of lengths) expect(ms).toBeLessThan(1000 + 700 + 3300);
+  expect(lengths).toHaveLength(5);
+  // Nothing of the words' start is lost either.
+  for (const ms of lengths.slice(2)) expect(ms).toBeGreaterThan(1000 + 600 + 900);
+  expect(FakeRecorder.recording.size).toBeLessThanOrEqual(2);
+  await act(async () => voice.toggleWakeWord());
+  expect(FakeRecorder.recording.size).toBe(0);
+});
+
+it("keeps the whole command after his name, however long the wait was", async () => {
+  await act(async () => voice.toggleWakeWord());
+  await wait(60_000);
+  await say("Hey Marven, open the door");
+  await wait(4000);
+  expect(onCommand).toHaveBeenCalledWith("open the door", expect.any(Number));
+  await wait(30_000);
+  await say("Hello there");
+  expect(FakeRecorder.recording.size).toBeLessThanOrEqual(2);
 });

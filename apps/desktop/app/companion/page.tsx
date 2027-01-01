@@ -8,6 +8,7 @@ import { useCompanionHitRects } from "./useCompanionHitRects";
 import { useCompanionTimers } from "./useCompanionTimers";
 import { useCompanionBrain, type BrainEvent, type BubbleAction } from "@/hooks/useCompanionBrain";
 import { isBuildActive, useCompanionBuild, type BuildAttention } from "@/hooks/useCompanionBuild";
+import { couldBeAnswer, useMisheard } from "@/hooks/useMisheard";
 import { useModelQuestion } from "@/hooks/useModelQuestion";
 import { useOwnSpeech } from "@/hooks/useOwnSpeech";
 import { useVoice } from "@/hooks/useVoice";
@@ -376,6 +377,7 @@ export default function CompanionPage() {
   const approvalSinceRef = useRef({ id: "", at: 0 });
   const approvalId = build?.approval?.callId ?? "";
   if (approvalSinceRef.current.id !== approvalId) approvalSinceRef.current = { id: approvalId, at: Date.now() };
+  const [misheard, heardWrong] = useMisheard(approvalId);
   /** True when `text` was an answer to that. */
   const answered = (text: string, saidAt = Date.now()): boolean => {
     const approval = build?.approval;
@@ -433,7 +435,13 @@ export default function CompanionPage() {
     },
     // Empty updates just mean "capture ended"; keep the last text out of the draft entirely.
     (text) => text && setInterim(text),
-    (text) => modelQuestion.isAnswer(text) || (!!(build?.approval || agentWaiting) && approvalAnswer(text, false) !== null),
+    (text) => {
+      if ((build?.approval || agentWaiting) && approvalAnswer(text, false) !== null) return true;
+      if (modelQuestion.overheard(text)) return true;
+      heardWrong(text);
+      if (agentWaiting && couldBeAnswer(text)) bridge?.misheardForAgent?.(agentWaiting.id, couldBeAnswer(text));
+      return false;
+    },
   );
   voiceRef.current = { pause: pauseVoiceCapture, resume: resumeWakeWord };
   // Marven's window tests the microphone. Afterwards it may be allowed again.
@@ -644,6 +652,7 @@ export default function CompanionPage() {
             }}
             modelQuestion={modelQuestion}
             canSay={wakeEnabled}
+            misheard={misheard}
             onStop={() => {
               stopAnswer();
               modelQuestion.cancel();

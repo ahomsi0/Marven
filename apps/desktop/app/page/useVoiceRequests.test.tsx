@@ -258,7 +258,9 @@ describe("which model", () => {
     expect([question.question, log]).toEqual([null, []]);
     await speak("tell me a joke");
     await speak("Mistral please");
-    expect(question.question!.missed).toBe(true);
+    expect(question.question!.missed).toBe("Mistral please");
+    await speak("...");
+    expect(question.question!.text).toBe("tell me a joke");
     await speak("what is the weather like in Paris today");
     expect(log).toEqual(["box: talk: tell me a joke"]);
     expect(question.question!.text).toBe("what is the weather like in Paris today");
