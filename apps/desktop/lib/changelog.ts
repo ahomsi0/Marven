@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.39.1",
+    items: [
+      { tag: "fix", label: "Marven answers only when you call him, not whenever somebody talks" },
+      { tag: "new", label: "Add several wake words of your own, in Settings → Voice" },
+      { tag: "fix", label: "What you say goes to Chats or Agents, whichever it is for, and \"build me a website\" gets its own project folder" },
+      { tag: "fix", label: "The microphone list shows the names of your microphones" },
+    ],
+  },
+  {
     version: "2.39.0",
     items: [
       { tag: "new", label: "Choose which microphone Marven and Mini Me use, in Settings → Voice" },
