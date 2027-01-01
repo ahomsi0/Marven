@@ -203,10 +203,10 @@ const lightTheme = EditorView.theme(
       color: "var(--m-text-muted)",
     },
     ".cm-selectionBackground, ::selection": {
-      backgroundColor: "rgba(209, 154, 102, 0.20)",
+      backgroundColor: "rgba(var(--m-highlight), 0.20)",
     },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
-      backgroundColor: "rgba(209, 154, 102, 0.28)",
+      backgroundColor: "rgba(var(--m-highlight), 0.28)",
     },
     ".cm-cursor": {
       borderLeftColor: "#1f1f1f",

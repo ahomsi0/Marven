@@ -33,8 +33,8 @@ export const MARVEN_THEMES: Record<"dark" | "midnight" | "aurora", TerminalTheme
     name: "Marven Dark",
     kind: "dark",
     colors: {
-      background: "#1a1a1a", foreground: "#d4d4d4", cursor: "#d4d4d4", cursorAccent: "#1a1a1a",
-      selectionBackground: "rgba(209,154,102,0.3)",
+      background: "#181818", foreground: "#e4e4e4", cursor: "#e4e4e4", cursorAccent: "#181818",
+      selectionBackground: "rgba(106,166,248,0.3)",
       black: "#3a3a3a", red: "#e06c75", green: "#98c379", yellow: "#e5c07b",
       blue: "#61afef", magenta: "#c678dd", cyan: "#56b6c2", white: "#d4d4d4",
       brightBlack: "#6b6b6b", brightRed: "#ef8891", brightGreen: "#b0d98f", brightYellow: "#f0d197",

@@ -500,8 +500,8 @@ function agentInPage(req) {
     host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
     const root = host.attachShadow({ mode: 'closed' });
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;box-sizing:border-box;pointer-events:none;border:2px solid #d19a66;border-radius:4px;'
-      + 'box-shadow:0 0 0 4px rgba(209,154,102,0.25);'
+    box.style.cssText = 'position:fixed;box-sizing:border-box;pointer-events:none;border:2px solid #6aa6f8;border-radius:4px;'
+      + 'box-shadow:0 0 0 4px rgba(106,166,248,0.25);'
       + `left:${r.left - 3}px;top:${r.top - 3}px;width:${r.width + 6}px;height:${r.height + 6}px;`;
     root.appendChild(box);
     (document.body || document.documentElement).appendChild(host);

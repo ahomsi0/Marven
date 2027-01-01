@@ -345,6 +345,8 @@ const ar: Shape<typeof en> = {
     noModels: "لا توجد نماذج متاحة",
     loadingModels: "جارٍ تحميل النماذج…",
     repliedBy: "ردّ بواسطة {{provider}} · {{model}}",
+    readAloud: "قراءة بصوت عالٍ",
+    stopReading: "إيقاف القراءة",
     moreActions: "إجراءات أخرى",
     branch: "تفريع من هنا",
     branchName: "{{name}} (فرع)",

@@ -343,6 +343,8 @@ const en = {
     noModels: "No models available",
     loadingModels: "Loading models…",
     repliedBy: "Replied by {{provider}} · {{model}}",
+    readAloud: "Read aloud",
+    stopReading: "Stop reading",
     moreActions: "More actions",
     branch: "Branch from here",
     branchName: "{{name}} (branch)",

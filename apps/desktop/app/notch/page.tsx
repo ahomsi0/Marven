@@ -92,14 +92,14 @@ export default function NotchPage() {
         .notch-pill::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 10px,#000 10.5px)}
         .notch-pill::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 10px,#000 10.5px)}
         .notch-row{display:flex;align-items:center;gap:8px;height:28px}
-        .notch-dot{width:7px;height:7px;border-radius:50%;background:var(--m-accent,#d19a66);flex:none}
+        .notch-dot{width:7px;height:7px;border-radius:50%;background:var(--m-accent,#6aa6f8);flex:none}
         .notch-dot.pulse{animation:notch-pulse 1.2s ease-in-out infinite}
         .notch-dot.error{background:#e24b4a}
         .notch-label{font-size:12px;color:#b4b2a9;flex:1;white-space:nowrap}
         .notch-line{font-size:12.5px;line-height:18px;color:#f1efe8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:10px}
         .notch-line.quote{color:#d3d1c7}
         .notch-wave{display:inline-flex;align-items:center;gap:2px;height:16px}
-        .notch-wave span{width:3px;height:100%;border-radius:2px;background:var(--m-accent,#d19a66);animation:notch-wave .9s ease-in-out infinite;transform-origin:center}
+        .notch-wave span{width:3px;height:100%;border-radius:2px;background:var(--m-accent,#6aa6f8);animation:notch-wave .9s ease-in-out infinite;transform-origin:center}
         .notch-dots{display:inline-flex;gap:4px}
         .notch-dots span{width:4px;height:4px;border-radius:50%;background:#b4b2a9;animation:notch-blink 1s ease-in-out infinite}
         .notch-stop{display:none;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:0;background:#2c2c2a;color:#f1efe8;font-size:12px;line-height:1;cursor:pointer;padding:0}
