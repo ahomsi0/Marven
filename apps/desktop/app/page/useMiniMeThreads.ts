@@ -21,6 +21,7 @@ interface MiniMeThreadsArgs {
   ready: boolean;
   conversationsRef: MutableRefObject<Conversation[]>;
   setConversations: Setter<Conversation[]>;
+  activeConversationId: string | null;
   foldersRef: MutableRefObject<ConversationFolder[]>;
   setFolders: Setter<ConversationFolder[]>;
   /** Chats a reply is on its way to. */
@@ -51,10 +52,20 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
     args.setConversations(apply);
   }
 
+  // One the user opens is theirs from then on, and can be the one shown at launch.
+  const { activeConversationId, setConversations } = args;
+  useEffect(() => {
+    if (!conversationsRef.current.some((c) => c.id === activeConversationId && c.origin)) return;
+    setConversations((list) => list.map((c) => (c.id === activeConversationId ? { ...c, origin: undefined } : c)));
+  }, [activeConversationId, conversationsRef, setConversations]);
+
   /** His folder in the sidebar, made once: if the user deletes it, new ones go without. */
   function folderId(taken: Taken): string | null {
     const his = foldersRef.current.find((f) => f.id === taken.folder) ?? foldersRef.current.find((f) => f.origin === "mini-me");
-    if (his) return his.id;
+    if (his) {
+      taken.folder = his.id;
+      return his.id;
+    }
     if (taken.folder) return null;
     const folder: ConversationFolder = { ...createConversationFolder(i18n.t("sidebar.miniMe")), origin: "mini-me" };
     taken.folder = folder.id;
@@ -87,15 +98,16 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
   const touched = (c: Conversation, opened: boolean): Conversation =>
     ({ ...c, updatedAt: new Date().toISOString(), ...(opened ? { origin: undefined } : {}) });
 
-  // Both take the whole thread or chat. A conversation that is there gets only
-  // what hasn't been taken before, so nothing the user removed or asked again
-  // returns; so does a new one, unless the user opens it and expects everything.
+  // Both get the whole thread or chat, and the part not taken before. A
+  // conversation that is there gets only that part, so nothing the user removed
+  // or asked again returns; so does a new one, unless the user opens it and
+  // expects everything.
 
   /** Adds a project's messages to the agent conversation on its folder, or to a new one. Null: not now. */
-  function takeSite(root: string, all: ThreadMessage[], taken: Taken, opened = false): string | null {
+  function takeSite(root: string, all: ThreadMessage[], fresh: ThreadMessage[], taken: Taken, opened = false): string | null {
     const onIt = conversationsRef.current.filter((c) => c.mode === "agent" && sameRoot(c.workspaceRoot, root));
     const existing = onIt.findLast((c) => agentMessagesByConvRef.current.get(c.id)?.some((m) => all.some((a) => a.id === m.id))) ?? onIt.at(-1);
-    const incoming = opened && !existing ? all : notTaken(all, lastTaken(all, taken));
+    const incoming = opened && !existing ? all : fresh;
     const loaded = !!existing && lastAgentConvIdRef.current === existing.id;
     if (loaded && agentRunningRef.current) return null;
     const have = existing ? agentMessagesByConvRef.current.get(existing.id) ?? [] : [];
@@ -128,9 +140,9 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
   }
 
   /** Adds messages to the chat they belong to, or to a new one. Null: not now. */
-  function takeChat(chatId: string, all: FromMiniMe[], taken: Taken, opened = false): string | null {
+  function takeChat(chatId: string, all: FromMiniMe[], fresh: FromMiniMe[], taken: Taken, opened = false): string | null {
     const existing = conversationsRef.current.find((c) => c.id === taken.into[chatId]);
-    const incoming = opened && !existing ? all : notTaken(all, lastTaken(all, taken));
+    const incoming = opened && !existing ? all : fresh;
     if (existing && loadingRef.current.has(existing.id)) return opened ? existing.id : null;
     const add = (c: Conversation): Conversation => ({
       ...c,
@@ -162,7 +174,7 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
     const finished = startedRef.current ? answered : <T,>(messages: T[]) => messages;
     const due = (() => {
       const { last } = loadTaken(localStorage);
-      return Object.entries(readThreads(localStorage)).filter(([root, t]) => notTaken(finished(t.messages), last[root]).length > 0);
+      return Object.entries(readThreads(localStorage)).filter(([root, t]) => finished(notTaken(t.messages, last[root])).length > 0);
     })();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const electron = (window as any).marvenElectron;
@@ -170,18 +182,21 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
 
     const taken = loadTaken(localStorage);
     due.forEach(([root, { messages }], i) => {
-      const all = finished(messages);
+      const fresh = finished(notTaken(messages, taken.last[root]));
       // A folder that is gone has nothing to open.
-      if (!folders[i] || !notTaken(all, taken.last[root]).length || mayComeBack(root, taken)) return;
-      const convId = takeSite(folders[i], all, taken);
+      if (!folders[i] || !fresh.length || mayComeBack(root, taken)) return;
+      const convId = takeSite(folders[i], messages, fresh, taken);
       if (!convId) return;
-      taken.last[root] = all[all.length - 1].id;
+      missingSinceRef.current.delete(root);
+      taken.last[root] = fresh[fresh.length - 1].id;
       taken.into[root] = convId;
     });
     const chats = loadChats(localStorage);
     for (const { id, messages } of chats) {
-      if (!notTaken(messages, taken.last[id]).length || mayComeBack(id, taken)) continue;
-      if (takeChat(id, messages, taken)) taken.last[id] = messages[messages.length - 1].id;
+      const fresh = notTaken(messages, taken.last[id]);
+      if (!fresh.length || mayComeBack(id, taken) || !takeChat(id, messages, fresh, taken)) continue;
+      missingSinceRef.current.delete(id);
+      taken.last[id] = fresh[fresh.length - 1].id;
     }
     const known = new Set([...Object.keys(readThreads(localStorage)), ...chats.map((c) => c.id)]);
     const only = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).filter(([key]) => known.has(key)));
@@ -225,7 +240,7 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
     /** The conversation on a project he built, with everything in `messages`. */
     openSite(root: string, messages: ThreadMessage[]): string | null {
       const taken = loadTaken(localStorage);
-      const id = takeSite(root, messages, taken, true);
+      const id = takeSite(root, messages, notTaken(messages, lastTaken(messages, taken)), taken, true);
       saveTaken(localStorage, taken);
       return id;
     },
@@ -234,7 +249,8 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
       const chatId = chatIdOf(messages[0]?.id);
       if (!chatId) return null;
       const taken = loadTaken(localStorage);
-      const id = takeChat(chatId, messages as ThreadMessage[], taken, true);
+      const all = messages as ThreadMessage[];
+      const id = takeChat(chatId, all, notTaken(all, lastTaken(all, taken)), taken, true);
       if (id && !loadingRef.current.has(id)) taken.last[chatId] = messages[messages.length - 1].id!;
       saveTaken(localStorage, taken);
       return id;

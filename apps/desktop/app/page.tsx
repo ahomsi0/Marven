@@ -559,6 +559,7 @@ export default function Home() {
     ready: conversationsReady,
     conversationsRef,
     setConversations,
+    activeConversationId,
     foldersRef,
     setFolders,
     loadingConvIds,

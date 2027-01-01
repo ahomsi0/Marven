@@ -18,7 +18,7 @@ let api: ReturnType<typeof useMiniMeThreads>;
 let threads: Map<string, AgentMessage[]>, shown: { current: string | null }, stream: AgentMessage[];
 let gone: string[];
 
-function Page({ running = false, loading = [] as string[] }) {
+function Page({ running = false, loading = [] as string[], active = null as string | null }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [folderState, setFolders] = useState<ConversationFolder[]>([]);
   [list, setList, folders, setFolderList] = [conversations, setConversations, folderState, setFolders];
@@ -29,7 +29,7 @@ function Page({ running = false, loading = [] as string[] }) {
   const loadingConvIds = useRef(new Set<string>());
   if ([...loadingConvIds.current].join() !== loadingKey) loadingConvIds.current = new Set(loading);
   api = useMiniMeThreads({
-    ready: true, conversationsRef, setConversations, foldersRef, setFolders, loadingConvIds: loadingConvIds.current,
+    ready: true, conversationsRef, setConversations, activeConversationId: active, foldersRef, setFolders, loadingConvIds: loadingConvIds.current,
     cache: { agentMessagesByConvRef: useRef(threads), lastAgentConvIdRef: shown },
     agentRunningRef, agentStreamIsRunning: running, agentStreamUpdateMessages: (change) => { stream = change(stream); },
   });
@@ -180,6 +180,44 @@ it("goes on in the one Undo brings back", async () => {
   expect(list.map((c) => texts(c.messages))).toEqual([["One", "1", "Two", "2"]]);
 });
 
+it("waits for Undo each time a chat is deleted", async () => {
+  await show();
+  await talk("minime-chat-a", "One", "1");
+  vi.useFakeTimers();
+  await remove(list[0].id);
+  await talk("minime-chat-a", "One", "1", "Two", "2");
+  await later(31_000);
+  await remove(list[0].id);
+  await talk("minime-chat-a", "One", "1", "Two", "2", "Three", "3");
+  await later(5_000);
+  expect(list).toEqual([]);
+  await later(31_000);
+  expect(list.map((c) => texts(c.messages))).toEqual([["Three", "3"]]);
+});
+
+it("doesn't start over after a launch in the middle of a change", async () => {
+  for (const [role, content] of [["user", "Build"], ["assistant", "Done"], ["user", "Make it red"]] as const) {
+    appendThread(localStorage, ROOT, [{ role, content }]);
+  }
+  await show();
+  expect(threads.get(list[0].id)).toHaveLength(3);
+  vi.useFakeTimers();
+  await remove(list[0].id);
+  await told(THREADS_KEY);
+  await later(60_000);
+  expect(list).toEqual([]);
+  await build(["assistant", "Now red"]);
+  await later(31_000);
+  expect(texts(threads.get(list[0].id))).toEqual(["Now red"]);
+});
+
+it("counts as the user's once they open it in the sidebar", async () => {
+  await show();
+  await talk("minime-chat-a", "One", "1");
+  await show({ active: list[0].id });
+  expect(list[0].origin).toBeUndefined();
+});
+
 it("leaves an answer the user asked for again as it is", async () => {
   await show();
   await talk("minime-chat-a", "One", "1");
@@ -206,6 +244,9 @@ it("uses his folder from a restored backup", async () => {
   await talk("minime-chat-a", "One", "1");
   expect(folders).toHaveLength(1);
   expect(list[0].folderId).toBe("restored");
+  await act(async () => setFolderList([]));
+  await talk("minime-chat-b", "Two", "2");
+  expect(folders).toEqual([]);
 });
 
 it("goes without a folder once the user has deleted his", async () => {
