@@ -103,10 +103,23 @@ it("puts it back while another agent is shown, without touching that one", async
   expect(page.stream.messages).toEqual(before);
 });
 
-it("does nothing when the words are the same", async () => {
-  await edit("1", " first\n");
+it("leaves replies and empty edits alone, and sends the same words again", async () => {
   await edit("2", "not mine to edit");
+  await edit("1", "  ");
   expect([page.stream.messages, requests, notices]).toEqual([before, [], []]);
+  await edit("3", "second");
+  expect(page.stream.messages.map((m) => m.content)).toEqual(["first", "done", "second", ""]);
+  expect(requests).toHaveLength(1);
+});
+
+it("keeps what was sent after the edit, and its run, when that is undone", async () => {
+  await edit("3", "other");
+  await act(async () => page.stream.stop());
+  await act(async () => { void page.stream.send("follow-up"); });
+  await undo();
+  expect(page.stream.messages.slice(0, 4)).toEqual(before);
+  expect(page.stream.messages.slice(4).map((m) => m.content)).toEqual(["follow-up", ""]);
+  expect([page.stream.isRunning, requests[1].signal.aborted]).toEqual([true, false]);
 });
 
 it("clears the thread, and Undo keeps what was said since", async () => {

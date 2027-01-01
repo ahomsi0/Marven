@@ -40,6 +40,14 @@ export function useCompanionTimers(onEnded: (timer: CompanionTimer) => void) {
     return () => clearInterval(id);
   }, [ticking]);
 
+  // And once at the next end: a hidden page's interval slows to once a minute.
+  const nextEnd = ticking ? Math.min(...running.map((t) => t.endsAt)) : 0;
+  useEffect(() => {
+    if (!nextEnd) return;
+    const id = setTimeout(() => setNow(Date.now()), Math.min(Math.max(0, nextEnd - Date.now()) + 5, 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [nextEnd]);
+
   const endedIds = ended.map((t) => t.id).join(" ");
   useEffect(() => {
     for (const timer of timersRef.current) {

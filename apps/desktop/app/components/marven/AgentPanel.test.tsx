@@ -32,7 +32,7 @@ const thread: AgentMessage[] = [
 const marks = () => box.querySelectorAll("svg .marven-ring").length;
 const moving = () => box.querySelectorAll(".marven-thinking").length;
 
-it("resends an edited message, and only closes one that wasn't changed", async () => {
+it("resends a message from its editor, changed or not", async () => {
   // Lasts as long as the agent works, which must not keep the field open.
   const onEditUserMessage = vi.fn(() => new Promise<void>(() => {}));
   show(thread, { onEditUserMessage });
@@ -40,7 +40,7 @@ it("resends an edited message, and only closes one that wasn't changed", async (
   const field = () => box.querySelector<HTMLTextAreaElement>('textarea[aria-label="Edit message"]');
   await act(async () => press(field()!, "Enter"));
   expect(field()).toBeNull();
-  expect(onEditUserMessage).not.toHaveBeenCalled();
+  expect(onEditUserMessage).toHaveBeenLastCalledWith("u1", "add a page");
 
   act(() => buttons("Edit message")[0].click());
   act(() => {
@@ -48,7 +48,7 @@ it("resends an edited message, and only closes one that wasn't changed", async (
     field()!.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => press(field()!, "Enter"));
-  expect(onEditUserMessage).toHaveBeenCalledExactlyOnceWith("u1", "add two pages");
+  expect(onEditUserMessage).toHaveBeenLastCalledWith("u1", "add two pages");
   expect(field()).toBeNull();
 });
 

@@ -152,14 +152,13 @@ describe("a reply that fails", () => {
   });
 });
 
-it("doesn't send an edit that changed nothing, but does send a retry", async () => {
+it("sends an edit again, changed or not, and a retry", async () => {
   const messages = [{ id: "u", role: "user", content: "hello" }, { id: "a", role: "assistant", content: "hi" }];
   open = { id: "c", name: "c", messages } as unknown as Conversation;
   act(() => root.render(createElement(Harness)));
   open = null;
-  await run(() => chat.handleEditMessage("u", "hello\n"));
-  expect(sent).toEqual([]);
+  await run(() => chat.handleEditMessage("u", "hello"));
   await run(() => chat.handleRetryMessage("a"));
   await run(() => chat.handleEditMessage("u", "hello there"));
-  expect(sent.map((s) => s.body!.messages!.at(-1)!.content)).toEqual(["hello", "hello there"]);
+  expect(sent.map((s) => s.body!.messages!.at(-1)!.content)).toEqual(["hello", "hello", "hello there"]);
 });

@@ -58,7 +58,7 @@ export function useAgentThread({ activeConversationId, activeConversationIdRef, 
     showUndo(i18n.t("cleared.agent"), () => bringBack(convId, usage, (current) => [...cleared, ...current]));
   }
 
-  /** Sends a message again with other words; it and what came after it can be brought back. */
+  /** Sends a message again, usually with other words; it and what came after it can be brought back. */
   async function editAgentMessage(messageId: string, newContent: string) {
     const convId = activeConversationId;
     if (!convId || stream.isRunning) return;
@@ -67,18 +67,30 @@ export function useAgentThread({ activeConversationId, activeConversationIdRef, 
     const msg = before[idx];
     if (msg?.role !== "user") return;
     const trimmed = newContent.trim();
-    if (!trimmed || trimmed === msg.content.trim()) return;
+    if (!trimmed) return;
     const usage = usageOf(convId);
     const nextMessages = before.slice(0, idx);
     agentMessagesByConvRef.current.set(convId, nextMessages);
     stream.loadMessages(nextMessages);
     resetUsage(convId);
+    const known = new Set(before.map((m) => m.id));
+    // What the user has sent after the edited message since.
+    const followUpAt = (thread: AgentMessage[]) => {
+      const sent = thread.filter((m) => m.role === "user" && !known.has(m.id));
+      // Shortening a long thread may have dropped the edited message itself.
+      const next = sent[0]?.content === trimmed ? sent[1] : sent[0];
+      return next ? thread.indexOf(next) : -1;
+    };
     showUndo(i18n.t("undo.agentEdit"), () => {
-      if (lastAgentConvIdRef.current === convId) {
+      const followedUp = followUpAt(agentMessagesByConvRef.current.get(convId) ?? []) !== -1;
+      if (!followedUp && lastAgentConvIdRef.current === convId) {
         stream.stop();
         stream.clearMessages(); // and the new run's error
       }
-      bringBack(convId, usage, () => before);
+      bringBack(convId, usage, (current) => {
+        const at = followUpAt(current);
+        return at === -1 ? before : [...before, ...current.slice(at)];
+      });
     });
     // Pass the truncated thread explicitly — the load above hasn't rendered
     // yet, so send must not build (or condense) the turn from the old thread.

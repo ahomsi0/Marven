@@ -71,6 +71,15 @@ export function SpeechBubble(props: Props) {
   // the user is typing or talking, so a timer can't take their words away.
   const onlyTimer = idle && timers.ended.length > 0 && !draft && !listening;
   const running = build?.phase === "preparing" || build?.phase === "running";
+  // Near the top of the screen the box is short: the buttons scroll with the
+  // text then, or there would be hardly any room left to read it.
+  const buttonsScroll = props.maxHeight < SHORT_BOX && !build?.approval;
+  const buttons = (
+    <>
+      {build && <BuildButtons view={build} handlers={props.buildHandlers} />}
+      {answering && <AnswerButtons reply={reply} busy={busy} speaking={props.speaking} handlers={props.answerHandlers} onClose={onClose} />}
+    </>
+  );
 
   return (
     <div
@@ -101,7 +110,7 @@ export function SpeechBubble(props: Props) {
         ))}
         {build && <BuildBody view={build} />}
         {answering && behind && (
-          <BoxCard title={buildTitle(behind)} action={<button type="button" onClick={props.onShowBuild} className={cardButton}>{t("companion.box.show")}</button>} />
+          <BoxCard title={buildTitle(behind)} action={busy ? undefined : <button type="button" onClick={props.onShowBuild} className={cardButton}>{t("companion.box.show")}</button>} />
         )}
         {answering && reply?.text && (
           <p dir="auto" aria-live="polite" aria-busy={busy} className="whitespace-pre-wrap break-words">{plainSummary(reply.text)}</p>
@@ -109,9 +118,9 @@ export function SpeechBubble(props: Props) {
         {idle && !onlyTimer && (
           <IdleView agentWaiting={props.agentWaiting} timers={timers.running} now={timers.now} canPreview={props.canPreview} handlers={props.idleHandlers} />
         )}
+        {buttonsScroll && buttons}
       </div>
-      {build && <BuildButtons view={build} handlers={props.buildHandlers} />}
-      {answering && <AnswerButtons reply={reply} busy={busy} speaking={props.speaking} handlers={props.answerHandlers} onClose={onClose} />}
+      {!buttonsScroll && buttons}
       {!onlyTimer && !build?.approval && (
         <form
           className="on-raised mt-2.5 flex shrink-0 items-center gap-1 rounded-xl border border-transparent bg-[var(--m-surface-2)] p-1 ps-3 transition-colors focus-within:border-[var(--m-accent)]"
@@ -151,6 +160,9 @@ export function SpeechBubble(props: Props) {
     </div>
   );
 }
+
+/** A box shorter than this (px) scrolls its buttons too. */
+const SHORT_BOX = 230;
 
 const roundButton =
   "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--m-accent)] text-[var(--m-bg)] transition hover:opacity-90 active:scale-95 disabled:bg-[var(--m-surface-3)] disabled:text-[var(--m-text-faint)]";

@@ -180,14 +180,19 @@ export function extractLiveUrl(text: string): string | null {
   }
 }
 
-/** A model's text as plain text for his box (no markdown marks). */
+// A fenced block (the last one may still be streaming in), or `inline code`.
+const CODE = /^[ \t]*```[^\n]*(?:\n[\s\S]*?(?:^[ \t]*```[ \t]*$|(?![\s\S]))|$)|`([^`\n]+)`/gm;
+
+/** A model's text as plain text for his box: no markdown marks, and code as it was written. */
 export function plainSummary(text: string): string {
+  const code: string[] = [];
   return text
-    .replace(/^\s*```.*$/gm, "")
+    .replace(/\0/g, "")
+    .replace(CODE, (block: string, inline?: string) => `\0${code.push(inline ?? block.replace(/^[ \t]*```.*\n?/gm, "").trimEnd()) - 1}\0`)
     .replace(/^#{1,6}\s+/gm, "")
-    .replace(/\*\*|__/g, "")
-    .replace(/`/g, "")
+    .replace(/\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*/g, "$1")
     .replace(/\n\s*\n+/g, "\n")
+    .replace(/\0(\d+)\0/g, (_, n: string) => code[Number(n)])
     .trim();
 }
 

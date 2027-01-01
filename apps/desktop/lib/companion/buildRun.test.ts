@@ -170,6 +170,14 @@ describe("plainSummary", () => {
   it("drops markdown decoration and blank lines (the bubble is small)", () => {
     expect(plainSummary("## Done\n\n\n\nI made **index.html** with `styles.css`.\n")).toBe("Done\nI made index.html with styles.css.");
     expect(plainSummary("Run this:\n\n```sh\nnpm test\n```\n")).toBe("Run this:\nnpm test");
+    expect(plainSummary("Open **`index.html`** now")).toBe("Open index.html now");
+  });
+
+  it("shows code as it was written, also while it is still coming in", () => {
+    const code = "# set up\n\ndef __init__(self, **kwargs):\n    self.x = 2 ** 3  # `raw`";
+    expect(plainSummary(`In \`__init__.py\`:\n\n\`\`\`py\n${code}\n\`\`\`\n\nIt reads \`src/**/*.ts\`.`)).toBe(`In __init__.py:\n${code}\nIt reads src/**/*.ts.`);
+    expect(plainSummary("\`\`\`py\nx = **y")).toBe("x = **y");
+    expect(plainSummary("Pass **a and **b, 2 ** 3, lib/**/*.ts")).toBe("Pass **a and **b, 2 ** 3, lib/**/*.ts");
   });
 });
 

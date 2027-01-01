@@ -151,6 +151,19 @@ describe("answers", () => {
     expect(box.textContent).toContain("Once upon a time.");
   });
 
+  it("keep their buttons in the scrolling part when the box is short", async () => {
+    await mount();
+    await pressHim();
+    await ask("Tell me a story");
+    reply.write("Once upon a time.");
+    reply.end();
+    await wait();
+    const inScroll = () => !!button("Copy")!.closest(".marven-scroll");
+    expect(inScroll()).toBe(false);
+    act(() => on.position({ boxSpace: 184 }));
+    expect(inScroll()).toBe(true);
+  });
+
   it("end with Stop, keeping what has arrived", async () => {
     await mount();
     await pressHim();
@@ -201,6 +214,16 @@ describe("timers", () => {
     await click("Done");
     expect(box.textContent).not.toContain("Time's up");
     expect(loadTimers(localStorage)).toEqual([]);
+  });
+
+  it("end on time in a hidden page, where repeating timers are slowed down", async () => {
+    await mount();
+    await pressHim();
+    await click("Timer");
+    vi.spyOn(globalThis, "setInterval").mockReturnValue(0 as never);
+    await click("5 min");
+    await wait(5 * 60_000 + 10);
+    expect(box.textContent).toContain("Time's up");
   });
 
   it("leave the field alone when one ends while the user is typing", async () => {
@@ -309,6 +332,7 @@ describe("builds", () => {
     expect(button("Show preview")).toBeTruthy();
     expect(button("Open in Marven")).toBeTruthy();
     await ask("thanks, what else can you do?");
+    expect(button("Show")).toBeUndefined(); // it would throw the answer away
     await click("Close");
     await pressHim();
     expect(box.textContent).not.toContain("tip calculator is ready");

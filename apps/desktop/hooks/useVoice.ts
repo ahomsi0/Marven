@@ -129,6 +129,14 @@ export function useVoice(
   const onCommandRef   = useRef(onCommand);           onCommandRef.current   = onCommand;
   const onWakeRef      = useRef(onWakeWordDetected);  onWakeRef.current      = onWakeWordDetected;
   const onInterimRef   = useRef(onInterimTranscript); onInterimRef.current   = onInterimTranscript;
+  // Words being heard are shown in the message box. It is only emptied of those:
+  // voice stopping (also for Read aloud) must not take what the user typed.
+  const interimShownRef = useRef(false);
+  function showInterim(text: string) {
+    if (!text && !interimShownRef.current) return;
+    interimShownRef.current = !!text;
+    onInterimRef.current?.(text);
+  }
   const customWakePhraseRef = useRef<string>("");
   // Prevent double-firing: ignore commands sent within 2.5 s of the last one
   const lastCommandTimeRef = useRef<number>(0);
@@ -260,7 +268,7 @@ export function useVoice(
       setWakeWordOn(false);
     }
     setVoiceState("idle");
-    onInterimRef.current?.("");
+    showInterim("");
   }
 
   // The mic going away (unplugged, another app took it) ends its track. Stop
@@ -409,7 +417,7 @@ export function useVoice(
           if (wakeSessionRef.current !== session || !follow) return;
           if (error) { setVoiceError(error); return; }
           follow.text = joinTranscripts(follow.text, text, piece.overlapped);
-          onInterimRef.current?.(follow.text || "Listening...");
+          showInterim(follow.text || "Listening...");
           return;
         }
         // Whisper/Groq uses `prompt` as a vocabulary / style prior. Listing
@@ -431,7 +439,7 @@ export function useVoice(
         setLastHeard(wake.custom ? customPhrase : "Hey Marven");
         onWakeRef.current?.();
         setVoiceState("command-listening");
-        onInterimRef.current?.(wake.command || "Listening...");
+        showInterim(wake.command || "Listening...");
         follow = {
           text: wake.command,
           overlappedNext: false,
@@ -449,7 +457,7 @@ export function useVoice(
         // The wake phrase may be repeated inside the command ("hey marven, hey marven open…").
         const again = findWake(heard, customWakePhraseRef.current.trim());
         const cmd = (again ? again.command : heard).trim();
-        onInterimRef.current?.("");
+        showInterim("");
         setVoiceState(wakeActiveRef.current ? "wake-listening" : "idle");
         if (cmd.length > 1) {
           setLastHeard(cmd);
@@ -559,7 +567,7 @@ export function useVoice(
     cmdActiveRef.current = true;
     cmdChunksRef.current = [];
     setVoiceState("command-listening");
-    onInterimRef.current?.("Listening...");
+    showInterim("Listening...");
 
     // Manual listening (the mic button). After "Hey Marven" the wake listener
     // records the command itself on its open stream.
@@ -591,7 +599,7 @@ export function useVoice(
 
         const blob = new Blob(cmdChunksRef.current, { type: mr.mimeType || "audio/webm" });
         cmdChunksRef.current = [];
-        onInterimRef.current?.("");
+        showInterim("");
 
         setTranscribing(true);
         const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current)
@@ -674,7 +682,7 @@ export function useVoice(
   }
   function disableWakeWord() {
     wakeEnabledRef.current = false; setWakeEnabled(false);
-    stopWakeListener(); stopCommandCapture(); onInterimRef.current?.(""); setVoiceState("idle");
+    stopWakeListener(); stopCommandCapture(); showInterim(""); setVoiceState("idle");
   }
   function toggleWakeWord() { wakeEnabledRef.current ? disableWakeWord() : enableWakeWord(); }
 
@@ -682,7 +690,7 @@ export function useVoice(
     warmLocalModel();
     onWakeRef.current?.();
     if (cmdActiveRef.current) {
-      stopCommandCapture(); onInterimRef.current?.("");
+      stopCommandCapture(); showInterim("");
       setVoiceState(wakeEnabledRef.current ? "wake-listening" : "idle");
       if (wakeEnabledRef.current) startWakeListener();
     } else { stopWakeListener(); startCommandCapture(); }
@@ -711,7 +719,7 @@ export function useVoice(
   function pauseVoiceCapture() {
     pausedRef.current = true;
     holdRef.current = false;
-    stopWakeListener(); stopCommandCapture(); onInterimRef.current?.(""); setVoiceState("idle");
+    stopWakeListener(); stopCommandCapture(); showInterim(""); setVoiceState("idle");
   }
   function resumeWakeWord() {
     pausedRef.current = false;

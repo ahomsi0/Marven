@@ -228,7 +228,7 @@ export function AgentPanel({
     if (!text || !onEditUserMessage || isRunning) return;
     // Closed first: the call below lasts as long as the agent works.
     setEditingUserId(null);
-    if (text !== msg.content.trim()) void onEditUserMessage(msg.id, text);
+    void onEditUserMessage(msg.id, text);
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {

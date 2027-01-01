@@ -166,11 +166,10 @@ export function Message(props: MessageProps) {
 
   function handleEditSave() {
     const trimmed = editValue.trim();
-    const changed = !!trimmed && trimmed !== message.content.trim();
     // While a reply is coming an edit can't be sent, so it stays in the box.
-    if (changed && disabled) return;
+    if (trimmed && disabled) return;
     setIsEditing(false);
-    if (changed) onEdit?.(trimmed);
+    if (trimmed) onEdit?.(trimmed);
   }
 
   function handleEditCancel() {

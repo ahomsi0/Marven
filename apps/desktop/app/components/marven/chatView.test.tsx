@@ -66,16 +66,16 @@ describe("your own message", () => {
     box.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-  it("is only sent again when it was changed", () => {
+  it("is sent again, changed or not", () => {
     const onEdit = show();
     act(() => button("Edit message")!.click());
     act(() => button("Save & Resend")!.click());
     expect(host.querySelector("textarea")).toBeNull();
-    expect(onEdit).not.toHaveBeenCalled();
+    expect(onEdit).toHaveBeenLastCalledWith("Plan a trip");
     act(() => button("Edit message")!.click());
     type("Plan a longer trip");
     act(() => button("Save & Resend")!.click());
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith("Plan a longer trip");
+    expect(onEdit).toHaveBeenLastCalledWith("Plan a longer trip");
   });
 
   it("can be copied, but not changed, while a reply is coming", () => {
