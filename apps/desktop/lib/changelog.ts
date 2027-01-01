@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.37.0",
+    items: [
+      { tag: "new", label: "Sites Mini Me builds show up in Agents, and your chats with him in Chats, by themselves" },
+      { tag: "imp", label: "The button that hides the sidebar sits in the title bar, apart from Chats and Agents" },
+      { tag: "imp", label: "On Windows, updates install quietly and Marven opens again by itself, from the next update on" },
+    ],
+  },
+  {
     version: "2.36.0",
     items: [
       { tag: "new", label: "A new look everywhere: calmer colours, clearer text, new icons and a flat logo" },
