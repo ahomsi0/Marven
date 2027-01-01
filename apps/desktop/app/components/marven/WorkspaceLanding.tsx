@@ -76,7 +76,7 @@ export function WorkspaceLanding({
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[var(--m-bg)] px-8">
       <div className="mx-auto flex min-h-full w-full max-w-[640px] flex-col justify-center py-12">
-        <MarvenLogo size={44} decorative />
+        <MarvenLogo size={44} decorative className="-ms-1.5" />
         <h1 className="mt-5 text-display font-semibold ltr:tracking-tight text-[var(--m-text)]">{t("landing.title")}</h1>
         <p className="mt-1.5 text-body text-[var(--m-text-muted)]">{t("landing.hint")}</p>
 

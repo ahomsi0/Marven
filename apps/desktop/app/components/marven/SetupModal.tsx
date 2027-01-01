@@ -148,7 +148,7 @@ export function SetupModal({ onSave }: SetupModalProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--m-bg)] p-4">
       <div className="dialog-in flex max-h-full w-full max-w-[480px] flex-col gap-6 overflow-y-auto rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-8 text-[var(--m-text)] shadow-2xl">
         <div className="flex items-center justify-between">
-          <MarvenLogo size={36} decorative thinking={step === "backend" && !servers} />
+          <MarvenLogo size={36} className="-ms-[5px]" decorative thinking={step === "backend" && !servers} />
           {/* How far along this is */}
           <div aria-hidden className="flex gap-1.5">
             {STEPS.map((s) => (

@@ -825,7 +825,7 @@ export function ChatLayout({
                   ref={scroll.ref}
                   aria-label={t("access.conversation")}
                   tabIndex={0}
-                  className={`min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none sm:px-6 ${empty ? "flex flex-col" : ""}`}
+                  className={`min-h-0 flex-1 overflow-y-auto px-2.5 py-5 outline-none [scrollbar-gutter:stable_both-edges] sm:px-[18px] ${empty ? "flex flex-col" : ""}`}
                 >
                   <div className={`mx-auto flex w-full max-w-[760px] flex-col gap-4 ${empty ? "my-auto shrink-0" : ""}`}>
                     {empty && loaded && (
@@ -896,7 +896,7 @@ export function ChatLayout({
                         buttons take, so the conversation doesn't jump when the text arrives. */}
                     {!empty && (
                       <div className={`flex h-6 items-center gap-2.5 ${waiting ? "mb-[73px]" : ""}`}>
-                        <MarvenLogo size={22} decorative thinking={isLoading} />
+                        <MarvenLogo size={22} className="-ms-[3px]" decorative thinking={isLoading} />
                         {waiting && <span className="text-ui text-[var(--m-text-muted)]">{t("chat.thinking")}</span>}
                       </div>
                     )}

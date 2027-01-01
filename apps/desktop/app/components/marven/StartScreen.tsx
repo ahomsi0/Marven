@@ -28,7 +28,7 @@ export function StartScreen({ userName, lastChat, onOpenChat, onExplainFile, onO
   ];
   return (
     <div className="message-in @container">
-      <MarvenLogo size={44} decorative />
+      <MarvenLogo size={44} decorative className="-ms-1.5" />
       <h2 className="mt-4 break-words text-display font-semibold ltr:tracking-tight text-[var(--m-text)]">
         {name ? t("start.greeting", { timeOfDay, name }) : timeOfDay}
       </h2>

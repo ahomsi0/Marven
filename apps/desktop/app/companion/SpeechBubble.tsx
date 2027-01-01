@@ -9,6 +9,7 @@ import { Icon } from "@/app/components/marven/Icons";
 import { IconButton } from "@/app/components/marven/IconButton";
 import type { BrainReply } from "@/hooks/useCompanionBrain";
 import type { BuildView } from "@/hooks/useCompanionBuild";
+import { plainSummary } from "@/lib/companion/buildRun";
 import { BUBBLE_HIT_OUTSET } from "@/lib/companion/hitRects";
 import type { AgentWaiting } from "@/lib/companion/bridge";
 import type { CompanionTimer } from "@/lib/companion/timers";
@@ -92,8 +93,9 @@ export function SpeechBubble(props: Props) {
           />
         )
       )}
-      {/* Wider than its text, so a focus ring or a shifted button isn't cut off. */}
-      <div className="marven-scroll -mx-3 -my-1 min-h-0 space-y-2.5 overflow-y-auto px-3 py-1">
+      {/* Wider than its text, so a focus ring or a shifted button isn't cut off. The
+          scroll bar's 6px are the rest of the end padding. */}
+      <div className="marven-scroll -mx-3 -my-1 min-h-0 space-y-2.5 overflow-y-auto ps-3 pe-1.5 py-1">
         {timers.ended.map((timer) => (
           <TimerCard key={timer.id} timer={timer} onDone={() => props.onTimerDone(timer)} onMore={() => props.onTimerMore(timer)} />
         ))}
@@ -102,7 +104,7 @@ export function SpeechBubble(props: Props) {
           <BoxCard title={buildTitle(behind)} action={<button type="button" onClick={props.onShowBuild} className={cardButton}>{t("companion.box.show")}</button>} />
         )}
         {answering && reply?.text && (
-          <p dir="auto" aria-live="polite" aria-busy={busy} className="whitespace-pre-wrap break-words">{reply.text}</p>
+          <p dir="auto" aria-live="polite" aria-busy={busy} className="whitespace-pre-wrap break-words">{plainSummary(reply.text)}</p>
         )}
         {idle && !onlyTimer && (
           <IdleView agentWaiting={props.agentWaiting} timers={timers.running} now={timers.now} canPreview={props.canPreview} handlers={props.idleHandlers} />

@@ -401,7 +401,7 @@ export function SettingsModal({
   const innerLayout = (
     <div className="flex min-h-0 flex-1 overflow-hidden">
       {renderSidebar()}
-      <div className="min-w-0 flex-1 overflow-y-auto">{renderPageContent()}</div>
+      <div className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">{renderPageContent()}</div>
     </div>
   );
 

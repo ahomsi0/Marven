@@ -278,7 +278,7 @@ export function InputBar({
           onSetActive={setMenuActiveIdx}
         />
       )}
-      <div className="on-raised rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface-2)] transition-colors focus-within:border-[var(--m-text-faint)]">
+      <div className="on-raised rounded-2xl border border-[var(--m-border)] bg-[var(--m-composer)] transition-colors focus-within:border-[var(--m-text-faint)]">
         {/* Hidden file input */}
         <input
           ref={fileInputRef}

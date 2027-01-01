@@ -62,6 +62,7 @@
     --m-sidebar: #121212;
     /* A row in the sidebar under the pointer, or the one that is open. */
     --m-row: var(--m-surface-2);
+    --m-composer: var(--m-surface-2);
     --m-surface-raised: var(--m-surface-2);
     --m-logo: #6aa6f8;
     /* Match markers, selections and scroll bars under the pointer. */
@@ -92,6 +93,7 @@
     --m-link: #1b5fa0;
     --m-sidebar: #f2f2f2;
     --m-row: var(--m-surface-3);
+    --m-composer: var(--m-surface);
     --m-logo: #2f6fd6;
     --m-highlight: 47, 111, 214;
   }

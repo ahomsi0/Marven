@@ -175,7 +175,7 @@ function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; w
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       {/* URL bar */}
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--m-border-subtle)] px-1.5">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--m-border-subtle)] px-1.5">
         <IconButton icon="arrow-clockwise" turns label={t("panels.shared.refresh")} onClick={refresh} />
         <input
           type="text"

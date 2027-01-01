@@ -134,9 +134,10 @@ export function ModelSelector({
         className="flex h-8 min-w-0 max-w-[240px] items-center gap-1.5 overflow-hidden rounded-md px-2 text-ui transition-colors hover:bg-[var(--m-surface-3)]"
       >
         {/* When space is tight both labels truncate, the provider ~4x faster
-            than the model so the model name is the last to go. The button
+            than the model so the model name is the last to go; a narrow
+            message box leaves the provider to the menu. The button
             clips (overflow-hidden) so nothing can spill under the Lite badge. */}
-        <span className={`min-w-0 shrink-[4] truncate text-start ${KIND_TEXT[providerKind(provider)]}`}>{PROVIDER_LABELS[provider]}</span>
+        <span className={`min-w-0 shrink-[4] truncate text-start @max-[440px]:hidden ${KIND_TEXT[providerKind(provider)]}`}>{PROVIDER_LABELS[provider]}</span>
         <span className="min-w-0 truncate text-start font-medium text-[var(--m-text)]">
           {selectedModel ? shortModelName(selectedModel) : "—"}
         </span>

@@ -169,6 +169,7 @@ describe("extractLiveUrl", () => {
 describe("plainSummary", () => {
   it("drops markdown decoration and blank lines (the bubble is small)", () => {
     expect(plainSummary("## Done\n\n\n\nI made **index.html** with `styles.css`.\n")).toBe("Done\nI made index.html with styles.css.");
+    expect(plainSummary("Run this:\n\n```sh\nnpm test\n```\n")).toBe("Run this:\nnpm test");
   });
 });
 

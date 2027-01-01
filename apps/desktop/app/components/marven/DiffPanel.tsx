@@ -197,7 +197,7 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--m-bg)]">
-      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] ps-3 pe-1.5">
+      <header className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] ps-3 pe-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-ui font-medium text-[var(--m-text)]">{t("agent.changes")}</span>
           {turns.length > 0 && (

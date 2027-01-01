@@ -180,9 +180,10 @@ export function extractLiveUrl(text: string): string | null {
   }
 }
 
-/** The Agent's closing message as plain text for the bubble (no markdown marks). */
+/** A model's text as plain text for his box (no markdown marks). */
 export function plainSummary(text: string): string {
   return text
+    .replace(/^\s*```.*$/gm, "")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/\*\*|__/g, "")
     .replace(/`/g, "")

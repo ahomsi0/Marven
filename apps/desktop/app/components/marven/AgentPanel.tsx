@@ -277,12 +277,12 @@ export function AgentPanel({
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       <ReplyAnnouncer messages={messages} busy={isRunning} />
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroll.ref} role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-5 py-6 outline-none">
+      <div ref={scroll.ref} role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-6 outline-none [scrollbar-gutter:stable_both-edges]">
         {/* Centred column, like the chat view: the conversation is the page. */}
         <div className="mx-auto w-full max-w-[760px]">
         {messages.length === 0 && !isRunning && (
           <div className="flex min-h-[50vh] flex-col justify-center">
-            <MarvenLogo size={40} decorative />
+            <MarvenLogo size={40} decorative className="-ms-1.5" />
             <h2 className="mt-4 text-page font-semibold text-[var(--m-text)]">{t("agent.emptyTitle")}</h2>
             <p className="mt-1.5 max-w-[520px] text-body text-[var(--m-text-muted)]">{t("agent.emptyHint")}</p>
             {access === "read-only" && (
@@ -425,7 +425,7 @@ export function AgentPanel({
 
           {(isRunning || finished) && (
             <div className="flex h-6 items-center gap-2.5 text-ui text-[var(--m-text-muted)]">
-              <MarvenLogo size={22} thinking={isRunning && !waiting} decorative />
+              <MarvenLogo size={22} className="-ms-[3px]" thinking={isRunning && !waiting} decorative />
               {isRunning && !waiting && t("panels.agent.running")}
             </div>
           )}
@@ -460,7 +460,7 @@ export function AgentPanel({
         <div className="mx-auto w-full max-w-[760px]">
         {tasks && <AgentTaskList key={conversationId ?? ""} tasks={tasks} running={isRunning} />}
         <div
-          className="on-raised @container relative flex flex-col rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface-2)] transition-colors focus-within:border-[var(--m-text-faint)]"
+          className="on-raised @container relative flex flex-col rounded-2xl border border-[var(--m-border)] bg-[var(--m-composer)] transition-colors focus-within:border-[var(--m-text-faint)]"
           onDrop={async (e) => {
             e.preventDefault();
             const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));

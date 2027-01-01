@@ -53,8 +53,7 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
   );
 }
 
-const TOOL_ICONS: Record<string, IconName> = {
-  __plan__: "list-checks",
+const TOOL_ICONS = {
   update_tasks: "list-checks",
   list_files: "folder",
   read_file: "file-text",
@@ -68,12 +67,21 @@ const TOOL_ICONS: Record<string, IconName> = {
   remember: "bookmark-simple",
   git_diff: "git-diff",
   git_commit: "git-commit",
-};
+  git_status: "git-branch",
+  git_log: "git-branch",
+  git_branch: "git-branch",
+  git_checkout: "git-branch",
+} satisfies Record<string, IconName>;
+
+/** One of Marven's own steps, which have a name in plain words; connectors' tools keep theirs. */
+function isOwnStep(tool: string): tool is keyof typeof TOOL_ICONS {
+  return Object.hasOwn(TOOL_ICONS, tool);
+}
 
 function toolIcon(tool: string): IconName {
-  if (Object.hasOwn(TOOL_ICONS, tool)) return TOOL_ICONS[tool];
+  if (isOwnStep(tool)) return TOOL_ICONS[tool];
+  if (tool === "__plan__") return "list-checks";
   if (tool.startsWith("browser_")) return "globe";
-  if (tool.startsWith("git_")) return "git-branch";
   return "wrench";
 }
 
@@ -159,7 +167,7 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
   };
 
   return (
-    <div className={isWaiting ? "my-1.5 overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)]" : ""}>
+    <div className={isWaiting ? "mx-2 my-1.5 overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)]" : ""}>
       <button
         type="button"
         aria-expanded={canExpand ? expanded : undefined}
@@ -174,9 +182,9 @@ export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
           className={`${browserCallKind ? "min-w-0 flex-1 truncate first-letter:uppercase" : "max-w-[60%] shrink-0 truncate"} ${isWaiting ? "font-medium" : ""} ${
             isError ? "text-[var(--m-danger)]" : "text-[var(--m-text)]"
           }`}
-          title={browserCallKind ? tool : undefined}
+          title={isPlan ? undefined : tool}
         >
-          {browserCallKind ? <BrowserCallLabel kind={browserCallKind} args={args} /> : isPlan ? t("approval.agentPlan") : tool}
+          {browserCallKind ? <BrowserCallLabel kind={browserCallKind} args={args} /> : isPlan ? t("approval.agentPlan") : isOwnStep(tool) ? t(`approval.step.${tool}`) : tool}
         </span>
         {!browserCallKind && (
           <span className={`min-w-0 flex-1 truncate text-caption text-[var(--m-text-muted)] ${isPlan ? "" : "font-mono"}`} title={target?.full || undefined}>
