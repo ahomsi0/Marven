@@ -12,6 +12,7 @@ import { LocalSttModelPicker } from "../../LocalSttModelPicker";
 import { Group, Row } from "../primitives";
 import { choiceClass, fieldClass, fieldHint, inputClass, labelClass, mainButton, quietButton, rowsClass } from "../styles";
 import { VoiceDiagnosticsCard } from "../VoiceDiagnosticsCard";
+import { MicrophoneSection } from "./MicrophoneSection";
 import type { SettingsElectron, StoredSettings, SttProviderId, TtsProviderId, VoiceDiagnostics } from "../types";
 
 type LocalModelId = LocalSttModel;
@@ -246,6 +247,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
 
   return (
     <>
+      <MicrophoneSection />
       <Group title={tr("settings.general.speechOutput")} hint={tr("settings.general.speechOutputHint")}>
         <div className="grid grid-cols-2 gap-3">
           {TTS_PROVIDER_OPTIONS.map((opt) => {

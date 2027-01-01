@@ -53,7 +53,7 @@ export const SETTINGS_TERMS: Partial<Record<SettingsRequestPage, string[]>> = {
   general: ["general.systemPrompt"],
   appearance: ["general.theme_dark", "general.theme_light", "general.theme_midnight", "general.theme_aurora"],
   voice: [
-    "general.speechOutput", "general.voiceRecognition", "general.voiceLanguage", "general.customWakeWord",
+    "mic.title", "mic.test", "mic.wake", "general.speechOutput", "general.voiceRecognition", "general.voiceLanguage", "general.customWakeWord",
     "general.pushToTalk", "general.onDeviceModels", "general.voiceId",
   ],
   agent: [

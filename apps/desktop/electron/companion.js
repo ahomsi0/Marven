@@ -440,6 +440,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
 
   ipcMain.handle('companion:get-position', (event) => (fromCompanion(event) ? positionPayload() : null));
   ipcMain.handle('companion:get-settings', (event) => (fromCompanion(event) ? rendererSettings() : null));
+  ipcMain.handle('companion:get-hold-mic', (event) => fromCompanion(event) && mainUsesMic);
   ipcMain.handle('companion:get-agent-waiting', (event) => (fromCompanion(event) ? agentWaiting : null));
   ipcMain.handle('companion:read-clipboard', async (event) => {
     if (!fromCompanion(event)) return '';
@@ -641,14 +642,14 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
     return true;
   }
 
-  // Marven's main window speaking aloud: Mini Me's wake listener pauses too,
-  // or it hears "Hey Marven" in the reply and runs the rest as a command.
-  let otherSpeaking = false;
-  function setOtherSpeaking(on) {
+  // Marven's main window is testing the microphone: Mini Me's wake listener
+  // pauses, or he takes the "Hey Marven" said to the test as his own.
+  let mainUsesMic = false;
+  function setMainUsesMic(on) {
     const next = !!on;
-    if (next === otherSpeaking) return;
-    otherSpeaking = next;
-    if (alive()) win.webContents.send('companion:other-speaking', next);
+    if (next === mainUsesMic) return;
+    mainUsesMic = next;
+    if (alive()) win.webContents.send('companion:hold-mic', next);
   }
 
   // What Marven's Agent is waiting for the user to answer, from the main window; null: nothing.
@@ -662,7 +663,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
     applySettings,
     status,
     triggerListen,
-    setOtherSpeaking,
+    setMainUsesMic,
     setAgentWaiting,
     webContentsId: () => (alive() ? win.webContents.id : null),
   };

@@ -57,6 +57,8 @@ import { useDeleteConversation } from "@/app/page/useDeleteConversation";
 import { useAgentQueue, useMessageQueue, type QueuedMessage } from "@/app/page/useMessageQueue";
 import { useSlashCommands } from "@/app/page/useSlashCommands";
 import { PushToTalkContext } from "@/hooks/useHoldToTalk";
+import { useMicTestValue } from "@/hooks/useMicTestValue";
+import { MicTestContext } from "@/lib/voice/micTest";
 import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 
 const NO_QUEUE: QueuedMessage[] = [];
@@ -432,6 +434,8 @@ export default function Home() {
     releaseVoice,
     pauseVoiceCapture,
     resumeWakeWord,
+    startMicTest,
+    stopMicTest,
   } = useVoice(
     (text) => sendVoiceCommandRef.current(text),
     stopSpeech,
@@ -610,6 +614,18 @@ export default function Home() {
     stopSpeech();
     resumeWakeWord();
   }
+
+  // ── Microphone test (Settings → Voice) ─────────────────────────────────────
+  const micTest = useMicTestValue({
+    start: (onEvent) => {
+      stopSpeech();
+      startMicTest(onEvent);
+    },
+    stop: stopMicTest,
+    wakeEnabled,
+    listening: wakeEnabled && voiceState !== "idle",
+    toggleWakeWord: requestToggleWakeWord,
+  });
 
   function toggleSpeech() {
     const next = !speechEnabledRef.current;
@@ -802,6 +818,7 @@ export default function Home() {
 
   return (
     <PushToTalkContext.Provider value={pushToTalk}>
+    <MicTestContext.Provider value={micTest}>
       {storageWarning && (
         <StorageWarningBanner message={storageWarning} onDismiss={() => setStorageWarning(null)} />
       )}
@@ -989,6 +1006,7 @@ export default function Home() {
           onCancel={() => setFolderInputVisible(false)}
         />
       )}
+    </MicTestContext.Provider>
     </PushToTalkContext.Provider>
   );
 }

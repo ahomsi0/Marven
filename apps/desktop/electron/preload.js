@@ -71,6 +71,14 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   },
   /** Keep timers running while minimized so the wake word keeps listening. */
   setBackgroundListening: (on) => ipcRenderer.send('voice:set-background-listening', !!on),
+  /** The microphone test and choice in Settings. */
+  microphone: {
+    testing: (on) => ipcRenderer.send('voice:testing-microphone', !!on),
+    /** 'granted', 'denied', 'not-determined', 'restricted' or 'unknown'. */
+    access: () => ipcRenderer.invoke('voice:microphone-access'),
+    /** The system's settings: 'privacy' (who may use it) or 'sound' (volume, which one). */
+    openSettings: (page) => ipcRenderer.invoke('voice:open-microphone-settings', page),
+  },
   // Neural speech detection for the wake word: 512 samples at 16 kHz → probability.
   vad: {
     warm: () => ipcRenderer.invoke('vad:warm'),

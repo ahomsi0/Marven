@@ -59,7 +59,9 @@ contextBridge.exposeInMainWorld('marvenElectron', {
     onPosition: subscribe('companion:position'),
     onOpenInput: subscribe('companion:open-input'),
     onListen: subscribe('companion:listen'),
-    onOtherSpeaking: subscribe('companion:other-speaking'),
+    /** Marven's window is testing the microphone: don't listen for the wake word. */
+    onHoldMic: subscribe('companion:hold-mic'),
+    getHoldMic: () => ipcRenderer.invoke('companion:get-hold-mic'),
     onSettings: subscribe('companion:settings'),
   },
 });
