@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findWake } from "./wake";
+import { findWake, withoutWake } from "./wake";
 
 describe("findWake", () => {
   it("finds the wake phrase at the start, with or without a command", () => {
@@ -74,7 +74,7 @@ describe("findWake", () => {
 
   it("prefers whichever wake phrase comes last", () => {
     expect(findWake("doby, hey marvin, mute", ["doby"])).toEqual({ command: "mute", custom: false });
-    expect(findWake("hey marvin, doby mute", ["doby"])).toEqual({ command: "mute", custom: "doby" });
+    expect(findWake("hey marvin, doby, mute", ["doby"])).toEqual({ command: "mute", custom: false });
   });
 });
 
@@ -101,5 +101,42 @@ describe("findWake in Arabic", () => {
     expect(findWake("مارفن هو تطبيق")).toBeNull();
     expect(findWake("رأيت مارفن أمس")).toBeNull();
     expect(findWake("هاي مارفنات")).toBeNull();
+  });
+
+  it("isn't called by any sentence that starts with the name", () => {
+    for (const text of [
+      "Marvin called me yesterday.", "Marvin can't come tonight.", "Marvin just texted me.", "Marvin got a new job.", "Marvin should be here soon.", "Marvin needs a new car.", "Marvin sent me the report.",
+      "Marvin hasn't called.", "Marvin wasn't there.", "Marvin set the table.", "Marvin did the dishes.", "Marvin does it every day.", "Marvin is the best.", "Where is Marvin?", "Call Marvin.", "Okay. Marvin called me.", "Marvin read the book.", "We are hiring, computer people.", "Thanks, Sam. I saw Marvin.",
+      "مارفن ذهب إلى المدرسة", "مارفن اتصل بي أمس", "مارفن وسارة هنا", "مارفن، وسارة", "مارفن لا يعمل",
+      "Computer science is hard.", "Computer games are fun.", "Computer crashed again.", "Phone, computer, charger, everything's packed.", "I turned off the computer.",
+    ]) expect(findWake(text, ["computer"]), text).toBeNull();
+  });
+
+  it("is called in the ways people do", () => {
+    for (const [text, command] of [
+      ["What time is it, Marven?", "What time is it?"], ["Open YouTube, Marven.", "Open YouTube."], ["What's on, Jarvis?", "What's on?"],
+      ["Good morning, Marvin. What's the weather?", "What's the weather?"], ["Well, Marven, what time is it", "what time is it"], ["Hey there Marven, what time is it", "what time is it"],
+      ["Marven is the door locked?", "is the door locked?"], ["Marven, lights off", "lights off"], ["Marven!", ""], ["Jarvis play some jazz", "play some jazz"], ["Jarvis set a timer for ten minutes", "set a timer for ten minutes"],
+      ["Hey. Marven. Mute", "Mute"],
+      ["مرحبا مارفن، كم الساعة", "كم الساعة"], ["طيب يا مارفن كم الساعة", "كم الساعة"], ["مارفن من هو رئيس فرنسا", "من هو رئيس فرنسا"], ["يا مارفن من فضلك افتح يوتيوب", "من فضلك افتح يوتيوب"], ["يا مرفن كم الساعة", "كم الساعة"],
+    ]) expect(findWake(text, ["Jarvis"])?.command, text).toBe(command);
+  });
+
+  it("keeps a request whole when a Marvin comes up in it", () => {
+    expect(findWake("Hey Marven, write an email to Sam. Marvin needs the report by Friday.")?.command).toBe("write an email to Sam. Marvin needs the report by Friday.");
+    expect(findWake("Marven, write to Sam. Marvin, the boss, wants it.")?.command).toBe("write to Sam. Marvin, the boss, wants it.");
+    expect(withoutWake("Write an email to Sam. Marvin called and wants a refund.")).toBe("Write an email to Sam. Marvin called and wants a refund.");
+    expect(withoutWake("Write to Sam. Marvin, what a name.")).toBe("Write to Sam. Marvin, what a name.");
+    expect(withoutWake("hey marven, hey marven open youtube")).toBe("open youtube");
+    expect(withoutWake("Jarvis, Marven, mute", ["Jarvis"])).toBe("mute");
+    expect(withoutWake("Marven")).toBe("");
+  });
+
+  it("stays quick with a long transcript", () => {
+    const long = "so um well hey there good morning computer what ".repeat(400);
+    const start = performance.now();
+    findWake(long, ["computer", "Jarvis", "Hey Assistant"]);
+    findWake("please ".repeat(3000), ["computer"]);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

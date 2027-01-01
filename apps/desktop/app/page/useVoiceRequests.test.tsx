@@ -19,7 +19,7 @@ let list: Conversation[];
 let log: string[];
 let started: { convId: string } | { problem: string };
 /** What the page would know at that moment. */
-let now: { running: boolean; loading: string[]; folder: string | null; agentMessages: number; lastAgent: { current: string | null } };
+let now: { asks?: boolean; used?: string; running: boolean; loading: string[]; folder: string | null; agentMessages: number; lastAgent: { current: string | null } };
 
 function Harness({ first, shownFirst }: { first: Conversation[]; shownFirst: string | null }) {
   const [conversations, setConversations] = useState(first);
@@ -35,7 +35,8 @@ function Harness({ first, shownFirst }: { first: Conversation[]; shownFirst: str
     conversations, setConversations, activeConversationId: shown, activeMode: mode,
     openConversation: setShown, loadingConvIds: new Set(now.loading), agentRunning: now.running,
     lastAgentConvIdRef: now.lastAgent, agentMessageCount: now.agentMessages, workspaceRoot: now.folder, agentReady: true, modelReady: true,
-    sendToChat: (t) => add("chat")(shown!, t), sendToAgent: (t) => add("agent")(shown!, t),
+    agentAsks: !!now.asks, lastAgentId: () => now.used ?? null,
+    sendToChat: (id, t, justOpened) => { expect(id).toBe(shown); add(justOpened ? "chat (box kept)" : "chat")(id, t); }, sendToAgent: (t) => add("agent")(shown!, t),
     queueForChat: add("queue chat"), queueForAgent: add("queue agent"), stopChat: add("stop chat"), stopAgent: () => add("stop agent")(""),
     putInBox: add("box"), startProject: async (name, t) => { add("project")(name, t); return started; },
     follow: () => {}, failed: () => add("failed")(""), done: () => {},
@@ -63,7 +64,7 @@ it("a question asked in Agents goes to a chat of its own, and the next one goes 
   show("site");
   await speak("who won the match?");
   expect([shownId, list.length]).toEqual([own, 3]);
-  expect(log).toEqual([`chat: ${own}: what time is it in Tokyo?`, `chat: ${own}: who won the match?`]);
+  expect(log).toEqual([`chat (box kept): ${own}: what time is it in Tokyo?`, `chat (box kept): ${own}: who won the match?`]);
 });
 
 it("coding work asked in Chats goes to the last project, once its folder is open", async () => {
@@ -77,6 +78,36 @@ it("coding work asked in Chats goes to the last project, once its folder is open
   render();
   render();
   expect(log).toEqual(["agent: b: fix the bug in the login page"]);
+});
+
+it("goes on with the project last worked in, never one Mini Me added by himself", async () => {
+  const his = { ...conv("his", "agent", "/his", "9"), origin: "mini-me" } as Conversation;
+  now.used = "a";
+  open([conv("talk", "chat"), conv("a", "agent", "/a", "1"), conv("b", "agent", "/b", "2"), his], "talk");
+  await speak("fix the bug in the login page");
+  expect(shownId).toBe("a");
+  now.used = undefined;
+  show("talk");
+  await speak("fix the bug in the login page");
+  expect(shownId).toBe("b");
+});
+
+it("keeps a request that was still waiting when the next one comes, or \"stop\"", async () => {
+  open([conv("talk", "chat"), conv("a", "agent", "/slow")], "talk");
+  await speak("fix the bug in the login page");
+  await speak("who won the match?");
+  expect(log).toEqual(["box: a: fix the bug in the login page", `chat (box kept): ${shownId}: who won the match?`]);
+  log = [];
+  await speak("fix the login page");
+  await speak("stop");
+  expect(log).toEqual(["box: a: fix the login page"]);
+});
+
+it("doesn't queue an answer meant for the agent's card", async () => {
+  now = { ...now, asks: true, running: true, folder: "/a", lastAgent: { current: "a" } };
+  open([conv("a", "agent", "/a")], "a");
+  await speak("approve");
+  expect(log).toEqual(["failed"]);
 });
 
 it("stays where the user is when that's the right place", async () => {

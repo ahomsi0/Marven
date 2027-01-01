@@ -62,6 +62,8 @@ import { MicTestContext } from "@/lib/voice/micTest";
 import { parsePushToTalkKey, isPushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 
 const NO_QUEUE: QueuedMessage[] = [];
+/** The agent conversation something was last sent in. */
+const LAST_AGENT_KEY = "marven-last-agent";
 
 export default function Home() {
   const [chatTokenUsage, setChatTokenUsage] = useState<TokenUsage>(zeroUsage("actual"));
@@ -94,8 +96,12 @@ export default function Home() {
 
   // What's in the message box: text and files, kept for each conversation.
   const { drafts, draft, setText, setAttachments, setDocs, setMentions, updateDraft, dropDraft } = useDrafts(activeConversationId);
+  const voiceKeptRef = useRef<(text: string) => void>(() => {});
   const giveBackDraft = useCallback(
-    (convId: string, message: Draft) => updateDraft(convId, (typed) => joinDrafts(message, typed)),
+    (convId: string, message: Draft) => {
+      updateDraft(convId, (typed) => joinDrafts(message, typed));
+      voiceKeptRef.current(message.text);
+    },
     [updateDraft],
   );
   const agentQueue = useAgentQueue(giveBackDraft);
@@ -458,7 +464,7 @@ export default function Home() {
     const last = list.findLast((m) => m.role === "assistant");
     return last ? { id: last.id, content: last.content } : null;
   };
-  const { markVoiceCommand, endVoiceCommand } = useNotchStatus(
+  const { heard: spokenRequest, markVoiceCommand, endVoiceCommand } = useNotchStatus(
     {
       listening: voiceState === "command-listening",
       transcribing,
@@ -471,6 +477,11 @@ export default function Home() {
       onStop: stopSpeechAndListen,
     },
   );
+
+  // A spoken request that waited its turn and then wasn't sent: the pill says so.
+  voiceKeptRef.current = (text) => {
+    if (spokenRequest && text.includes(spokenRequest)) endVoiceCommand(i18n.t("voiceRequests.notSent"));
+  };
 
   // While "Hey Marven" is on, keep this window's timers running when it's
   // minimized or hidden, so the wake listener keeps hearing.
@@ -744,7 +755,10 @@ export default function Home() {
 
   /** Sends to the agent shown; its first message names the session. */
   function sendToAgent(text: string, opts?: Parameters<typeof agentStreamSend>[1]) {
-    if (activeConversationId) autoRenameConversation(activeConversationId, text);
+    if (activeConversationId) {
+      autoRenameConversation(activeConversationId, text);
+      try { localStorage.setItem(LAST_AGENT_KEY, activeConversationId); } catch { /* best effort */ }
+    }
     return agentStreamSend(text, opts);
   }
 
@@ -784,7 +798,14 @@ export default function Home() {
     workspaceRoot,
     agentReady: agentSettingsLoaded,
     modelReady: !!selectedModel || !modelsLoading,
-    sendToChat: (text) => void sendMessage(text),
+    agentAsks: !!waitingApproval,
+    lastAgentId: () => localStorage.getItem(LAST_AGENT_KEY),
+    sendToChat: (convId, text, justOpened) => {
+      if (!justOpened) return void sendMessage(text);
+      void sendMessage(text, { convId, attachments: [], docs: [] }).then((sent) => {
+        if (!sent) giveBackDraft(convId, spoken(text));
+      });
+    },
     sendToAgent: (text) => void sendToAgent(text),
     queueForChat: (convId, text) => enqueue(convId, spoken(text)),
     queueForAgent: (convId, text) => agentQueue.enqueue(convId, spoken(text)),
@@ -799,7 +820,8 @@ export default function Home() {
       const made = await makeProjectFolder(name);
       if (!made.ok) return { problem: made.message };
       if (agentRunningRef.current) return { problem: i18n.t("companion.build.marvenBusy") };
-      return { convId: startOnNewFolder(made.root, text) };
+      const convId = startOnNewFolder(made.root, text);
+      return convId ? { convId } : { problem: i18n.t("companion.build.marvenBusy") };
     },
     follow: (convId, text) => {
       setVoiceConvId(convId);

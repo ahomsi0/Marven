@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { findWake } from "@/lib/voice/wake";
+import { findWake, withoutWake } from "@/lib/voice/wake";
 import { storedWakeWords } from "@/lib/voice/wakeWords";
 import {
   wakeSegmentAction, WAKE_OVERLAP_MS, followAction, joinTranscripts, nextNoiseFloor, speechThreshold, MIN_VOICED_MS,
@@ -499,8 +499,7 @@ export function useVoice(
         const heard = follow.text.trim();
         follow = null;
         // The wake phrase may be repeated inside the command ("hey marven, hey marven open…").
-        const again = findWake(heard, ownWakeWordsRef.current);
-        const cmd = (again ? again.command : heard).trim();
+        const cmd = withoutWake(heard, ownWakeWordsRef.current);
         showInterim("");
         setVoiceState(wakeActiveRef.current ? "wake-listening" : "idle");
         if (cmd.length > 1) {
@@ -663,8 +662,7 @@ export function useVoice(
           .finally(() => setTranscribing(false));
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();
-        const wakeInCmd = findWake(clean, ownWakeWordsRef.current);
-        const cmd = wakeInCmd ? wakeInCmd.command : clean;
+        const cmd = withoutWake(clean, ownWakeWordsRef.current);
         if (cmd.length > 1) {
           setLastHeard(cmd);
           const now = Date.now();

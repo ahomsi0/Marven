@@ -7,7 +7,7 @@ import { sameRoot } from "@/lib/editorBuffers";
 import { showNotice } from "@/lib/notices";
 import { createConversation, createConversationWithMode } from "@/lib/storage";
 import { isStopCommand } from "@/lib/voice/stopCommand";
-import { voiceTarget } from "@/lib/voice/target";
+import { isShortAnswer, voiceTarget } from "@/lib/voice/target";
 import type { Setter } from "./chatHelpers";
 
 /** A conversation that hasn't opened by then gets the request in its message box instead. */
@@ -29,8 +29,12 @@ interface VoiceRequestsArgs {
   /** The folder access and models for the shown mode have been read. */
   agentReady: boolean;
   modelReady: boolean;
-  /** To the conversation shown. */
-  sendToChat: (text: string) => void;
+  /** The agent is waiting for an answer on its card. */
+  agentAsks: boolean;
+  /** The agent conversation something was last sent in, also before a restart. */
+  lastAgentId: () => string | null;
+  /** To the chat shown. `justOpened`: for this request, so what's in its message box stays there. */
+  sendToChat: (convId: string, text: string, justOpened: boolean) => void;
   sendToAgent: (text: string) => void;
   queueForChat: (convId: string, text: string) => void;
   queueForAgent: (convId: string, text: string) => void;
@@ -47,10 +51,11 @@ interface VoiceRequestsArgs {
   done: () => void;
 }
 
-/** The project to go on with: the one last used, or else the one worked on most recently. */
-function agentToUse(conversations: Conversation[], lastUsed: string | null): Conversation | null {
-  const agents = conversations.filter((c) => c.mode === "agent" && c.workspaceRoot);
-  return agents.find((c) => c.id === lastUsed)
+/** The project to go on with: the one shown last, the one last worked in, or else the newest of the user's own. */
+function agentToUse(conversations: Conversation[], shownLast: string | null, usedLast: string | null): Conversation | null {
+  const agents = conversations.filter((c) => c.mode === "agent" && c.workspaceRoot && !c.origin);
+  return agents.find((c) => c.id === shownLast)
+    ?? agents.find((c) => c.id === usedLast)
     ?? agents.reduce<Conversation | null>((newest, c) => (!newest || c.updatedAt > newest.updatedAt ? c : newest), null);
 }
 
@@ -66,7 +71,16 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
   // Questions asked from Agents go on in one chat, not in whichever was open last.
   const voiceChatRef = useRef<string | null>(null);
 
+  /** The one waiting isn't sent any more: it's kept for the user to send. */
+  function keepWaiting(): boolean {
+    const w = waiting.current;
+    waiting.current = null;
+    if (w) args.putInBox(w.convId, w.text);
+    return !!w;
+  }
+
   function sendWhenOpen(convId: string, mode: ConversationMode, text: string) {
+    if (keepWaiting()) showNotice({ tone: "error", text: i18n.t("voiceRequests.notSent") });
     const next = { convId, mode, text, until: Date.now() + OPEN_MAX_MS, opened: false };
     waiting.current = next;
     window.setTimeout(() => { if (waiting.current === next) check((n) => n + 1); }, OPEN_MAX_MS + 50);
@@ -80,10 +94,9 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
     const late = Date.now() >= w.until;
     const shown = args.activeConversationId === w.convId && args.activeMode === w.mode;
     if (shown) w.opened = true;
-    // Opened and left again, or never opened: kept for the user to send.
+    // Opened and left again, or never opened.
     if (late || (w.opened && !shown)) {
-      waiting.current = null;
-      args.putInBox(w.convId, w.text);
+      keepWaiting();
       problem(i18n.t("voiceRequests.notSent"));
       return;
     }
@@ -94,7 +107,7 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
     }
     waiting.current = null;
     if (w.mode === "agent") args.sendToAgent(w.text);
-    else args.sendToChat(w.text);
+    else args.sendToChat(w.convId, w.text, true);
   });
 
   function problem(message: string) {
@@ -121,7 +134,7 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
       if (!shown) args.openConversation(convId);
     } else if (shown) {
       args.follow(convId, text);
-      args.sendToChat(text);
+      args.sendToChat(convId, text, false);
     } else {
       sendWhenOpen(convId, "chat", text);
     }
@@ -142,7 +155,7 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
       args.sendToAgent(text);
       return;
     }
-    const conv = shown ?? agentToUse(conversations, args.lastAgentConvIdRef.current);
+    const conv = shown ?? agentToUse(conversations, args.lastAgentConvIdRef.current, args.lastAgentId());
     if (conv?.workspaceRoot) {
       sendWhenOpen(conv.id, "agent", text);
       return;
@@ -174,12 +187,15 @@ export function useVoiceRequests(args: VoiceRequestsArgs) {
     if (!text) return;
     const { activeConversationId, activeMode, loadingConvIds } = args;
     if (isStopCommand(text)) {
+      if (keepWaiting()) return args.done();
       // What's shown first, then whatever else is working.
       const chat = [activeConversationId, voiceChatRef.current].find((id) => id && loadingConvIds.has(id));
       if (chat && (activeMode === "chat" || !args.agentRunning)) { args.done(); return args.stopChat(chat); }
       if (args.agentRunning) { args.done(); return args.stopAgent(); }
       if (parseCommand(text).type === null) return args.done(); // nothing to stop
     }
+    // Queued, a "yes" would only start another run later; and a misheard one must not approve anything.
+    if (args.agentAsks && activeMode === "agent" && isShortAnswer(text)) return problem(i18n.t("voiceRequests.agentAsks"));
     const target = voiceTarget(text, {
       mode: activeMode,
       project: !!args.conversations.find((c) => c.id === args.lastAgentConvIdRef.current)?.workspaceRoot,

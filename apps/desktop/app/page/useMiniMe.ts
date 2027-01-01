@@ -350,9 +350,11 @@ export function useMiniMeHandoff({
    * A fresh Agent conversation on a folder just made for it (Mini Me's "Open in
    * Marven", or asked by voice): the request is sent as if the user pressed
    * Send once the switch has settled (the effect above), and once that run has
-   * finished and left an index.html, it's shown. Returns the conversation.
+   * finished and left an index.html, it's shown. Returns the conversation, or
+   * null while another one is still about to start.
    */
-  function startOnNewFolder(root: string, request: string): string {
+  function startOnNewFolder(root: string, request: string): string | null {
+    if (pendingAutostartRef.current) return null;
     setWorkspaceTrusted(root, true);
     const agentConv: Conversation = { ...createConversationWithMode("New agent", "agent"), workspaceRoot: root };
     agentMessagesByConvRef.current.set(agentConv.id, []);

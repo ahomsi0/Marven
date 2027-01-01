@@ -83,5 +83,5 @@ export function useNotchStatus(inputs: NotchInputs, opts: { voiceError: string |
     });
   }, []);
 
-  return { notchStatus: status, markVoiceCommand, endVoiceCommand };
+  return { notchStatus: status, heard: session?.heard ?? "", markVoiceCommand, endVoiceCommand };
 }
