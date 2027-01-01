@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdateInfo } from "@/hooks/useUpdateStatus";
 import { AccountBar } from "./AccountBar";
@@ -53,6 +54,15 @@ describe("the sidebar's button", () => {
     await render(createElement(TitleBar, { sidebar: { open: false, toggle } }));
     expect(button("Open sidebar")).toBeDefined();
   });
+});
+
+it("is drawn on the server too, where there is no window", () => {
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(renderToString(createElement(TitleBar, { sidebar: { open: true, toggle: () => {} } }))).toContain("h-9");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("a waiting update", () => {

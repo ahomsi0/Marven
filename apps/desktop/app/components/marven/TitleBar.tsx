@@ -36,7 +36,7 @@ export function TitleBar({ sidebar }: { sidebar?: { open: boolean; toggle: () =>
   if (!isElectron && !sidebar) return null;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const electron = (window as any).marvenElectron;
+  const electron = isElectron ? (window as any).marvenElectron : null;
 
   // No colour of its own: the page shows through, and the sidebar's over the sidebar.
   return (
