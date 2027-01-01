@@ -12,6 +12,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.39.0",
+    items: [
+      { tag: "new", label: "Choose which microphone Marven and Mini Me use, in Settings → Voice" },
+      { tag: "new", label: "Test whether Marven hears you: it says what it heard, or what is wrong with the microphone" },
+      { tag: "fix", label: "\"Hey Marven\" starts again by itself when you plug your microphone back in, and follows the system's default microphone" },
+    ],
+  },
+  {
     version: "2.38.0",
     items: [
       { tag: "new", label: "On Windows, \"Hey Marven\" shows a small pill at the top of the screen while you're in another app: listening, thinking, then the answer" },
