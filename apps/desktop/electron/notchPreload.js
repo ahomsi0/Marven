@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('marvenNotch', {
-  /** cb({ status: { state, text }, topInset, notched }) */
+  /** cb({ status: { state, text }, topInset, floating }) */
   onStatus: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('notch:status', handler);
