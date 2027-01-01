@@ -27,7 +27,7 @@ const all = [conv("c1", "chat", 1), conv("c2", "chat", 2), conv("a1", "agent", 3
 const show = (activeConversationId: string, conversations = all, agentWaiting = false) => act(() => root.render(createElement(Sidebar, {
   conversations, activeConversationId, agentWaiting, isOpen: true, folders: [], onSelectConversation: open, onNewAgent: newAgent,
   onNewChat: noop, onMoveConversation: noop, onDeleteConversation: noop, onPinConversation: noop, onRenameConversation: noop,
-  onOpenSettings: noop, onCreateFolder: noop, onRenameFolder: noop, onDeleteFolder: noop, onCloseSidebar: noop,
+  onOpenSettings: noop, onCreateFolder: noop, onRenameFolder: noop, onDeleteFolder: noop,
 } as never)));
 const side = (name: string) => box.querySelector<HTMLButtonElement>(`[role=group] button[aria-label^="${name}"]`)!;
 
@@ -53,6 +53,14 @@ it("goes to the latest on the other side, then back to what was open there", () 
   show("c1");
   act(() => side("Agents").click());
   expect(open).toHaveBeenLastCalledWith("a2");
+});
+
+it("lists the newest first, also inside a folder", () => {
+  act(() => root.render(createElement(Sidebar, {
+    conversations: all.slice(0, 2).map((c) => ({ ...c, folderId: "f" })), activeConversationId: "c1", isOpen: true,
+    folders: [{ id: "f", name: "Folder", createdAt: "" }],
+  } as never)));
+  expect(box.textContent!.indexOf("name c2")).toBeLessThan(box.textContent!.indexOf("name c1"));
 });
 
 it("starts an agent when there is none to go to", () => {

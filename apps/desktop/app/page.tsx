@@ -49,6 +49,7 @@ import { useAgentThread } from "@/app/page/useAgentThread";
 import { useStartupLoad } from "@/app/page/useStartupLoad";
 import { useConversationPersistence } from "@/app/page/useConversationPersistence";
 import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
+import { useMiniMeThreads } from "@/app/page/useMiniMeThreads";
 import { useMiniMeHandoff, useMiniMeWakeHandover } from "@/app/page/useMiniMe";
 import { useChatSend } from "@/app/page/useChatSend";
 import { draftIsEmpty, joinDrafts, useDrafts, type Draft } from "@/app/page/useDrafts";
@@ -318,9 +319,6 @@ export default function Home() {
     checkpoints,
     approve,
   } = agentStream;
-  // For handlers registered once (Mini Me hand-offs) that need the current function.
-  const agentStreamLoadMessagesRef = useRef(agentStreamLoadMessages);
-  agentStreamLoadMessagesRef.current = agentStreamLoadMessages;
   // For the Mini Me hand-off listener, which is registered once, and for Undo.
   const agentRunningRef = useRef(false);
   agentRunningRef.current = agentStreamIsRunning;
@@ -341,7 +339,7 @@ export default function Home() {
   } = useSpeechOutput();
 
   // ─── Load from localStorage on mount (+ weather, battery, greeting) ────────
-  const { weather, hasGreetedRef } = useStartupLoad({
+  const { weather, hasGreetedRef, conversationsReady } = useStartupLoad({
     conversationsRef,
     setConversations,
     setActiveConversationId,
@@ -556,9 +554,23 @@ export default function Home() {
   const companionListensRef = useRef(false);
   useMiniMeWakeHandover({ wakeEnabledNowRef, toggleWakeWordRef, restoreWakeRef, companionListensRef });
 
+  // His sites in Agents and his chats in Chats, by themselves.
+  const miniMeThreads = useMiniMeThreads({
+    ready: conversationsReady,
+    conversationsRef,
+    setConversations,
+    foldersRef,
+    setFolders,
+    loadingConvIds,
+    cache: agentSessionCache,
+    agentRunningRef,
+    agentStreamIsRunning,
+    agentStreamUpdateMessages,
+  });
+
   // Threads Mini Me hands over, and opening a built website.
   const { queueSiteOpen } = useMiniMeHandoff({
-    conversationsRef,
+    threads: miniMeThreads,
     setConversations,
     activeConversationId,
     setActiveConversationId: openHandedOver,
@@ -566,7 +578,6 @@ export default function Home() {
     updateDraft,
     agentMessagesByConvRef,
     lastAgentConvIdRef,
-    agentStreamLoadMessagesRef,
     agentRunningRef,
     agentStreamIsRunning,
     agentStreamMessages,

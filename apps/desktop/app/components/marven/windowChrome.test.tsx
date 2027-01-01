@@ -43,6 +43,18 @@ describe("window buttons", () => {
   });
 });
 
+describe("the sidebar's button", () => {
+  it.each(["win32", "darwin", "no Electron"])("is in the title bar on %s, whether it is open or not", async (platform) => {
+    setElectron(platform === "no Electron" ? undefined : { platform });
+    const toggle = vi.fn();
+    await render(createElement(TitleBar, { sidebar: { open: true, toggle } }));
+    act(() => button("Close sidebar")!.click());
+    expect(toggle).toHaveBeenCalledOnce();
+    await render(createElement(TitleBar, { sidebar: { open: false, toggle } }));
+    expect(button("Open sidebar")!.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
 describe("a waiting update", () => {
   const show = async (now: UpdateInfo | null) => {
     let tell: (info: UpdateInfo) => void = () => {};

@@ -174,6 +174,7 @@ export interface Conversation {
   pinned?: boolean;
   systemPrompt?: string;
   workspaceRoot?: string;   // agent mode: which folder is open in this conversation
+  origin?: "mini-me";       // brought over from Mini Me by itself, not opened by the user
   folderId?: string | null; // user-defined grouping label; null/undefined = no folder
   tokenUsage?: TokenUsage;
 }

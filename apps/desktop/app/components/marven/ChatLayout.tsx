@@ -636,7 +636,7 @@ export function ChatLayout({
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--m-bg)] text-[var(--m-text)]">
       {/* TitleBar — draggable, frameless window controls */}
-      <TitleBar />
+      <TitleBar sidebar={{ open: sidebarOpen, toggle: () => setSidebarOpen((open) => !open) }} />
 
       {/* Main row: sidebar + content */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -661,7 +661,6 @@ export function ChatLayout({
             onRenameFolder={onRenameFolder}
             onDeleteFolder={onDeleteFolder}
             onMoveConversation={onMoveConversation}
-            onCloseSidebar={() => setSidebarOpen(false)}
             agentWaiting={!!waitingApproval}
           />
         </ErrorBoundary>
@@ -673,11 +672,6 @@ export function ChatLayout({
               start screen), so the page has a single top bar. */}
           {!agentHasOwnHeader && (
           <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-4 sm:px-5">
-            {/* The toggle lives in the sidebar; this copy only appears while
-                the sidebar is hidden, so it can be reopened. */}
-            {!sidebarOpen && (
-              <IconButton icon="sidebar-simple" label={t("sidebar.openSidebar")} onClick={() => setSidebarOpen(true)} iconClassName="rtl:-scale-x-100" />
-            )}
             {/* Full width: the chat name sits at the far left, actions at the far right. */}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
@@ -726,8 +720,6 @@ export function ChatLayout({
                     setBrowserOpen((v) => !v);
                     setBrowserExpanded(false);
                   }}
-                  sidebarOpen={sidebarOpen}
-                  onOpenSidebar={() => setSidebarOpen(true)}
                   messages={agentMessages}
                   input={agentInput}
                   isRunning={isAgentRunning}

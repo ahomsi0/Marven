@@ -82,6 +82,7 @@ const ar: Shape<typeof en> = {
     },
   },
   sidebar: {
+    miniMe: "ميني مي",
     closeSidebar: "إخفاء الشريط الجانبي",
     openSidebar: "إظهار الشريط الجانبي",
     resize: "تغيير حجم الشريط الجانبي",

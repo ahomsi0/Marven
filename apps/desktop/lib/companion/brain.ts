@@ -268,7 +268,7 @@ export interface CompanionMessage {
 export const HISTORY_LIMIT = 20;
 export const HISTORY_KEY = "marven-companion-history";
 
-export function appendHistory(history: CompanionMessage[], ...messages: CompanionMessage[]): CompanionMessage[] {
+export function appendHistory<T extends CompanionMessage>(history: T[], ...messages: T[]): T[] {
   return [...history, ...messages].slice(-HISTORY_LIMIT);
 }
 

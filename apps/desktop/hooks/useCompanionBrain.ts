@@ -29,6 +29,7 @@ import {
   saveHistory,
   type CompanionMessage,
 } from "@/lib/companion/brain";
+import { CHATS_KEY, chatMessageId, newChatId, saveChat, type ChatMessage } from "@/lib/companion/handover";
 import { forgetProject, isRecentProject, loadProject, saveProject, type CompanionProject } from "@/lib/companion/project";
 
 export type BrainEvent = "thinking" | "talking" | "succeeded" | "failed";
@@ -107,7 +108,9 @@ export function useCompanionBrain(options: Options) {
   /** What the user asked, shown above the answer; null for lines he says by himself. */
   const [question, setQuestion] = useState<string | null>(null);
   /** The questions and answers since the box was last closed: what "Open in chat" hands over. */
-  const threadRef = useRef<CompanionMessage[]>([]);
+  const threadRef = useRef<ChatMessage[]>([]);
+  /** That conversation's id and how many messages it has had; `keep` once it belongs in Marven's Chats. */
+  const chatRef = useRef<{ id: string; count: number; keep: boolean } | null>(null);
   const historyRef = useRef<CompanionMessage[]>([]);
   const lastInputRef = useRef("");
   const lastOptionsRef = useRef<SendOptions | undefined>(undefined);
@@ -122,6 +125,12 @@ export function useCompanionBrain(options: Options) {
 
   useEffect(() => {
     historyRef.current = loadHistory(localStorage);
+    // What was said before his chats were kept for Marven: one chat, once.
+    if (localStorage.getItem(CHATS_KEY) === null && historyRef.current.length > 0) {
+      const id = newChatId(0);
+      const at = Date.now();
+      saveChat(localStorage, { id, messages: historyRef.current.map(({ role, content }, i) => ({ id: chatMessageId(id, i + 1), role, content, at })) });
+    }
     projectRef.current = loadProject(localStorage);
   }, []);
 
@@ -141,12 +150,21 @@ export function useCompanionBrain(options: Options) {
     optionsRef.current.onSpeakingChange?.(false);
   }, []);
 
-  const remember = useCallback((asked: string, answer: string) => {
+  /**
+   * Adds an exchange to his memory and to the conversation shown in Marven's
+   * Chats. `errand`: something he only did or passed on (a timer, opening an
+   * app), which doesn't make a chat by itself.
+   */
+  const remember = useCallback((asked: string, answer: string, errand = false) => {
     if (!answer.trim()) return;
     const exchange: CompanionMessage[] = [{ role: "user", content: asked }, { role: "assistant", content: answer }];
     historyRef.current = appendHistory(historyRef.current, ...exchange);
-    threadRef.current = appendHistory(threadRef.current, ...exchange);
     saveHistory(localStorage, historyRef.current);
+    const chat = (chatRef.current ??= { id: newChatId(), count: 0, keep: false });
+    const at = Date.now();
+    threadRef.current = appendHistory(threadRef.current, ...exchange.map((m) => ({ ...m, id: chatMessageId(chat.id, ++chat.count), at })));
+    chat.keep ||= !errand;
+    if (chat.keep) saveChat(localStorage, { id: chat.id, messages: threadRef.current });
   }, []);
 
   const send = useCallback(async (raw: string, sendOpts?: SendOptions) => {
@@ -165,8 +183,8 @@ export function useCompanionBrain(options: Options) {
 
     const emit = (e: BrainEvent) => optionsRef.current.onEvent(e);
     const show = (t: string, action: BubbleAction, done: boolean) => setReply({ text: t, action, done });
-    const succeed = (answer: string) => {
-      remember(asked, answer);
+    const succeed = (answer: string, errand = false) => {
+      remember(asked, answer, errand);
       setReply({ text: answer, action: null, done: true, answer: true });
       emit("succeeded");
       say(answer);
@@ -230,12 +248,12 @@ export function useCompanionBrain(options: Options) {
     try {
       if (route.kind === "timer") {
         optionsRef.current.onTimer?.(route.ms, text);
-        succeed(tRef.current("companion.timerSet", { label: route.label }));
+        succeed(tRef.current("companion.timerSet", { label: route.label }), true);
         return;
       }
       if (route.kind === "agent") {
         const handoff = tRef.current("companion.agentHandoff");
-        remember(asked, handoff);
+        remember(asked, handoff, true);
         fail(handoff, "open-in-agent");
         return;
       }
@@ -286,7 +304,7 @@ export function useCompanionBrain(options: Options) {
       if (!(res.headers.get("content-type") ?? "").includes("text/plain")) {
         // JSON: a command result, or a setup error the route caught before streaming (e.g. no API key).
         const data = await readChatReply(res);
-        if (data.commandExecuted) succeed(data.reply);
+        if (data.commandExecuted) succeed(data.reply, true);
         else fail(data.reply, route.kind === "command" ? null : "retry-or-settings");
         return;
       }
@@ -366,6 +384,7 @@ export function useCompanionBrain(options: Options) {
     setReply(null);
     setQuestion(null);
     threadRef.current = [];
+    chatRef.current = null;
     setBusy(false);
   }, [stopReading]);
 

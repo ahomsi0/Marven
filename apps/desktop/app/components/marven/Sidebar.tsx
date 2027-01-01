@@ -32,7 +32,6 @@ interface SidebarProps {
   onRenameFolder: (id: string, name: string) => void;
   onDeleteFolder: (id: string) => void;
   onMoveConversation: (convId: string, folderId: string | null) => void;
-  onCloseSidebar: () => void;
   /** An agent is waiting for the user's answer. */
   agentWaiting?: boolean;
 }
@@ -277,7 +276,6 @@ export function Sidebar({
   onRenameFolder,
   onDeleteFolder,
   onMoveConversation,
-  onCloseSidebar,
   agentWaiting = false,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -585,12 +583,6 @@ export function Sidebar({
                 );
               })}
             </div>
-            <IconButton
-              icon="sidebar-simple"
-              label={t("sidebar.closeSidebar")}
-              onClick={onCloseSidebar}
-              iconClassName="rtl:-scale-x-100"
-            />
           </div>
 
           {/* Primary actions — icon rows, no borders */}
@@ -676,7 +668,7 @@ export function Sidebar({
                 {/* Folders */}
                 {folders.length > 0 && <div className="h-2" />}
                 {folders.map((folder) => {
-                  const folderConvs = unpinnedConvs.filter((c) => c.folderId === folder.id);
+                  const folderConvs = unpinnedConvs.filter((c) => c.folderId === folder.id).reverse();
                   const isCollapsed = collapsedFolders.has(folder.id);
                   return (
                     <FolderRow

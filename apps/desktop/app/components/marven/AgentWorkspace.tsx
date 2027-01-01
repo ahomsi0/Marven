@@ -263,8 +263,6 @@ function formatRelativeTime(iso: string): string {
 
 interface AgentWorkspaceProps {
   /** When the app sidebar is hidden, this header shows the button that reopens it. */
-  sidebarOpen?: boolean;
-  onOpenSidebar?: () => void;
   messages: AgentMessage[];
   input: string;
   isRunning: boolean;
@@ -365,8 +363,6 @@ interface AgentWorkspaceProps {
 }
 
 export function AgentWorkspace({
-  sidebarOpen = true,
-  onOpenSidebar,
   messages,
   input,
   isRunning,
@@ -1254,10 +1250,6 @@ export function AgentWorkspace({
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--m-bg)]">
       {/* Header — the single top bar for the agent workspace */}
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3">
-        {!sidebarOpen && (
-          <IconButton icon="sidebar-simple" size="md" label={t("sidebar.openSidebar")} onClick={onOpenSidebar} iconClassName="rtl:-scale-x-100" />
-        )}
-
         {/* Workspace — click to change folder */}
         <button
           type="button"

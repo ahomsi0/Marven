@@ -8,6 +8,8 @@ import { findSiteEntry } from "@/lib/siteEntry";
 import { workspacePreviewUrl } from "@/lib/previewUrl";
 import { waitingCall } from "@/lib/pendingApproval";
 import { autostartDecision, type PendingAutostart } from "@/lib/companion/autostart";
+import type { ThreadMessage } from "@/lib/companion/project";
+import type { useMiniMeThreads } from "./useMiniMeThreads";
 import type { AgentWaiting } from "@/lib/companion/bridge";
 import { openSettingsPage } from "@/lib/settingsNav";
 import type { useAgentStream } from "@/hooks/useAgentStream";
@@ -98,7 +100,7 @@ export function agentWaitingFor(call: ToolCallState): AgentWaiting {
 }
 
 interface MiniMeHandoffArgs {
-  conversationsRef: MutableRefObject<Conversation[]>;
+  threads: ReturnType<typeof useMiniMeThreads>;
   setConversations: Setter<Conversation[]>;
   activeConversationId: string | null;
   setActiveConversationId: Setter<string | null>;
@@ -106,7 +108,6 @@ interface MiniMeHandoffArgs {
   updateDraft: ReturnType<typeof useDrafts>["updateDraft"];
   agentMessagesByConvRef: MutableRefObject<Map<string, AgentMessage[]>>;
   lastAgentConvIdRef: MutableRefObject<string | null>;
-  agentStreamLoadMessagesRef: MutableRefObject<AgentStream["loadMessages"]>;
   agentRunningRef: MutableRefObject<boolean>;
   agentStreamIsRunning: boolean;
   agentStreamMessages: AgentMessage[];
@@ -128,7 +129,7 @@ interface MiniMeHandoffArgs {
  * Returns `queueSiteOpen`, also used by the "Preview site" button.
  */
 export function useMiniMeHandoff({
-  conversationsRef,
+  threads,
   setConversations,
   activeConversationId,
   setActiveConversationId,
@@ -136,7 +137,6 @@ export function useMiniMeHandoff({
   updateDraft,
   agentMessagesByConvRef,
   lastAgentConvIdRef,
-  agentStreamLoadMessagesRef,
   agentRunningRef,
   agentStreamIsRunning,
   agentStreamMessages,
@@ -150,6 +150,8 @@ export function useMiniMeHandoff({
   openPreviewTab,
   autoRenameConversation,
 }: MiniMeHandoffArgs) {
+  const threadsRef = useRef(threads);
+  threadsRef.current = threads;
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const electron = (window as any).marvenElectron;
@@ -200,31 +202,14 @@ export function useMiniMeHandoff({
         if (agentRunningRef.current || pendingAutostartRef.current) return { ok: false, reason: "busy" };
         setWorkspaceTrusted(root, true);
         const incoming = messages.map(
-          (m, i): AgentMessage => ({ id: m.id || `minime-${Date.now()}-${i}`, role: m.role, content: m.content }),
+          (m, i): ThreadMessage => ({ id: m.id || `minime-${Date.now()}-${i}`, role: m.role, content: m.content }),
         );
-        const existing = [...conversationsRef.current].reverse().find((c) => c.mode === "agent" && c.workspaceRoot === root);
-        if (existing) {
-          const have = agentMessagesByConvRef.current.get(existing.id) ?? [];
-          const ids = new Set(have.map((m) => m.id));
-          const merged = [...have, ...incoming.filter((m) => !ids.has(m.id))];
-          agentMessagesByConvRef.current.set(existing.id, merged);
-          if (lastAgentConvIdRef.current === existing.id) {
-            // Already loaded (shown now, or the last Agent thread): update it in place.
-            agentStreamLoadMessagesRef.current(merged);
-          } else {
-            // Show the site once the folder has loaded after the switch.
-            queueSiteOpen({ convId: existing.id, root, gate: "files" });
-          }
-          setActiveConversationId(existing.id);
-        } else {
-          const agentConv: Conversation = { ...createConversationWithMode(request, "agent"), workspaceRoot: root };
-          agentMessagesByConvRef.current.set(agentConv.id, incoming);
-          // Show the finished site: once the folder has loaded, open its
-          // index.html and the preview.
-          queueSiteOpen({ convId: agentConv.id, root, gate: "files" });
-          setConversations((prev) => [...prev, agentConv]);
-          setActiveConversationId(agentConv.id);
-        }
+        const convId = threadsRef.current.openSite(root, incoming);
+        if (!convId) return { ok: false, reason: "busy" };
+        // Show the finished site: once the folder has loaded after the switch,
+        // open its index.html and the preview.
+        if (lastAgentConvIdRef.current !== convId) queueSiteOpen({ convId, root, gate: "files" });
+        setActiveConversationId(convId);
         return { ok: true };
       }
       if (payload?.mode === "agent") {
@@ -235,6 +220,12 @@ export function useMiniMeHandoff({
         setConversations((prev) => [...prev, agentConv]);
         setActiveConversationId(agentConv.id);
         updateDraft(agentConv.id, (draft) => ({ ...draft, text: request }));
+        return { ok: true };
+      }
+      // Normally it is in Chats already.
+      const openedId = threadsRef.current.openChat(messages);
+      if (openedId) {
+        setActiveConversationId(openedId);
         return { ok: true };
       }
       const firstUser = messages.find((m) => m.role === "user")?.content ?? "Mini Me";

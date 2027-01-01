@@ -86,6 +86,8 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   onCompanionOpenThread: subscribe('companion-open-thread'),
   // The answer to a companion-open-thread hand-off: { id, ok, reason? }.
   ackCompanionOpenThread: (ack) => ipcRenderer.send('companion-open-thread:ack', ack),
+  // Mini Me's projects that are still there: real paths, null for the rest.
+  companionProjectFolders: (roots) => ipcRenderer.invoke('companion-project-folders', roots),
   onCompanionOpenSettings: subscribe('companion-open-settings'),
   // What the agent is waiting for ({ kind, detail }, or null), and Mini Me's Review button.
   companionAgentWaiting: (waiting) => ipcRenderer.send('companion-agent-waiting', waiting),
