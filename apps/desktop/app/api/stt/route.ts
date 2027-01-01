@@ -34,7 +34,6 @@ export async function POST(req: NextRequest) {
 
     // Forward audio to Groq Whisper. Try models in fallback order in case one
     // is blocked at the org level or temporarily unavailable.
-    const prompt = formData.get("prompt") as string | null;
     const langField = formData.get("language");
     const language = langField === "ar" || langField === "auto" ? langField : "en";
     const audioBytes = await audio.arrayBuffer();
@@ -55,7 +54,6 @@ export async function POST(req: NextRequest) {
       groqForm.append("response_format", "json");
       if (language !== "auto") groqForm.append("language", language);
       groqForm.append("temperature", "0");
-      if (prompt) groqForm.append("prompt", prompt);
 
       const attempt = await fetch(GROQ_STT_URL, {
         method: "POST",

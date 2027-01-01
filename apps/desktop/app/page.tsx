@@ -26,7 +26,6 @@ import { FolderPathDialog } from "@/app/components/marven/FolderPathDialog";
 import { saveProfile, type UserProfile } from "@/lib/userProfile";
 import { listUnsavedFiles } from "@/lib/unsavedFiles";
 import { buildMemoryContext } from "@/lib/chatPrompt";
-import { isStopCommand } from "@/lib/voice/stopCommand";
 import i18n from "@/lib/i18n";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
 import { ScreenCaptureModal } from "@/app/components/marven/ScreenCaptureModal";
@@ -47,6 +46,7 @@ import { useReadAloud } from "@/app/page/useReadAloud";
 import { useAgentSwitchGuard } from "@/app/page/useAgentSwitchGuard";
 import { useAgentThread } from "@/app/page/useAgentThread";
 import { useStartupLoad } from "@/app/page/useStartupLoad";
+import { useVoiceRequests } from "@/app/page/useVoiceRequests";
 import { useConversationPersistence } from "@/app/page/useConversationPersistence";
 import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
 import { useMiniMeThreads } from "@/app/page/useMiniMeThreads";
@@ -419,6 +419,8 @@ export default function Home() {
 
   // ─── Voice ────────────────────────────────────────────────────────────────
   const sendVoiceCommandRef = useRef<(text: string) => void>(() => {});
+  // The conversation the last voice request went to.
+  const [voiceConvId, setVoiceConvId] = useState<string | null>(null);
 
   const {
     voiceState,
@@ -447,21 +449,22 @@ export default function Home() {
   // ── Notch: voice progress while Marven's window is out of sight ──────────
   // Main shows it in the notch (electron/notch.js) only while this window
   // isn't focused; here we just report what's happening.
-  const lastAssistant = (() => {
+  const lastAnswerIn = (convId: string | null) => {
+    const conv = conversations.find((c) => c.id === convId);
     const list: ReadonlyArray<{ id: string; role: string; content: string }> =
-      activeMode === "agent" ? agentStreamMessages : activeConversation?.messages ?? [];
-    for (let i = list.length - 1; i >= 0; i--) {
-      if (list[i].role === "assistant") return { id: list[i].id, content: list[i].content };
-    }
-    return null;
-  })();
-  const { markVoiceCommand } = useNotchStatus(
+      conv?.mode !== "agent" ? conv?.messages ?? []
+      : convId === lastAgentConvIdRef.current ? agentStreamMessages
+      : agentMessagesByConvRef.current.get(conv.id) ?? [];
+    const last = list.findLast((m) => m.role === "assistant");
+    return last ? { id: last.id, content: last.content } : null;
+  };
+  const { markVoiceCommand, endVoiceCommand } = useNotchStatus(
     {
       listening: voiceState === "command-listening",
       transcribing,
-      busy: activeMode === "agent" ? agentStreamIsRunning : isLoading,
+      busy: voiceConvId !== null && (loadingConvIds.has(voiceConvId) || (agentStreamIsRunning && lastAgentConvIdRef.current === voiceConvId)),
       speaking: isSpeakingNow,
-      lastAssistant,
+      lastAssistant: lastAnswerIn(voiceConvId),
     },
     {
       voiceError,
@@ -574,7 +577,7 @@ export default function Home() {
   });
 
   // Threads Mini Me hands over, and opening a built website.
-  const { queueSiteOpen } = useMiniMeHandoff({
+  const { queueSiteOpen, startOnNewFolder } = useMiniMeHandoff({
     threads: miniMeThreads,
     setConversations,
     activeConversationId,
@@ -745,26 +748,6 @@ export default function Home() {
     return agentStreamSend(text, opts);
   }
 
-  // ── Voice command ref ──────────────────────────────────────────────────────
-  sendVoiceCommandRef.current = (text: string) => {
-    if (!text) return;
-    // "Hey Marven, stop" while busy stops the run (it used to be dropped).
-    const busy = activeMode === "agent" ? agentStreamIsRunning : isLoading;
-    if (busy && isStopCommand(text)) {
-      markVoiceCommand(text);
-      if (activeMode === "agent") agentStreamStop();
-      else stopReply();
-      return;
-    }
-    if (activeMode === "agent" && !agentStreamIsRunning) {
-      markVoiceCommand(text);
-      void sendToAgent(text);
-    } else if (activeMode === "chat" && !isLoading) {
-      markVoiceCommand(text);
-      sendMessage(text);
-    }
-  };
-
   // ─── Conversation management ───────────────────────────────────────────────
   function handleSelectConversation(id: string) {
     const conv = conversations.find((c) => c.id === id);
@@ -781,6 +764,50 @@ export default function Home() {
       }
     });
   }
+
+  // ── What was said goes to Chats or Agents ─────────────────────────────────
+  const spoken = (text: string): Draft => ({ text, attachments: [], docs: [] });
+  sendVoiceCommandRef.current = useVoiceRequests({
+    conversations,
+    setConversations,
+    activeConversationId,
+    activeMode,
+    openConversation: (id) => {
+      // A conversation made for the request isn't in this render's list yet.
+      if (conversations.some((c) => c.id === id)) handleSelectConversation(id);
+      else setActiveConversationId(id);
+    },
+    loadingConvIds,
+    agentRunning: agentStreamIsRunning,
+    lastAgentConvIdRef,
+    agentMessageCount: agentStreamMessages.length,
+    workspaceRoot,
+    agentReady: agentSettingsLoaded,
+    modelReady: !!selectedModel || !modelsLoading,
+    sendToChat: (text) => void sendMessage(text),
+    sendToAgent: (text) => void sendToAgent(text),
+    queueForChat: (convId, text) => enqueue(convId, spoken(text)),
+    queueForAgent: (convId, text) => agentQueue.enqueue(convId, spoken(text)),
+    stopChat: (convId) => {
+      returnToBox(convId);
+      chatSendsRef.current.get(convId)?.abort();
+    },
+    stopAgent: agentStreamStop,
+    putInBox: (convId, text) => giveBackDraft(convId, spoken(text)),
+    startProject: async (name, text) => {
+      const { makeProjectFolder } = await import("@/hooks/useCompanionBuild");
+      const made = await makeProjectFolder(name);
+      if (!made.ok) return { problem: made.message };
+      if (agentRunningRef.current) return { problem: i18n.t("companion.build.marvenBusy") };
+      return { convId: startOnNewFolder(made.root, text) };
+    },
+    follow: (convId, text) => {
+      setVoiceConvId(convId);
+      markVoiceCommand(text, lastAnswerIn(convId)?.id ?? null);
+    },
+    failed: endVoiceCommand,
+    done: () => endVoiceCommand(null),
+  });
 
   const handleDeleteConversation = useDeleteConversation({
     conversations, setConversations, foldersRef,

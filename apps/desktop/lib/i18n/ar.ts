@@ -819,6 +819,11 @@ const ar: Shape<typeof en> = {
   whatsNew: {
     title: "الجديد في الإصدار {{version}}",
   },
+  voiceRequests: {
+    noFolder: "يحتاج الوكيل إلى مجلد يعمل فيه. اختر مجلدًا ثم أرسل طلبك: إنه في مربع الرسالة.",
+    noProject: "تعذّر إنشاء مجلد للمشروع الجديد.",
+    notSent: "لم يُرسَل طلبك. إنه ينتظر في مربع الرسالة.",
+  },
   notch: {
     listening: "أستمع",
     transcribing: "فهمت…",

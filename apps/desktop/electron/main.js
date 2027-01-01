@@ -452,6 +452,7 @@ const SECRET_SETTING_KEYS = [
 ];
 const { MASKED_SECRET, resolveSecretForSave } = require('./settingsSecrets');
 const { createSecretStore } = require('./secretStore');
+const { allowMicrophone } = require('./micPermission');
 const { createSileroVad, FRAME_SAMPLES: VAD_FRAME_SAMPLES } = require('./vad/sileroVad');
 
 // API keys are encrypted with safeStorage's async API (electron/secretStore.js):
@@ -1030,20 +1031,7 @@ function createWindow() {
   // Let the page open the microphone (it does when voice is first used, or at
   // launch if the wake word was left on; the system still asks) — but ONLY for
   // our own app origin, not for any other content that might end up loaded.
-  // Both handlers are required — check fires before request.
-  const appOrigin = `http://localhost:${appPort}`;
-  const originOf = (value) => {
-    try { return new URL(value).origin; } catch { return ''; }
-  };
-  const isMicPermission = (permission) => permission === 'media' || permission === 'microphone';
-  mainWindow.webContents.session.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
-    const origin = requestingOrigin || (wc ? originOf(wc.getURL()) : '');
-    return isMicPermission(permission) && origin === appOrigin;
-  });
-  mainWindow.webContents.session.setPermissionRequestHandler((wc, permission, callback, details) => {
-    const origin = originOf((details && details.requestingUrl) || (wc ? wc.getURL() : ''));
-    callback(isMicPermission(permission) && origin === appOrigin);
-  });
+  allowMicrophone(mainWindow.webContents.session, `http://localhost:${appPort}`);
 
   // On macOS: hide to menu bar when closed. On Windows/Linux: quit.
   mainWindow.on('close', (e) => {

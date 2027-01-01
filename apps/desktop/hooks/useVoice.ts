@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { findWake } from "@/lib/voice/wake";
+import { storedWakeWords } from "@/lib/voice/wakeWords";
 import {
   wakeSegmentAction, WAKE_OVERLAP_MS, followAction, joinTranscripts, nextNoiseFloor, speechThreshold, MIN_VOICED_MS,
 } from "@/lib/voice/segments";
@@ -56,7 +57,6 @@ function preferredMime() {
 
 async function transcribeBlob(
   blob: Blob,
-  prompt?: string,
   provider: SttProvider = "groq",
   localModel: LocalSttModel = DEFAULT_LOCAL_STT_MODEL,
   language: VoiceLanguage = "en",
@@ -74,12 +74,7 @@ async function transcribeBlob(
   if (provider === "local") {
     try {
       const audio = await blobToFloat32Mono16k(blob);
-      // While listening for the wake word, bias the model toward "Marven"
-      // (models without vocabulary support ignore this).
-      const { text, engine } = await transcribeLocal(audio, localModel, {
-        vocabulary: prompt ? ["Marven"] : undefined,
-        language,
-      });
+      const { text, engine } = await transcribeLocal(audio, localModel, { language });
       console.log(`[stt] local (${engine}, ${localModel}, ${language})`);
       return { text };
     } catch (e) {
@@ -92,7 +87,6 @@ async function transcribeBlob(
   const ext = rawType.includes("ogg") ? "ogg" : rawType.includes("mp4") ? "mp4" : "webm";
   const form = new FormData();
   form.append("audio", new File([blob], `audio.${ext}`, { type: rawType }));
-  if (prompt) form.append("prompt", prompt);
   form.append("language", language);
   try {
     const res = await fetch("/api/stt", { method: "POST", body: form });
@@ -145,7 +139,7 @@ export function useVoice(
     interimShownRef.current = !!text;
     onInterimRef.current?.(text);
   }
-  const customWakePhraseRef = useRef<string>("");
+  const ownWakeWordsRef = useRef<string[]>([]);
   // Prevent double-firing: ignore commands sent within 2.5 s of the last one
   const lastCommandTimeRef = useRef<number>(0);
 
@@ -162,13 +156,13 @@ export function useVoice(
     if (!electron?.getSettings) return;
 
     const load = () => {
-      electron.getSettings().then((s: { voiceSttProvider?: string; voiceLocalModel?: string; customWakeWord?: string; voiceLanguage?: string }) => {
+      electron.getSettings().then((s: { voiceSttProvider?: string; voiceLocalModel?: string; customWakeWord?: string; customWakeWords?: string[]; voiceLanguage?: string }) => {
         voiceLanguageRef.current = parseVoiceLanguage(s?.voiceLanguage);
         const next: SttProvider = s?.voiceSttProvider === "groq" ? "groq" : "local";
         sttProviderRef.current = next;
         setSttProvider(next);
         localModelRef.current = parseLocalSttModel(s?.voiceLocalModel);
-        customWakePhraseRef.current = (s?.customWakeWord ?? "").trim();
+        ownWakeWordsRef.current = storedWakeWords(s);
       }).catch(() => { /* keep default */ });
     };
     load();
@@ -461,24 +455,21 @@ export function useVoice(
           return;
         }
         if (follow) {
-          const { text, error } = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current);
+          const { text, error } = await transcribeBlob(blob, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current);
           if (wakeSessionRef.current !== session || !follow) return;
           if (error) { setVoiceError(error); return; }
           follow.text = joinTranscripts(follow.text, text, piece.overlapped);
           showInterim(follow.text || "Listening...");
           return;
         }
-        // Whisper/Groq uses `prompt` as a vocabulary / style prior. Listing
-        // the user's custom wake here caused false tokens (e.g. hearing
-        // "doby" after "Hey Marven") when only the default wake was spoken.
-        // Custom phrases are still detected via `findWake` on the unbiased
-        // transcript.
-        const customPhrase = customWakePhraseRef.current.trim();
+        // No hint about the wake word goes along: given "Hey Marven" as one,
+        // Whisper heard it in a cough or a quiet room, and Marven answered to
+        // whatever was said next.
         testRef.current?.({ type: "working" });
-        const { text, error } = await transcribeBlob(blob, "Hey Marven, Hey Marvin", sttProviderRef.current, localModelRef.current, voiceLanguageRef.current);
+        const { text, error } = await transcribeBlob(blob, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current);
         if (wakeSessionRef.current !== session || !wakeActiveRef.current) return;
         if (testRef.current) {
-          testRef.current(error ? { type: "failed", message: error } : { type: "heard", text, wake: !!findWake(text, customPhrase) });
+          testRef.current(error ? { type: "failed", message: error } : { type: "heard", text, wake: !!findWake(text, ownWakeWordsRef.current) });
           return;
         }
         if (error) {
@@ -487,9 +478,9 @@ export function useVoice(
           return;
         }
         console.log("[wake] whisper →", JSON.stringify(text));
-        const wake = findWake(text, customPhrase);
+        const wake = findWake(text, ownWakeWordsRef.current);
         if (!wake || follow) return;
-        setLastHeard(wake.custom ? customPhrase : "Hey Marven");
+        setLastHeard(wake.custom || "Hey Marven");
         onWakeRef.current?.();
         setVoiceState("command-listening");
         showInterim(wake.command || "Listening...");
@@ -508,7 +499,7 @@ export function useVoice(
         const heard = follow.text.trim();
         follow = null;
         // The wake phrase may be repeated inside the command ("hey marven, hey marven open…").
-        const again = findWake(heard, customWakePhraseRef.current.trim());
+        const again = findWake(heard, ownWakeWordsRef.current);
         const cmd = (again ? again.command : heard).trim();
         showInterim("");
         setVoiceState(wakeActiveRef.current ? "wake-listening" : "idle");
@@ -668,12 +659,11 @@ export function useVoice(
         showInterim("");
 
         setTranscribing(true);
-        const result = await transcribeBlob(blob, undefined, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current)
+        const result = await transcribeBlob(blob, sttProviderRef.current, localModelRef.current, voiceLanguageRef.current)
           .finally(() => setTranscribing(false));
         if (result.error) setVoiceError(result.error);
         const clean = (result.text ?? "").trim();
-        const customPhraseCmd = customWakePhraseRef.current.trim();
-        const wakeInCmd = findWake(clean, customPhraseCmd);
+        const wakeInCmd = findWake(clean, ownWakeWordsRef.current);
         const cmd = wakeInCmd ? wakeInCmd.command : clean;
         if (cmd.length > 1) {
           setLastHeard(cmd);

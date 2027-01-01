@@ -19,29 +19,54 @@ describe("findWake", () => {
     expect(findWake("Hey Marvin. Hey Marvin, mute")).toEqual({ command: "mute", custom: false });
   });
 
-  it("still needs the hey/ok prefix and a word boundary", () => {
-    expect(findWake("Marvin went to the shops")).toBeNull();
+  it("answers to the name alone when he is being called", () => {
+    expect(findWake("Marven, open my downloads.")).toEqual({ command: "open my downloads.", custom: false });
+    expect(findWake("Marvin.")).toEqual({ command: "", custom: false });
+    expect(findWake("marven what time is it")?.command).toBe("what time is it");
+    expect(findWake("That was good. Marvin, can you turn it up?")?.command).toBe("can you turn it up?");
+    expect(findWake("Hi Marven, tell me a joke")?.command).toBe("tell me a joke");
+    expect(findWake("Um, Marvin, mute")?.command).toBe("mute");
+  });
+
+  it("isn't called when somebody talks about him, or about something else", () => {
+    for (const text of [
+      "Marvin went to the shops", "Marvin is late again", "Marvin's car broke down", "Marvin and Sue are here", "Marvin, and then Sue", "I told Marvin to come",
+      "we watched Marvin yesterday", "My app Marven is nice", "I think we should eat at seven tonight.", "Hey Martin, can you hear me?", "Marvellous, let's go", "Thank you.", ".",
+    ]) expect(findWake(text), text).toBeNull();
+  });
+
+  it("still needs a word boundary", () => {
     expect(findWake("They're more than...")).toBeNull();
     expect(findWake("whey marvin")).toBeNull();
     expect(findWake("hey marvellous day")).toBeNull();
     expect(findWake("")).toBeNull();
   });
 
-  it("matches a custom wake phrase anywhere, as whole words", () => {
-    expect(findWake("hello there, Doby. Play music", "doby")).toEqual({ command: "Play music", custom: true });
-    expect(findWake("Hey assistant, lock the screen", "Hey Assistant")).toEqual({ command: "lock the screen", custom: true });
-    expect(findWake("adobe photoshop", "doby")).toBeNull();
-    expect(findWake("dobyx", "doby")).toBeNull();
+  it("answers to the user's own words, as whole words", () => {
+    const own = ["doby", "Hey Assistant", "computer"];
+    expect(findWake("hello there, Doby. Play music", own)).toEqual({ command: "Play music", custom: "doby" });
+    expect(findWake("hey doby mute", own)).toEqual({ command: "mute", custom: "doby" });
+    expect(findWake("so yeah okay doby open youtube", own)).toEqual({ command: "open youtube", custom: "doby" });
+    expect(findWake("well hey assistant, lock the screen", own)).toEqual({ command: "lock the screen", custom: "Hey Assistant" });
+    expect(findWake("Computer, mute", own)).toEqual({ command: "mute", custom: "computer" });
+    expect(findWake("Marven, mute", own)).toEqual({ command: "mute", custom: false });
+    expect(findWake("adobe photoshop", own)).toBeNull();
+    expect(findWake("dobyx", own)).toBeNull();
+  });
+
+  it("doesn't react to one of them inside ordinary talk", () => {
+    for (const text of ["I bought a new computer yesterday", "Computer is broken again", "the computer and the phone", "we saw doby on tv"])
+      expect(findWake(text, ["doby", "computer"]), text).toBeNull();
   });
 
   it("treats regex characters in a custom phrase literally", () => {
-    expect(findWake("ok (bot) go", "(bot)")).toEqual({ command: "go", custom: true });
-    expect(findWake("ok bot go", "(bot)")).toBeNull();
+    expect(findWake("ok (bot) go", ["(bot)"])).toEqual({ command: "go", custom: "(bot)" });
+    expect(findWake("ok bot go", ["(bot)"])).toBeNull();
   });
 
   it("prefers whichever wake phrase comes last", () => {
-    expect(findWake("doby, hey marvin, mute", "doby")).toEqual({ command: "mute", custom: false });
-    expect(findWake("hey marvin doby mute", "doby")).toEqual({ command: "mute", custom: true });
+    expect(findWake("doby, hey marvin, mute", ["doby"])).toEqual({ command: "mute", custom: false });
+    expect(findWake("hey marvin, doby mute", ["doby"])).toEqual({ command: "mute", custom: "doby" });
   });
 });
 
@@ -62,8 +87,11 @@ describe("findWake in Arabic", () => {
     expect(findWake("هاي معرفن افتح الى عدادات من فضلك")?.command).toBe("افتح الى عدادات من فضلك");
   });
 
-  it("needs the hey/ok part and whole words", () => {
-    expect(findWake("مارفن افتح الإعدادات")).toBeNull();
+  it("answers to the name alone, as a whole word", () => {
+    expect(findWake("مارفن افتح الإعدادات")?.command).toBe("افتح الإعدادات");
+    expect(findWake("يا مارفن، كم الساعة")?.command).toBe("كم الساعة");
+    expect(findWake("مارفن هو تطبيق")).toBeNull();
+    expect(findWake("رأيت مارفن أمس")).toBeNull();
     expect(findWake("هاي مارفنات")).toBeNull();
   });
 });
