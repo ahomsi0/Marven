@@ -44,6 +44,8 @@ const scheduleTick = (fn: () => void) => window.setTimeout(fn, VAD_TICK_MS);
 const DEVICES_SETTLE_MS = 300;
 /** Constant sound doesn't keep the listener on the old microphone longer than this. */
 const MOVE_MAX_WAIT_MS = 5000;
+/** Nor does a transcription that never comes back. */
+const MOVE_TRANSCRIBE_MAX_MS = 60_000;
 const cancelTick = (id: number) => window.clearTimeout(id);
 
 function preferredMime() {
@@ -526,7 +528,10 @@ export function useVoice(
       const tick = () => {
         if (!wakeActiveRef.current || wakeSessionRef.current !== session) return;
         const stale = wakeMicStaleRef.current;
-        if (stale && !follow && (testRef.current || (!wakeSpeaking.current && !pending) || Date.now() - stale > MOVE_MAX_WAIT_MS)) {
+        const waited = stale ? Date.now() - stale : 0;
+        // What was said may still be worked out: moving would lose it.
+        const idle = pending ? waited > MOVE_TRANSCRIBE_MAX_MS : !wakeSpeaking.current || waited > MOVE_MAX_WAIT_MS;
+        if (stale && !follow && (testRef.current || idle)) {
           testRef.current?.({ type: "moved" });
           stopWakeListener();
           startWakeListenerRef.current();
@@ -753,6 +758,8 @@ export function useVoice(
     endTest();
     warmLocalModel();
     onWakeRef.current?.();
+    // That ended any speech the wake word was waiting for; nothing else will say so.
+    pausedRef.current = false;
     if (cmdActiveRef.current) {
       stopCommandCapture(); showInterim("");
       setVoiceState(wakeEnabledRef.current ? "wake-listening" : "idle");

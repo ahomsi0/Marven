@@ -6,10 +6,15 @@ import { setMicrophone } from "@/lib/voice/microphone";
 import type { MicTestEvent } from "@/lib/voice/micTest";
 
 let heard = "";
+let transcribeMs = 0;
 vi.mock("@/lib/localStt", async (original) => ({
   ...(await original<typeof import("@/lib/localStt")>()),
   blobToFloat32Mono16k: async () => new Float32Array(1),
-  transcribeLocal: async () => ({ text: heard, engine: "test" }),
+  transcribeLocal: async () => {
+    const text = heard;
+    if (transcribeMs) await new Promise((done) => setTimeout(done, transcribeMs));
+    return { text, engine: "test" };
+  },
 }));
 const { useVoice } = await import("./useVoice");
 
@@ -77,6 +82,7 @@ beforeEach(async () => {
   onCommand.mockClear();
   onWake.mockClear();
   level = ROOM;
+  transcribeMs = 0;
   opened = [];
   events = [];
   devices = [{ kind: "audioinput", deviceId: "default", label: "Default - Built-in" }, { kind: "audioinput", deviceId: "a", label: "Built-in" }, { kind: "audioinput", deviceId: "b", label: "USB" }];
@@ -291,5 +297,40 @@ it("doesn't listen while the other window has the microphone, whatever happens m
   await act(async () => voice.holdWakeWord(false));
   expect(live()).toEqual([]);
   await act(async () => voice.resumeWakeWord());
+  expect(live()).toEqual(["system"]);
+});
+
+it("moves only when a slow transcription is done", async () => {
+  await act(async () => voice.toggleWakeWord());
+  transcribeMs = 9000;
+  await say("Hey Marven, open the door");
+  act(() => setMicrophone({ id: "b", label: "USB" }));
+  await wait(4000);
+  expect(live()).toEqual(["system"]);
+  await wait(8000);
+  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(live()).toEqual(["b"]);
+});
+
+it("doesn't wait forever for a transcription", async () => {
+  await act(async () => voice.toggleWakeWord());
+  transcribeMs = 10 * 60_000;
+  await say("Hello");
+  act(() => setMicrophone({ id: "b", label: "USB" }));
+  await wait(62_000);
+  expect(live()).toEqual(["b"]);
+});
+
+it("starts when a microphone is connected, also after Marven was interrupted without one", async () => {
+  await act(async () => voice.toggleWakeWord());
+  act(() => voice.pauseVoiceCapture()); // it speaks
+  const all = devices;
+  devices = [];
+  getUserMedia.mockRejectedValueOnce(Object.assign(new Error("none"), { name: "NotFoundError" }));
+  await act(async () => voice.startManualListen());
+  expect(live()).toEqual([]);
+  devices = all;
+  act(() => deviceChange());
+  await wait(500);
   expect(live()).toEqual(["system"]);
 });
