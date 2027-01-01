@@ -1,6 +1,6 @@
 "use client";
 
-// "Retry with…" dropdown on an assistant reply: the current chat model plus the
+// "Try again with…" dropdown on an assistant reply: the current chat model plus the
 // models of every enabled provider (the same lists as the model picker).
 // Picking one regenerates that reply only; the selected chat model is unchanged.
 
@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n";
 import { fuzzyRank } from "@/lib/fuzzy";
 import { useProviderModels } from "@/hooks/useProviderModels";
 import { PROVIDER_LABELS, shortModelName } from "./ModelSelector";
+import { inputClass, menuItem } from "./settings/styles";
 
 interface RetryModelMenuProps {
   currentProvider?: AIProvider;
@@ -70,7 +71,7 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
         role="menuitem"
         onClick={() => onPick(o.provider, o.model)}
         title={o.model}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-start text-[12px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-3)]"
+        className={menuItem}
       >
         <span dir="ltr" className="min-w-0 flex-1 truncate text-start">{shortModelName(o.model)}</span>
       </button>
@@ -81,10 +82,10 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
     <div
       role="menu"
       aria-label={t("versions.retryWith")}
-      className="flex max-h-[320px] w-[260px] flex-col overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-2)] shadow-2xl"
+      className="flex pop-in max-h-[320px] w-[260px] flex-col overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-2xl"
     >
-      <div className="shrink-0 border-b border-[var(--m-border-subtle)] px-3 pb-2 pt-2.5">
-        <p className="mb-1.5 text-[12px] font-semibold text-[var(--m-text-muted)]">{t("versions.retryWith")}</p>
+      <div className="shrink-0 border-b border-[var(--m-border-subtle)] p-2.5">
+        <p className="mb-2 text-ui font-medium text-[var(--m-text)]">{t("versions.retryWith")}</p>
         <input
           autoFocus
           type="text"
@@ -99,13 +100,13 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
           }}
           placeholder={t("versions.filterModels")}
           dir="auto"
-          className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1 text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-text-faint)]"
+          className={inputClass}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-1">
         {showCurrent && current && (
           <div className="mb-1">
-            <p className="px-2 pb-0.5 pt-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+            <p className="px-2.5 pb-0.5 pt-1.5 text-caption font-medium text-[var(--m-text-faint)]">
               {t("versions.currentModel")} · {PROVIDER_LABELS[current.provider]}
             </p>
             {item(current)}
@@ -113,19 +114,19 @@ export function RetryModelMenu({ currentProvider, currentModel, onPick }: RetryM
         )}
         {groups.map(([p, list]) => (
           <div key={p} className="mb-1 last:mb-0">
-            <p className="px-2 pb-0.5 pt-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+            <p className="px-2.5 pb-0.5 pt-1.5 text-caption font-medium text-[var(--m-text-faint)]">
               {PROVIDER_LABELS[p]}
             </p>
             {list.map(item)}
           </div>
         ))}
         {groups.length === 0 && (
-          <p className="px-2 py-3 text-center text-[12px] text-[var(--m-text-faint)]">
+          <p className="px-2.5 py-3 text-center text-ui text-[var(--m-text-muted)]">
             {isLoading ? t("versions.loadingModels") : t("versions.noModels")}
           </p>
         )}
         {groups.length > 0 && isLoading && (
-          <p className="px-2 py-1 text-[12px] text-[var(--m-text-faint)]">{t("versions.loadingModels")}</p>
+          <p className="px-2.5 py-1 text-caption text-[var(--m-text-faint)]">{t("versions.loadingModels")}</p>
         )}
       </div>
     </div>

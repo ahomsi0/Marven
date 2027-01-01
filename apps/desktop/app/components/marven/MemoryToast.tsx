@@ -6,6 +6,7 @@ import { useOverlayGuard } from "@/lib/overlays";
 import { deleteMemoryEntry } from "@/lib/memoryApi";
 import { MEMORY_SAVED_EVENT, type MemorySavedDetail } from "@/lib/memoryEvents";
 import { openSettingsPage } from "@/lib/settingsNav";
+import { IconButton } from "./IconButton";
 
 const VISIBLE_MS = 6000;
 const AFTER_UNDO_MS = 1800;
@@ -91,19 +92,18 @@ export function MemoryToast() {
       onMouseLeave={() => {
         hoverRef.current = false;
       }}
-      className="fixed bottom-5 end-5 z-50 flex w-80 max-w-[calc(100vw-2.5rem)] items-start gap-3 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2.5 shadow-2xl"
-      style={{ animation: "whatsNewIn 0.2s ease-out" }}
+      className="pop-in on-raised fixed bottom-5 end-5 z-50 flex w-96 max-w-[calc(100vw-2.5rem)] items-start gap-2 rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] py-1.5 pe-1.5 ps-3.5 shadow-2xl"
     >
-      <p dir="auto" className="line-clamp-3 min-w-0 flex-1 break-words text-start text-[12px] text-[var(--m-text)]">
+      <p dir="auto" className="my-[5px] line-clamp-3 min-w-0 flex-1 break-words text-start text-ui text-[var(--m-text)]">
         {message}
       </p>
-      <div className="flex shrink-0 items-center gap-2 pt-px">
+      <div className="flex shrink-0 items-center gap-0.5">
         {(toast.status === "saved" || toast.status === "undoing") && (
           <button
             type="button"
             onClick={() => void undo()}
             disabled={toast.status === "undoing"}
-            className="text-[12px] font-medium text-[var(--m-accent)] hover:underline disabled:opacity-50"
+            className="h-7 rounded-md px-2 text-ui font-medium text-[var(--m-accent)] transition-colors duration-150 hover:bg-[var(--m-surface-3)] active:bg-[var(--m-border)] disabled:opacity-50"
           >
             {t("memoryToast.undo")}
           </button>
@@ -111,18 +111,11 @@ export function MemoryToast() {
         <button
           type="button"
           onClick={manage}
-          className="text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+          className="h-7 rounded-md px-2 text-ui font-medium text-[var(--m-text)] transition-colors duration-150 hover:bg-[var(--m-surface-3)] active:bg-[var(--m-border)]"
         >
           {t("memoryToast.manage")}
         </button>
-        <button
-          type="button"
-          onClick={() => setToast(null)}
-          aria-label={t("common.dismiss")}
-          className="text-base leading-none text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-        >
-          ×
-        </button>
+        <IconButton icon="x" label={t("common.dismiss")} onClick={() => setToast(null)} />
       </div>
     </div>
   );

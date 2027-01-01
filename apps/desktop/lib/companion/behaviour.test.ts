@@ -343,3 +343,11 @@ describe("painting while a project is built", () => {
     expect(s.anim).toBe("idle");
   });
 });
+
+describe("an answer that ends after the box was closed", () => {
+  it("frees him to go about his day; with the box open he stays put", () => {
+    const answering = run(initialState(0), { type: "bubble-open", now: 1 }, { type: "talking", now: 2 }).state;
+    expect(run(answering, { type: "succeeded", now: 3, boxClosed: true }).state).toMatchObject({ anim: "happy", busy: false });
+    expect(run(answering, { type: "failed", now: 3, boxClosed: false }).state.busy).toBe(true);
+  });
+});

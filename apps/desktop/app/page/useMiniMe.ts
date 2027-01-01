@@ -1,12 +1,14 @@
 import type { useDrafts } from "./useDrafts";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import type { AgentMessage, AgentSafetyProfile, Conversation, ConversationMode, WorkspaceFile } from "@/types";
+import type { AgentMessage, AgentSafetyProfile, Conversation, ConversationMode, ToolCallState, WorkspaceFile } from "@/types";
 import { createConversation, createConversationWithMode } from "@/lib/storage";
 import { getWakeWordOn } from "@/lib/voice/wakeSetting";
 import { isWorkspaceTrusted, setWorkspaceTrusted } from "@/lib/workspaceTrust";
 import { findSiteEntry } from "@/lib/siteEntry";
 import { workspacePreviewUrl } from "@/lib/previewUrl";
+import { waitingCall } from "@/lib/pendingApproval";
 import { autostartDecision, type PendingAutostart } from "@/lib/companion/autostart";
+import type { AgentWaiting } from "@/lib/companion/bridge";
 import { openSettingsPage } from "@/lib/settingsNav";
 import type { useAgentStream } from "@/hooks/useAgentStream";
 import { AUTOSTART_TIMEOUT_MS, createMessage, type Setter } from "./chatHelpers";
@@ -88,6 +90,12 @@ type SiteOpen = {
   ran: boolean;
   phase: "file" | "preview";
 };
+
+/** What the waiting call wants, for Mini Me's card (main checks it again on the way). */
+export function agentWaitingFor(call: ToolCallState): AgentWaiting {
+  const kind = call.tool === "run_command" ? "command" : call.tool === "write_file" || call.tool === "apply_patch" ? "change" : "other";
+  return { kind, detail: String(call.args?.command ?? call.args?.path ?? call.browserApproval?.host ?? "") };
+}
 
 interface MiniMeHandoffArgs {
   conversationsRef: MutableRefObject<Conversation[]>;
@@ -247,11 +255,25 @@ export function useMiniMeHandoff({
       const page = payload?.page;
       openSettingsPage({ page: page === "general" || page === "mini-me" ? page : "keys-ai" });
     });
+    const offReview = electron.onCompanionReviewAgent?.(() => {
+      if (lastAgentConvIdRef.current) setActiveConversationId(lastAgentConvIdRef.current);
+    });
     return () => {
       offThread?.();
       offSettings?.();
+      offReview?.();
     };
   }, []);
+
+  // Mini Me's box says when the agent is waiting for an answer.
+  const waiting = waitingCall(agentStreamMessages, agentStreamIsRunning);
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const electron = (window as any).marvenElectron;
+    electron?.companionAgentWaiting?.(waiting ? agentWaitingFor(waiting) : null);
+    // The call object is new on every stream event; its id says which one waits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting?.callId]);
 
   const pendingSiteRef = useRef<SiteOpen | null>(null);
   const [siteOpenTick, setSiteOpenTick] = useState(0);

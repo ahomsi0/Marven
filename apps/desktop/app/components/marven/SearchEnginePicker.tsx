@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { RadioDot } from "./settings/primitives";
+import { pressRow } from "./settings/styles";
 import { DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, type SearchEngineId } from "@/lib/inAppBrowser";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,7 +36,7 @@ export function SearchEnginePicker() {
   }
 
   return (
-    <div role="radiogroup" aria-label={t("searchEngines.label")} className="flex flex-col gap-2">
+    <div role="radiogroup" aria-label={t("searchEngines.label")} className="flex flex-col">
       {SEARCH_ENGINES.map((engine) => {
         const active = selected === engine.id;
         return (
@@ -44,27 +46,17 @@ export function SearchEnginePicker() {
             role="radio"
             aria-checked={active}
             onClick={() => choose(engine.id)}
-            className={`flex w-full items-center gap-3 rounded-lg border px-4 py-2.5 text-start transition-colors ${
-              active
-                ? "border-[var(--m-accent)]/50 bg-[var(--m-accent)]/[0.08]"
-                : "border-[var(--m-border-subtle)] bg-[var(--m-surface)] hover:border-[var(--m-border)] hover:bg-[var(--m-surface-2)]"
-            }`}
+            className={pressRow}
           >
-            <span
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                active ? "border-[var(--m-accent)] bg-[var(--m-accent)]/20" : "border-[var(--m-border)]"
-              }`}
-            >
-              {active && <span className="h-2 w-2 rounded-full bg-[var(--m-accent)]" />}
-            </span>
+            <RadioDot active={active} />
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] text-[var(--m-text)]">
+              <span className="block text-row text-[var(--m-text)]">
                 {engine.name}
                 {engine.id === DEFAULT_SEARCH_ENGINE.id && (
-                  <span className="ms-2 text-[12px] text-[var(--m-text-faint)]">{t("searchEngines.default")}</span>
+                  <span className="ms-2 text-caption text-[var(--m-text-faint)]">{t("searchEngines.default")}</span>
                 )}
               </span>
-              <span className="mt-0.5 block text-[12px] text-[var(--m-text-faint)]">{t(`searchEngines.${engine.id}`)}</span>
+              <span className="block text-ui text-[var(--m-text-muted)]">{t(`searchEngines.${engine.id}`)}</span>
             </span>
           </button>
         );

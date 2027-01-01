@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n";
 import { copyText } from "@/lib/copyText";
+import { MarvenLogo } from "./MarvenLogo";
+import { mainButton, quietButton } from "./settings/styles";
 import { TitleBar } from "./TitleBar";
-
-const BUTTON = "rounded-md border px-3 py-1.5 text-[13px]";
 
 /** Shown in place of the window when Marven itself couldn't be drawn. */
 export function ErrorScreen({ error }: { error: Error }) {
@@ -17,26 +17,27 @@ export function ErrorScreen({ error }: { error: Error }) {
       {/* The window can still be moved and closed. */}
       <TitleBar />
       <main role="alert" className="m-auto w-full max-w-[460px] px-6 pb-16">
-        <h1 className="text-[18px] font-semibold">{t("crash.title")}</h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-[var(--m-text-muted)]">{t("crash.body")}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <MarvenLogo size={40} decorative />
+        <h1 className="mt-4 text-page font-semibold">{t("crash.title")}</h1>
+        <p className="mt-2 text-body text-[var(--m-text-muted)]">{t("crash.body")}</p>
+        <div className="mt-5 flex flex-wrap gap-2">
           <button
             type="button"
             autoFocus
             onClick={() => window.location.reload()}
-            className={`${BUTTON} border-[var(--m-accent)]/50 bg-[var(--m-accent)]/15 text-[var(--m-accent)] hover:bg-[var(--m-accent)]/25`}
+            className={mainButton}
           >
             {t("crash.reload")}
           </button>
           <button
             type="button"
             onClick={async () => setCopied(await copyText(details))}
-            className={`${BUTTON} border-[var(--m-border)] text-[var(--m-text)] hover:bg-[var(--m-surface-2)]`}
+            className={quietButton}
           >
             {copied ? t("common.copied") : t("crash.copy")}
           </button>
         </div>
-        <p dir="ltr" className="mt-5 break-words font-mono text-[12px] text-[var(--m-text-faint)]">{error.message}</p>
+        <p dir="ltr" className="mt-5 break-words font-mono text-caption text-[var(--m-text-muted)]">{error.message}</p>
       </main>
     </div>
   );

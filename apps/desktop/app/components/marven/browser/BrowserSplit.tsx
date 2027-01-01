@@ -120,7 +120,7 @@ export function BrowserSplit({ open, expanded, onToggleExpand, onClose, children
           className={
             expanded
               ? "flex min-w-0 flex-1 flex-col"
-              : `flex min-w-[360px] flex-col border-s border-[var(--m-border)] ${width === null ? "w-1/2" : "shrink-0"}`
+              : `flex min-w-[360px] flex-col border-s border-[var(--m-border-subtle)] ${width === null ? "w-1/2" : "shrink-0"}`
           }
           style={expanded || width === null ? undefined : { width, maxWidth: `calc(100% - ${BROWSER_MIN_WIDTH}px)` }}
         >

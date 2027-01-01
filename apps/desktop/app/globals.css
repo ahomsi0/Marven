@@ -1,18 +1,35 @@
 @import "tailwindcss";
 
-/* Tighter corner radii than Tailwind's defaults (which run 4–16px) so buttons,
-   inputs, cards and modals read as a crisp editor UI rather than soft, bubbly
-   pills. Every `rounded-*` class in the app resolves through this scale. */
 @theme {
-  --radius: 3px;
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
-  --radius-lg: 5px;
-  --radius-xl: 6px;
-  --radius-2xl: 8px;
-  --radius-3xl: 10px;
-  --radius-4xl: 12px;
+  /* Corners. Every `rounded-*` class in the app resolves through this scale:
+     md for buttons and rows, lg/xl for cards and menus, 2xl for message boxes. */
+  --radius: 5px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 24px;
+
+  /* Text by job, so size says what matters: text-caption for side notes and
+     small print, text-ui for buttons, fields and menus, text-row for lists and
+     navigation, text-body for what people read, then headings. */
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-ui: 13px;
+  --text-ui--line-height: 18px;
+  --text-row: 14px;
+  --text-row--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 25px;
+  --text-title: 16px;
+  --text-title--line-height: 22px;
+  --text-page: 20px;
+  --text-page--line-height: 26px;
+  --text-display: 30px;
+  --text-display--line-height: 36px;
 }
 
 @layer base {
@@ -20,17 +37,17 @@
     color-scheme: dark;
 
     /* Dark theme (default) */
-    --m-bg: #1a1a1a;
-    --m-surface: #1e1e1e;
-    --m-surface-2: #252525;
-    --m-surface-3: #2a2a2a;
-    --m-border: #555555;
-    --m-border-subtle: #3f3f3f;
-    --m-text: #d4d4d4;
-    --m-text-muted: #a3a3a3;
-    --m-text-faint: #919191;
-    --m-accent: #d19a66;
-    --m-accent-soft: rgba(209, 154, 102, 0.1);
+    --m-bg: #181818;
+    --m-surface: #1f1f1f;
+    --m-surface-2: #262626;
+    --m-surface-3: #323232;
+    --m-border: #444444;
+    --m-border-subtle: #2e2e2e;
+    --m-text: #f2f2f2;
+    --m-text-muted: #b9b9b9;
+    --m-text-faint: #929292;
+    --m-accent: #6aa6f8;
+    --m-accent-soft: rgba(106, 166, 248, 0.12);
     /* Provider kinds: cloud (blue) vs local (green) */
     --m-cloud: #61afef;
     --m-cloud-soft: rgba(97, 175, 239, 0.14);
@@ -41,6 +58,15 @@
     --m-warn: #e5b567;
     --m-violet: #c79be8;
     --m-link: #7cb8ff;
+    /* The sidebar, one step behind the page. */
+    --m-sidebar: #121212;
+    /* A row in the sidebar under the pointer, or the one that is open. */
+    --m-row: var(--m-surface-2);
+    --m-composer: var(--m-surface-2);
+    --m-surface-raised: var(--m-surface-2);
+    --m-logo: #6aa6f8;
+    /* Match markers, selections and scroll bars under the pointer. */
+    --m-highlight: 106, 166, 248;
   }
 
   [data-theme="light"] {
@@ -51,11 +77,11 @@
     --m-surface-3: #e6e6e6;
     --m-border: #d4d4d4;
     --m-border-subtle: #e6e6e6;
-    --m-text: #181818;
-    --m-text-muted: #565656;
+    --m-text: #141414;
+    --m-text-muted: #474747;
     --m-text-faint: #676767;
-    --m-accent: #81562c;
-    --m-accent-soft: rgba(184, 122, 63, 0.12);
+    --m-accent: #245bb5;
+    --m-accent-soft: rgba(36, 91, 181, 0.1);
     --m-cloud: #1b629d;
     --m-cloud-soft: rgba(31, 111, 178, 0.1);
     --m-local: #366c1f;
@@ -65,6 +91,11 @@
     --m-warn: #845600;
     --m-violet: #7a3fa8;
     --m-link: #1b5fa0;
+    --m-sidebar: #f2f2f2;
+    --m-row: var(--m-surface-3);
+    --m-composer: var(--m-surface);
+    --m-logo: #2f6fd6;
+    --m-highlight: 47, 111, 214;
   }
 
   /* Midnight — deep blue-gray inspired by professional dark editors */
@@ -72,13 +103,13 @@
     color-scheme: dark;
     --m-bg: #282c34;
     --m-surface: #21252b;
-    --m-surface-2: #2c313a;
-    --m-surface-3: #323842;
-    --m-border: #3e4451;
-    --m-border-subtle: #2c313a;
-    --m-text: #c7cfdb;
-    --m-text-muted: #a9b3c6;
-    --m-text-faint: #98a2b5;
+    --m-surface-2: #313741;
+    --m-surface-3: #39414c;
+    --m-border: #4b5363;
+    --m-border-subtle: #343a45;
+    --m-text: #eef1f6;
+    --m-text-muted: #bcc5d4;
+    --m-text-faint: #a3adbf;
     --m-accent: #6eb6f0;
     --m-accent-soft: rgba(97, 175, 239, 0.12);
     --m-cloud: #6eb6f0;
@@ -90,6 +121,9 @@
     --m-warn: #e5b567;
     --m-violet: #cfa5ec;
     --m-link: #7cb8ff;
+    --m-sidebar: #1c1f25;
+    --m-logo: #6eb6f0;
+    --m-highlight: 97, 175, 239;
   }
 
   /* Aurora — dusk palette: plum + slate base, warmer glow accent, higher contrast */
@@ -101,7 +135,7 @@
     --m-surface-3: #322b46;
     --m-border: #473b5d;
     --m-border-subtle: #2a243a;
-    --m-text: #ece6f6;
+    --m-text: #f4f0fb;
     --m-text-muted: #c0b6d6;
     --m-text-faint: #9e91b6;
     --m-accent: #e2a86f;
@@ -115,6 +149,9 @@
     --m-warn: #ecc074;
     --m-violet: #d2adf0;
     --m-link: #7cc4ff;
+    --m-sidebar: #110f1a;
+    --m-logo: #8fb8ff;
+    --m-highlight: 226, 168, 111;
   }
 
   * { box-sizing: border-box; }
@@ -151,7 +188,7 @@
     background: rgba(128, 128, 128, 0.18);
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(209, 154, 102, 0.35);
+    background: rgba(var(--m-highlight), 0.35);
   }
 }
 
@@ -171,31 +208,73 @@
 }
 .marven-scroll::-webkit-scrollbar-thumb:hover,
 .marven-scroll:hover::-webkit-scrollbar-thumb:hover {
-  background: rgba(209, 154, 102, 0.35);
+  background: rgba(var(--m-highlight), 0.35);
 }
 
 /* Editor find/replace — match highlight markers. Rendered on a transparent
    text layer that mirrors the syntax-highlight <pre>. Body text is invisible;
    only the <mark> backgrounds show through. */
 .m-match {
-  background: rgba(209, 154, 102, 0.28);
+  background: rgba(var(--m-highlight), 0.28);
   border-radius: 2px;
   color: transparent;
-  box-shadow: 0 0 0 1px rgba(209, 154, 102, 0.32);
+  box-shadow: 0 0 0 1px rgba(var(--m-highlight), 0.32);
 }
 .m-match.active {
-  background: rgba(209, 154, 102, 0.55);
-  box-shadow: 0 0 0 1px rgba(209, 154, 102, 0.7);
+  background: rgba(var(--m-highlight), 0.55);
+  box-shadow: 0 0 0 1px rgba(var(--m-highlight), 0.7);
 }
 
-/* Dot bounce */
-@keyframes dot-bounce {
-  0%, 80%, 100% { transform: translateY(0); opacity: 0.3; }
-  40% { transform: translateY(-4px); opacity: 1; }
+/* Buttons that are only an icon (IconButton.tsx). In a layer, so that a class on
+   one button can still change it. */
+@layer components {
+  .icon-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    color: var(--m-text-muted);
+    transition: background-color 120ms, color 120ms, transform 80ms;
+  }
+  .icon-button:hover:not(:disabled) { background: var(--m-surface-2); color: var(--m-text); }
+  .icon-button:active:not(:disabled) { background: var(--m-surface-3); transform: scale(0.92); }
+  .icon-button[aria-pressed="true"],
+  .icon-button[aria-expanded="true"] { background: var(--m-surface-3); color: var(--m-text); }
+  .icon-button:disabled { cursor: not-allowed; opacity: 0.35; }
+  /* On a raised surface (message boxes, menus) the hover needs the next step up. */
+  .on-raised .icon-button:hover:not(:disabled) { background: var(--m-surface-3); }
 }
-.dot-1 { animation: dot-bounce 1.2s ease-in-out infinite; }
-.dot-2 { animation: dot-bounce 1.2s ease-in-out 0.18s infinite; }
-.dot-3 { animation: dot-bounce 1.2s ease-in-out 0.36s infinite; }
+
+@keyframes icon-pop { from { transform: scale(0.5); } }
+.icon-pop { animation: icon-pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes icon-turn { from { transform: rotate(-360deg); } }
+.icon-turn { animation: icon-turn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* Marven's mark while he works: the ring draws round, the dot beats. */
+@keyframes marven-ring {
+  0% { stroke-dashoffset: 100; }
+  55%, 65% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
+}
+@keyframes marven-dot {
+  0%, 100% { transform: scale(0.75); }
+  60% { transform: scale(1.15); }
+}
+.marven-thinking .marven-ring {
+  stroke-dasharray: 100;
+  animation: marven-ring 1.8s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+.marven-thinking .marven-dot {
+  transform-origin: 16px 16px;
+  animation: marven-dot 1.8s ease-in-out infinite;
+}
+
+/* Menus and small panels, and dialogs, opening */
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.pop-in { animation: pop-in 0.13s ease-out; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+.dialog-in { animation: dialog-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 /* Message entrance */
 @keyframes message-in {
@@ -203,31 +282,6 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 .message-in { animation: message-in 0.2s ease-out forwards; }
-
-/* Streaming cursor */
-@keyframes cursor-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0; }
-}
-.streaming-cursor {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  background: var(--m-link);
-  margin-inline-start: 2px;
-  vertical-align: text-bottom;
-  animation: cursor-blink 0.9s ease-in-out infinite;
-}
-
-/* Gold gradient accent for chat header */
-.gold-gradient {
-  background: linear-gradient(
-    135deg,
-    rgba(209, 154, 102, 0.08) 0%,
-    rgba(209, 154, 102, 0.03) 50%,
-    transparent 100%
-  );
-}
 
 /* Speaking waveform */
 @keyframes wave-bar {
@@ -244,7 +298,7 @@
 /* Prose / markdown */
 .prose {
   color: var(--m-text);
-  line-height: 1.8;
+  line-height: 1.67;
   max-width: none;
 }
 .prose p { margin: 0 0 0.75em; }
@@ -252,26 +306,28 @@
 .prose h1, .prose h2, .prose h3, .prose h4 {
   color: var(--m-text);
   font-weight: 600;
-  margin: 1em 0 0.4em;
+  margin: 1.25em 0 0.4em;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
 }
-.prose h1 { font-size: 1.2em; }
-.prose h2 { font-size: 1.08em; }
-.prose h3 { font-size: 1em; }
+.prose > :first-child { margin-top: 0; }
+.prose h1 { font-size: 1.34em; }
+.prose h2 { font-size: 1.2em; }
+.prose h3 { font-size: 1.07em; }
 .prose strong { color: var(--m-text); font-weight: 600; }
-.prose em { font-style: italic; color: var(--m-text-muted); }
+.prose em { font-style: italic; }
 .prose code {
   font-family: "SF Mono", "Fira Code", monospace;
-  font-size: 0.925em;
+  font-size: 0.89em;
   background: var(--m-surface-2);
-  color: var(--m-accent);
-  border: 1px solid var(--m-border);
-  padding: 0.12em 0.35em;
-  border-radius: 4px;
+  color: var(--m-text);
+  padding: 0.15em 0.4em;
+  border-radius: 5px;
 }
 .prose pre {
   background: var(--m-surface);
-  border: 1px solid var(--m-border);
-  border-radius: 8px;
+  border: 1px solid var(--m-border-subtle);
+  border-radius: 10px;
   padding: 1em 1.1em;
   overflow-x: auto;
   margin: 0.75em 0;
@@ -282,8 +338,8 @@
   margin: 0.75em 0;
   overflow: hidden;
   background: var(--m-surface);
-  border: 1px solid var(--m-border);
-  border-radius: 8px;
+  border: 1px solid var(--m-border-subtle);
+  border-radius: 10px;
 }
 .prose .code-block pre {
   margin: 0;
@@ -318,15 +374,14 @@
 .prose hr { border: none; border-top: 1px solid var(--m-border-subtle); margin: 1em 0; }
 .prose table { width: 100%; border-collapse: collapse; font-size: 0.925em; margin: 0.75em 0; }
 .prose th {
-  background: var(--m-surface-2);
-  color: var(--m-text);
-  font-weight: 600;
-  padding: 0.4em 0.75em;
+  color: var(--m-text-muted);
+  font-weight: 500;
+  padding: 0.5em 1em 0.5em 0;
   text-align: start;
-  border: 1px solid var(--m-border-subtle);
+  border-bottom: 1px solid var(--m-border);
 }
-.prose td { padding: 0.4em 0.75em; border: 1px solid var(--m-border-subtle); color: var(--m-text); }
-.prose tr:nth-child(even) td { background: var(--m-surface); }
+.prose td { padding: 0.5em 1em 0.5em 0; border-bottom: 1px solid var(--m-border-subtle); color: var(--m-text); }
+.prose li::marker { color: var(--m-text-faint); }
 
 @keyframes whatsNewIn {
   from { opacity: 0; transform: translateY(8px); }
@@ -359,4 +414,6 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* Its last frame is empty, so it stays still instead. */
+  .marven-thinking :is(.marven-ring, .marven-dot) { animation: none !important; stroke-dasharray: none; }
 }

@@ -7,7 +7,11 @@
 // Frame size of each art style, in sprite pixels (lib/companion/art/*.json `size`).
 const ART_SIZES = { detailed: 48, chibi: 32, chibiLarge: 48 };
 const DEFAULT_ART_STYLE = 'chibiLarge'; // DEFAULT_LOOK.artStyle in lib/companion/look.ts
-const BUBBLE_SPACE = 184;    // room above the sprite for the speech bubble
+const BUBBLE_SPACE = 320;    // room above the sprite for his box (up to 300px, its gap and shadow)
+// The box room that must stay on the screen. The rest may hang above it, so he
+// can still sit high up; the page then makes the box shorter (see boxSpace).
+const MIN_BUBBLE_SPACE = 184;
+const OVERHANG = BUBBLE_SPACE - MIN_BUBBLE_SPACE;
 const WINDOW_WIDTH = 360;
 const DOCK_TOLERANCE = 24;   // how close to the strip a drop counts as "on the Dock"
 const SCALES = [2, 3, 4];
@@ -61,16 +65,23 @@ function nearestDisplay(rect, displays) {
   return best;
 }
 
+/** Where the window may be: its bottom edge on the screen first, then all but the OVERHANG at its top. */
 function clampToWorkArea(rect, wa) {
   return {
     x: Math.round(Math.max(wa.x, Math.min(rect.x, wa.x + wa.width - rect.width))),
-    y: Math.round(Math.min(Math.max(rect.y, wa.y), wa.y + wa.height - rect.height)),
+    y: Math.round(Math.min(Math.max(rect.y, wa.y - OVERHANG), wa.y + wa.height - rect.height)),
   };
 }
 
 function clampToDisplays(rect, displays) {
-  const d = nearestDisplay(rect, displays);
+  // The overhang doesn't count: on stacked displays it lies over the one above.
+  const d = nearestDisplay({ ...rect, y: rect.y + OVERHANG, height: rect.height - OVERHANG }, displays);
   return { ...clampToWorkArea(rect, d.workArea), displayId: d.id };
+}
+
+/** How much of the room above the sprite is on the screen, for a window at `y`. */
+function boxSpace(y, workArea) {
+  return Math.max(0, Math.min(BUBBLE_SPACE, BUBBLE_SPACE - (workArea.y - y)));
 }
 
 function isInDockStrip(rect, workArea) {
@@ -82,13 +93,18 @@ function defaultPosition(primary, size) {
   return { x: Math.max(strip.minX, strip.maxX - 40), y: strip.y, displayId: primary.id };
 }
 
-/** With `dockOnly` ("fall back to the Dock" mode) a saved spot off the Dock strip is snapped onto it, same x. */
+/**
+ * With `dockOnly` ("fall back to the Dock" mode) a saved spot off the Dock strip is snapped onto it, same x.
+ * His feet stay where they were if the window's height has changed since (spots saved
+ * without a height are from when it was OVERHANG shorter).
+ */
 function restorePosition(saved, displays, primaryId, size, { dockOnly = false } = {}) {
   const primary = displays.find((d) => d.id === primaryId) || displays[0];
   if (!saved || !Number.isFinite(saved.x) || !Number.isFinite(saved.y)) return defaultPosition(primary, size);
   const display = displays.find((d) => d.id === saved.displayId);
   if (!display) return defaultPosition(primary, size);
-  const pos = clampToWorkArea({ x: saved.x, y: saved.y, ...size }, display.workArea);
+  const savedHeight = Number.isFinite(saved.height) ? saved.height : size.height - OVERHANG;
+  const pos = clampToWorkArea({ x: saved.x, y: saved.y + savedHeight - size.height, ...size }, display.workArea);
   if (dockOnly) pos.y = dockStrip(display.workArea, size).y;
   return { ...pos, displayId: display.id };
 }
@@ -116,6 +132,9 @@ module.exports = {
   DEFAULT_ART_STYLE,
   pixelScale,
   BUBBLE_SPACE,
+  MIN_BUBBLE_SPACE,
+  boxSpace,
+  clampToWorkArea,
   WINDOW_WIDTH,
   windowSize,
   dockStrip,

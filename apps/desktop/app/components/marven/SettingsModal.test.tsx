@@ -146,9 +146,9 @@ async function reopen() {
 }
 
 it.each([
-  ["templates", "+ Add template", "textarea", "Review this"],
-  ["shortcuts", "Add New Shortcut", 'input[placeholder*="abel"]', "Mail"],
-  ["connectors", "+ Add server", "input:not([type=search])", "files"],
+  ["templates", "Add template", "textarea", "Review this"],
+  ["shortcuts", "Add shortcut", 'input[placeholder*="abel"]', "Mail"],
+  ["connectors", "Add server", "input:not([type=search])", "files"],
 ] as const)("keeps a half-filled form on the %s page when Settings closes, until it is cancelled", async (page, add, selector, text) => {
   await go(page);
   const opener = [...box.querySelectorAll("button")].find((b) => b.textContent!.trim() === add) ?? [...box.querySelectorAll("button")].find((b) => /add/i.test(b.textContent!))!;

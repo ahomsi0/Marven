@@ -5,6 +5,10 @@ import type { AIProvider } from "@/types";
 import i18n, { useT } from "@/lib/i18n";
 import type { GitFileEntry, ParsedStatus } from "@/lib/gitUtils";
 import { isolate, marked } from "./browser/isolate";
+import { DiffLine } from "./DiffPanel";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
+import { inputClass, mainButton, quietButton, smallButton } from "./settings/styles";
 
 /** Commit messages being written, kept for each folder while the panel is closed. */
 const commitDrafts = new Map<string, string>();
@@ -28,35 +32,22 @@ type DetailView = "diff" | "assistant";
 
 function StatusBadge({ code }: { code: string }) {
   const map: Record<string, { label: string; cls: string }> = {
-    M: { label: "M", cls: "bg-[var(--m-warn)]/15 text-[var(--m-warn)]" },
-    A: { label: "A", cls: "bg-[var(--m-success)]/15 text-[var(--m-success)]" },
-    D: { label: "D", cls: "bg-[var(--m-danger)]/15 text-[var(--m-danger)]" },
-    R: { label: "R", cls: "bg-[var(--m-cloud)]/15 text-[var(--m-cloud)]" },
-    C: { label: "C", cls: "bg-[var(--m-violet)]/15 text-[var(--m-violet)]" },
-    "?": { label: "U", cls: "bg-[var(--m-text-muted)]/15 text-[var(--m-text-muted)]" },
+    M: { label: "M", cls: "bg-[var(--m-warn)]/10 text-[var(--m-warn)]" },
+    A: { label: "A", cls: "bg-[var(--m-success)]/10 text-[var(--m-success)]" },
+    D: { label: "D", cls: "bg-[var(--m-danger)]/10 text-[var(--m-danger)]" },
+    R: { label: "R", cls: "bg-[var(--m-cloud)]/10 text-[var(--m-cloud)]" },
+    C: { label: "C", cls: "bg-[var(--m-violet)]/10 text-[var(--m-violet)]" },
+    "?": { label: "U", cls: "bg-[var(--m-text-muted)]/10 text-[var(--m-text-muted)]" },
   };
   const entry = map[code] ?? {
     label: code,
     cls: "bg-[var(--m-surface-2)] text-[var(--m-text-muted)]",
   };
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[12px] font-mono ${entry.cls}`}>
+    <span className={`w-5 shrink-0 rounded-sm py-0.5 text-center font-mono text-caption ${entry.cls}`}>
       {entry.label}
     </span>
   );
-}
-
-function DiffLine({ line }: { line: string }) {
-  if (line.startsWith("+") && !line.startsWith("+++")) {
-    return <span className="text-[var(--m-success)]">{line}{"\n"}</span>;
-  }
-  if (line.startsWith("-") && !line.startsWith("---")) {
-    return <span className="text-[var(--m-danger)]">{line}{"\n"}</span>;
-  }
-  if (line.startsWith("@@")) {
-    return <span className="text-[var(--m-cloud)]">{line}{"\n"}</span>;
-  }
-  return <span className="text-[var(--m-text-muted)]">{line}{"\n"}</span>;
 }
 
 function SegmentedButton({
@@ -72,9 +63,10 @@ function SegmentedButton({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-md px-2 py-1 text-[12px] transition-colors ${
+      aria-pressed={active}
+      className={`h-7 rounded-md px-2 text-ui transition-colors ${
         active
-          ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
+          ? "bg-[var(--m-surface-3)] text-[var(--m-text)]"
           : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
       }`}
     >
@@ -82,6 +74,8 @@ function SegmentedButton({
     </button>
   );
 }
+
+const FILE_ROW = "group flex items-center gap-1 rounded-md py-1 ps-0.5 pe-1.5 transition-colors";
 
 function Section({
   title,
@@ -99,33 +93,23 @@ function Section({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="border-b border-[var(--m-border-subtle)] last:border-b-0">
-      <div className="flex items-center pe-3">
+    <div className="px-1.5 py-1">
+      <div className="flex items-center gap-1">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
+        className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-start text-caption font-medium text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)]"
       >
-        <svg
-          className={`h-3 w-3 shrink-0 text-[var(--m-text-faint)] transition-transform ${open ? "rotate-90" : ""}`}
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="6 4 10 8 6 12" />
-        </svg>
-        <span className="text-[12px] font-medium text-[var(--m-text)]">{title}</span>
-        <span className="rounded-sm bg-[var(--m-surface-2)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)]">
+        <Icon name="caret-right" className={`h-3 w-3 text-[var(--m-text-faint)] transition-transform ${open ? "rotate-90" : "rtl:-scale-x-100"}`} />
+        <span className="truncate">{title}</span>
+        <span className="font-normal tabular-nums text-[var(--m-text-faint)]">
           {count}
         </span>
       </button>
       {action}
       </div>
-      {open && <div className="pb-2">{children}</div>}
+      {open && children}
     </div>
   );
 }
@@ -279,24 +263,23 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
     return (
       <div
         key={`${staged ? "staged" : "unstaged"}:${file.path}`}
-        className={`group flex items-center gap-2 px-3 py-1.5 ${active ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]"}`}
+        className={`${FILE_ROW} ${active ? "bg-[var(--m-surface-3)]" : "hover:bg-[var(--m-surface-2)]"}`}
       >
-        <button
-          type="button"
+        <IconButton
+          icon={staged ? "minus" : "plus"}
+          label={staged ? t("panels.git.unstage") : t("panels.git.stage")}
           onClick={() => (staged ? handleUnstage(file) : handleStage(file))}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--m-border)] text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
-          title={staged ? t("panels.git.unstage") : t("panels.git.stage")}
-        >
-          {staged ? "−" : "+"}
-        </button>
+          iconClassName="h-3.5 w-3.5"
+          className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+        />
         <button
           type="button"
           onClick={() => handleSelectFile(file, staged)}
-          className="min-w-0 flex-1 text-left"
+          className="min-w-0 flex-1 rounded-sm text-start"
           title={file.path}
         >
-          <div className="truncate text-[12px] text-[var(--m-text)]"><bdi>{fileName(file.path)}</bdi></div>
-          <div className="truncate font-mono text-[12px] text-[var(--m-text-faint)]"><bdi>{file.from ? `${file.from} → ${file.path}` : file.path}</bdi></div>
+          <div className="truncate text-ui text-[var(--m-text)]"><bdi>{fileName(file.path)}</bdi></div>
+          <div className="truncate font-mono text-caption text-[var(--m-text-faint)]"><bdi>{file.from ? `${file.from} → ${file.path}` : file.path}</bdi></div>
         </button>
         <StatusBadge code={file.statusCode} />
       </div>
@@ -305,7 +288,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
 
   if (loading && !status) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--m-bg)] text-[12px] text-[var(--m-text-faint)]">
+      <div className="flex h-full items-center justify-center bg-[var(--m-bg)] text-ui text-[var(--m-text-muted)]">
         {t("palette.loading")}
       </div>
     );
@@ -320,49 +303,20 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
         onClose();
       }}
     >
-      <div className="flex items-center gap-2 border-b border-[var(--m-border-subtle)] px-3 py-2.5">
-        <svg
-          className="h-3.5 w-3.5 shrink-0 text-[var(--m-accent)]"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.8}
-          viewBox="0 0 24 24"
-        >
-          <circle cx="6" cy="5" r="2" />
-          <circle cx="18" cy="5" r="2" />
-          <circle cx="6" cy="19" r="2" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M6 7v10M6 7c0 4 12 5 12-2" />
-        </svg>
+      <div className="flex items-center gap-2 py-2 ps-3 pe-1.5">
+        <Icon name="git-branch" className="text-[var(--m-text-muted)]" />
         <div className="min-w-0">
-          <div className="text-[12px] font-medium text-[var(--m-text)]">Git</div>
-          <div className="text-[12px] text-[var(--m-text-faint)]">{t("panels.git.changed", { count: totalChanged })} · <bdi>{branch}</bdi></div>
+          <div className="text-ui font-medium text-[var(--m-text)]">Git</div>
+          <div className="truncate text-caption text-[var(--m-text-faint)]">{t("panels.git.changed", { count: totalChanged })} · <bdi>{branch}</bdi></div>
         </div>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => { setFailure(null); void fetchStatus(); }}
-            title={t("panels.shared.refresh")}
-            className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-          >
-            <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v6h6M20 20v-6h-6M4 10A9.01 9.01 0 0120 14M20 14a9.01 9.01 0 01-16 4" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            title={t("panels.shared.closeEsc")}
-            className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-          >
-            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M6 18L18 6" />
-            </svg>
-          </button>
+        <div className="ms-auto flex items-center">
+          <IconButton icon="arrow-clockwise" turns label={t("panels.shared.refresh")} onClick={() => { setFailure(null); void fetchStatus(); }} />
+          <IconButton icon="x" label={t("panels.shared.closeEsc")} onClick={onClose} />
         </div>
       </div>
 
-      <div className="border-b border-[var(--m-border-subtle)] px-3 py-2">
-        <div className="flex items-center gap-1 rounded-lg bg-[var(--m-surface)] p-1">
+      <div className="border-b border-[var(--m-border-subtle)] px-1.5 pb-2">
+        <div className="flex flex-wrap items-center gap-0.5">
           <SegmentedButton active={assistantMode === "commit_message" && detailView === "assistant"} label={t("panels.git.message")} onClick={() => handleAssist("commit_message")} />
           <SegmentedButton active={assistantMode === "commit_groups" && detailView === "assistant"} label={t("panels.git.groups")} onClick={() => handleAssist("commit_groups")} />
           <SegmentedButton active={assistantMode === "pr_summary" && detailView === "assistant"} label={t("panels.git.pr")} onClick={() => handleAssist("pr_summary")} />
@@ -375,14 +329,14 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
           <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-[var(--m-border-subtle)]">
             <Section title={t("panels.git.staged")} count={status?.staged.length ?? 0} open={stagedOpen} onToggle={() => setStagedOpen((v) => !v)}>
               {(status?.staged ?? []).length === 0 ? (
-                <p className="px-3 py-1 text-[12px] text-[var(--m-text-faint)]">{t("panels.git.nothingStaged")}</p>
+                <p className="px-1.5 py-1 text-caption text-[var(--m-text-muted)]">{t("panels.git.nothingStaged")}</p>
               ) : (
                 (status?.staged ?? []).map((file) => renderFileRow(file, true))
               )}
             </Section>
             <Section title={t("panels.git.unstaged")} count={status?.unstaged.length ?? 0} open={unstagedOpen} onToggle={() => setUnstagedOpen((v) => !v)}>
               {(status?.unstaged ?? []).length === 0 ? (
-                <p className="px-3 py-1 text-[12px] text-[var(--m-text-faint)]">{t("panels.git.nothingToStage")}</p>
+                <p className="px-1.5 py-1 text-caption text-[var(--m-text-muted)]">{t("panels.git.nothingToStage")}</p>
               ) : (
                 (status?.unstaged ?? []).map((file) => renderFileRow(file, false))
               )}
@@ -397,7 +351,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
                   <button
                     type="button"
                     onClick={handleStageAll}
-                    className="rounded border border-[var(--m-border)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
+                    className="h-7 shrink-0 rounded-md px-2 text-ui text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                   >
                     {t("panels.git.stageAll")}
                   </button>
@@ -405,21 +359,20 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
               }
             >
               {(status?.untracked ?? []).length === 0 ? (
-                <p className="px-3 py-1 text-[12px] text-[var(--m-text-faint)]">{t("panels.git.noUntracked")}</p>
+                <p className="px-1.5 py-1 text-caption text-[var(--m-text-muted)]">{t("panels.git.noUntracked")}</p>
               ) : (
                 (status?.untracked ?? []).map((file) => (
-                  <div key={`untracked:${file.path}`} className="group flex items-center gap-2 px-3 py-1.5 hover:bg-[var(--m-surface-2)]">
-                    <button
-                      type="button"
+                  <div key={`untracked:${file.path}`} className={`${FILE_ROW} hover:bg-[var(--m-surface-2)]`}>
+                    <IconButton
+                      icon="plus"
+                      label={t("panels.git.stage")}
                       onClick={() => handleStage(file)}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--m-border)] text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
-                      title={t("panels.git.stage")}
-                    >
-                      +
-                    </button>
+                      iconClassName="h-3.5 w-3.5"
+                      className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                    />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] text-[var(--m-text)]"><bdi>{fileName(file.path)}</bdi></div>
-                      <div className="truncate font-mono text-[12px] text-[var(--m-text-faint)]"><bdi>{file.path}</bdi></div>
+                      <div className="truncate text-ui text-[var(--m-text)]"><bdi>{fileName(file.path)}</bdi></div>
+                      <div className="truncate font-mono text-caption text-[var(--m-text-faint)]"><bdi>{file.path}</bdi></div>
                     </div>
                     <StatusBadge code="?" />
                   </div>
@@ -429,32 +382,32 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center justify-between border-b border-[var(--m-border-subtle)] px-3 py-2">
-              <div className="min-w-0">
-                <div className="truncate text-[12px] font-medium text-[var(--m-text)]">{detailTitle}</div>
-                <div className="text-[12px] text-[var(--m-text-faint)]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 py-2 ps-3 pe-1.5">
+              <div className="min-w-24 flex-1">
+                <div className="truncate text-ui font-medium text-[var(--m-text)]">{detailTitle}</div>
+                <div className="truncate text-caption text-[var(--m-text-faint)]">
                   {detailView === "assistant" ? `${provider} · ${model}` : selectedFile ? t("panels.git.diffPreview") : t("panels.git.selectSomething")}
                 </div>
               </div>
-              <div className="flex items-center gap-1 rounded-lg bg-[var(--m-surface)] p-1">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-0.5">
                 <SegmentedButton active={detailView === "diff"} label={t("panels.git.diff")} onClick={() => setDetailView("diff")} />
                 <SegmentedButton active={detailView === "assistant"} label={t("panels.git.assistant")} onClick={() => setDetailView("assistant")} />
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto px-3 py-2">
+            <div className="min-h-0 flex-1 overflow-auto pb-2">
               {detailView === "assistant" ? (
-                <pre dir="auto" className="whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-[var(--m-text-muted)]">
+                <pre dir="auto" className={`whitespace-pre-wrap break-words px-3 text-ui ${!assistantLoading && assistantText ? "font-mono text-[var(--m-text)]" : "font-sans text-[var(--m-text-muted)]"}`}>
                   {assistantLoading ? t("panels.git.generating") : assistantText || t("panels.git.assistantEmpty")}
                 </pre>
               ) : diffLoading ? (
-                <div className="text-[12px] text-[var(--m-text-faint)]">{t("panels.git.diffLoading")}</div>
+                <div className="px-3 text-ui text-[var(--m-text-muted)]">{t("panels.git.diffLoading")}</div>
               ) : diff ? (
-                <pre dir="ltr" className="font-mono text-[12px] leading-relaxed">
-                  {diff.split("\n").map((line, i) => <DiffLine key={i} line={line} />)}
+                <pre dir="ltr" className="w-max min-w-full font-mono text-caption leading-5">
+                  {diff.split("\n").map((line, i) => <DiffLine key={i} line={line} header={line.startsWith("+++") || line.startsWith("---")} />)}
                 </pre>
               ) : (
-                <div className="text-[12px] text-[var(--m-text-faint)]">
+                <div className="px-3 text-ui text-[var(--m-text-muted)]">
                   {selectedFile ? t("panels.git.noDiff") : t("panels.git.selectFile")}
                 </div>
               )}
@@ -465,34 +418,32 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
 
       <div className="shrink-0 border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-3">
         {failure && (
-          <div role="alert" className="mb-2 rounded-md border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-2.5 py-1.5 text-[12px]">
+          <div role="alert" className="mb-2 rounded-md bg-[var(--m-danger)]/10 py-1 ps-2.5 pe-1 text-ui">
             <div className="flex items-start justify-between gap-2">
-              <span className="font-medium text-[var(--m-danger)]">{failure.title}</span>
-              <button type="button" onClick={() => setFailure(null)} aria-label={t("common.dismiss")} title={t("common.dismiss")} className="shrink-0 px-1 text-[var(--m-text-muted)] hover:text-[var(--m-text)]">
-                ×
-              </button>
+              <span className="py-1 font-medium text-[var(--m-danger)]">{failure.title}</span>
+              <IconButton icon="x" label={t("common.dismiss")} onClick={() => setFailure(null)} />
             </div>
-            <pre dir="auto" className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[12px] text-[var(--m-text)]">{failure.detail}</pre>
+            <pre dir="auto" className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words pb-1 pe-1.5 font-mono text-caption text-[var(--m-text)]">{failure.detail}</pre>
           </div>
         )}
         <div role="status">
           {notice && (
-            <div className="mb-2 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1.5 text-[12px] text-[var(--m-text-muted)]">
+            <div className="mb-2 rounded-md bg-[var(--m-surface-2)] px-2.5 py-1.5 text-ui text-[var(--m-text)]">
               {notice}
             </div>
           )}
         </div>
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[12px] font-medium text-[var(--m-text)]">{t("panels.git.commit")}</div>
-            <div className="text-[12px] text-[var(--m-text-faint)]">
+            <div className="text-ui font-medium text-[var(--m-text)]">{t("panels.git.commit")}</div>
+            <div className="text-caption text-[var(--m-text-muted)]">
               {hasStaged ? t("panels.git.ready") : t("panels.git.stageFirst")}
             </div>
           </div>
           <button
             type="button"
             onClick={() => handleAssist("commit_message")}
-            className="rounded-md border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] hover:border-[var(--m-accent)]/40 hover:text-[var(--m-accent)]"
+            className={smallButton}
           >
             {t("panels.git.suggest")}
           </button>
@@ -502,7 +453,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
           onChange={(e) => setCommitMsg(e.target.value)}
           placeholder={t("panels.git.messagePlaceholder")}
           rows={3}
-          className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 text-[12px] text-[var(--m-text)] placeholder:text-[var(--m-text-faint)] outline-none focus:border-[var(--m-accent)]/60"
+          className={`resize-none ${inputClass}`}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
@@ -510,12 +461,12 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
             }
           }}
         />
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleCommit}
             disabled={committing || !commitMsg.trim() || !hasStaged}
-            className="flex-1 rounded-md border border-[var(--m-accent)]/35 bg-[var(--m-accent)]/10 px-3 py-2 text-[12px] font-medium text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
+            className={`flex-1 whitespace-nowrap ${mainButton}`}
           >
             {committing ? t("panels.git.committing") : t("panels.git.commitStaged")}
           </button>
@@ -523,7 +474,7 @@ export function GitPanel({ workspaceRoot, onClose, provider, model }: GitPanelPr
             type="button"
             onClick={handlePush}
             disabled={pushing}
-            className="flex-1 rounded-md border border-[var(--m-border)] px-3 py-2 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40"
+            className={`flex-1 whitespace-nowrap ${quietButton}`}
           >
             {pushing ? t("panels.git.pushing") : t("panels.git.push")}
           </button>

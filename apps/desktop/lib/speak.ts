@@ -112,15 +112,13 @@ function speakFallback(text: string, onEnd?: () => void): void {
   utterance.pitch = 1.0;
   utterance.volume = 1.0;
   utterance.onend = finish;
-  // A newer speak() or Stop cancels this utterance: that caller takes over,
-  // so don't report this one as finished (same as before onerror was handled).
-  utterance.onerror = (e) => {
-    if (e.error === "interrupted" || e.error === "canceled") return;
-    finish();
-  };
-
   // The voices can take a while to load; a Stop in between cancels this too.
   const token = speakToken;
+  // A newer speak() or Stop cancels this utterance: that caller takes over, so
+  // don't report this one as finished. Cut off by anything else, it is.
+  utterance.onerror = () => {
+    if (token === speakToken) finish();
+  };
   let started = false;
   const go = () => {
     if (started || finished || token !== speakToken) return;

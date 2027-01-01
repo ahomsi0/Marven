@@ -172,8 +172,8 @@ function languageExtension(lang: string): Extension | null {
 const lightTheme = EditorView.theme(
   {
     "&": {
-      color: "#1f1f1f",
-      backgroundColor: "var(--m-surface)",
+      color: "var(--m-text)",
+      backgroundColor: "var(--m-bg)",
       height: "100%",
     },
     ".cm-scroller": {
@@ -183,7 +183,6 @@ const lightTheme = EditorView.theme(
       lineHeight: "1.6",
     },
     ".cm-content": {
-      caretColor: "#1f1f1f",
       padding: "12px 0",
     },
     ".cm-line": {
@@ -203,13 +202,10 @@ const lightTheme = EditorView.theme(
       color: "var(--m-text-muted)",
     },
     ".cm-selectionBackground, ::selection": {
-      backgroundColor: "rgba(209, 154, 102, 0.20)",
+      backgroundColor: "rgba(var(--m-highlight), 0.20)",
     },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
-      backgroundColor: "rgba(209, 154, 102, 0.28)",
-    },
-    ".cm-cursor": {
-      borderLeftColor: "#1f1f1f",
+      backgroundColor: "rgba(var(--m-highlight), 0.28)",
     },
     ".cm-searchMatch": {
       backgroundColor: "rgba(234, 179, 8, 0.30)",
@@ -239,7 +235,7 @@ const lightHighlight = HighlightStyle.define([
   { tag: [t.className, t.typeName], color: "#267f99" },
   { tag: [t.propertyName, t.attributeName], color: "#001080" },
   { tag: [t.tagName], color: "#800000" },
-  { tag: [t.operator, t.punctuation], color: "#1f1f1f" },
+  { tag: [t.operator, t.punctuation], color: "var(--m-text)" },
   { tag: t.heading, color: "#0000ff", fontWeight: "bold" },
   { tag: t.link, color: "#0000ff", textDecoration: "underline" },
   { tag: t.emphasis, fontStyle: "italic" },
@@ -247,22 +243,26 @@ const lightHighlight = HighlightStyle.define([
 ]);
 
 // Loaded AFTER the theme compartment so it overrides both oneDark and the
-// custom light theme rules. Three things this does:
+// custom light theme rules. What this does:
 //   1. Tone the bracket-matching highlight down to a quiet tint
 //   2. Keep the active line to a faint band (only while focused) and light up its number
-//   3. Force the editor background to match Marven's app background — oneDark
-//      paints a blue-ish #282c34 by default that reads as a "highlight" next
-//      to the darker app chrome.
+//   3. Force the editor background to match Marven's page — oneDark paints a
+//      blue-ish #282c34 by default that reads as a "highlight" next to the
+//      darker app chrome. The same goes for its tooltips and panels.
+//   4. Draw the cursor in the text colour, so it shows in every theme
 const disableBracketHighlight = EditorView.theme({
   "&": {
-    backgroundColor: "var(--m-surface) !important",
+    backgroundColor: "var(--m-bg) !important",
   },
   ".cm-content": {
-    backgroundColor: "var(--m-surface) !important",
+    backgroundColor: "var(--m-bg) !important",
   },
   ".cm-gutters": {
-    backgroundColor: "var(--m-surface) !important",
+    backgroundColor: "var(--m-bg) !important",
     borderRight: "none !important",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--m-text) !important",
   },
   // Matching brackets: a quiet tint, not oneDark's chunky box.
   "&.cm-focused .cm-matchingBracket, .cm-matchingBracket": {
@@ -288,6 +288,15 @@ const disableBracketHighlight = EditorView.theme({
   },
   ".cm-lineNumbers .cm-gutterElement": {
     color: "var(--m-text-faint)",
+  },
+  ".cm-tooltip, .cm-panels": {
+    backgroundColor: "var(--m-surface-2) !important",
+    borderColor: "var(--m-border-subtle) !important",
+    color: "var(--m-text) !important",
+  },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    backgroundColor: "var(--m-surface-3) !important",
+    color: "var(--m-text) !important",
   },
 });
 
@@ -316,7 +325,7 @@ const typographyTheme = EditorView.theme({
     fontSize: "12px",
   },
   ".cm-tooltip": {
-    fontSize: "11px",
+    fontSize: "12px",
   },
 });
 
@@ -703,7 +712,7 @@ export function CodeEditor({
     <div dir="ltr" className="relative h-full w-full min-h-0 min-w-0 overflow-hidden">
       <div
         ref={hostRef}
-        className="marven-scroll h-full w-full min-h-0 min-w-0 overflow-hidden bg-[var(--m-surface)]"
+        className="marven-scroll h-full w-full min-h-0 min-w-0 overflow-hidden bg-[var(--m-bg)]"
       />
       {showMinimap && (
         <div
@@ -711,7 +720,7 @@ export function CodeEditor({
           aria-hidden="true"
         >
           <div
-            className="absolute w-full bg-[var(--m-accent)]/50"
+            className="absolute w-full bg-[var(--m-text-faint)]/60"
             style={{
               top: `${scrollProgress * 100}%`,
               height: "20%",

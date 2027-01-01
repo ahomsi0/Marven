@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "@/types";
-import { approvalSummary, extractLiveUrl, isInsideRoot, packageScripts, plainSummary, progressLabel, runsProjectCode, shouldAutoApprove } from "./buildRun";
+import { approvalSummary, extractLiveUrl, isInsideRoot, packageScripts, plainSummary, progressLabel, runsProjectCode, shouldAutoApprove, taskProgress } from "./buildRun";
 
 const ROOT = "/Users/me/Marven Projects/cafe-menu";
 const WIN_ROOT = "C:\\Users\\me\\Marven Projects\\cafe-menu";
@@ -169,6 +169,15 @@ describe("extractLiveUrl", () => {
 describe("plainSummary", () => {
   it("drops markdown decoration and blank lines (the bubble is small)", () => {
     expect(plainSummary("## Done\n\n\n\nI made **index.html** with `styles.css`.\n")).toBe("Done\nI made index.html with styles.css.");
+    expect(plainSummary("Run this:\n\n```sh\nnpm test\n```\n")).toBe("Run this:\nnpm test");
+    expect(plainSummary("Open **`index.html`** now")).toBe("Open index.html now");
+  });
+
+  it("shows code as it was written, also while it is still coming in", () => {
+    const code = "# set up\n\ndef __init__(self, **kwargs):\n    self.x = 2 ** 3  # `raw`";
+    expect(plainSummary(`In \`__init__.py\`:\n\n\`\`\`py\n${code}\n\`\`\`\n\nIt reads \`src/**/*.ts\`.`)).toBe(`In __init__.py:\n${code}\nIt reads src/**/*.ts.`);
+    expect(plainSummary("\`\`\`py\nx = **y")).toBe("x = **y");
+    expect(plainSummary("Pass **a and **b, 2 ** 3, lib/**/*.ts")).toBe("Pass **a and **b, 2 ** 3, lib/**/*.ts");
   });
 });
 
@@ -232,5 +241,20 @@ describe("packageScripts", () => {
     const out = packageScripts(JSON.stringify({ scripts }))!;
     expect(out.split("\n").length).toBe(31);
     expect(out.endsWith("…")).toBe(true);
+  });
+});
+
+describe("taskProgress", () => {
+  const list = (...statuses: string[]): AgentEvent => ({
+    type: "tool_call", callId: "t", tool: "update_tasks", args: { tasks: statuses.map((status, i) => ({ title: `Task ${i + 1}`, status })) },
+  });
+  it("says which step the Agent is on, out of how many", () => {
+    expect(taskProgress(list("done", "done", "in_progress", "pending", "pending"))).toEqual({ n: 3, total: 5, done: 2, title: "Task 3" });
+    expect(taskProgress(list("done", "pending"))).toMatchObject({ n: 2, done: 1 });
+    expect(taskProgress(list("done", "done"))).toMatchObject({ n: 2, total: 2, done: 2 });
+  });
+  it("knows no total without a list", () => {
+    expect(taskProgress(list())).toBeNull();
+    expect(taskProgress({ type: "tool_call", callId: "w", tool: "write_file", args: { path: "a" } })).toBeNull();
   });
 });

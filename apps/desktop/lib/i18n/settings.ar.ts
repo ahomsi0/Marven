@@ -352,6 +352,7 @@ const settingsAr = {
     claudeCodeReady: "تم تسجيل الدخول",
     claudeCodeSignedOut: "لم يتم تسجيل الدخول. افتح الطرفية وشغّل claude وسجّل الدخول.",
     claudeCodeMissing: "Claude Code غير مثبّت",
+    invalidUrl: "هذا ليس عنوان ويب. يجب أن يبدأ بـ http:// أو https://.",
   },
   keys: {
     desktopOnly: "تخزين المفاتيح متاح فقط في تطبيق سطح المكتب المثبّت.",
@@ -365,12 +366,12 @@ const settingsAr = {
     groqStt:
       "يستخدم <strong>تحويل الكلام إلى نص من Groq</strong> مفتاح Groq API نفسه المستخدم في المحادثة. اضبطه من <accent>التكاملات ← واجهات النماذج</accent> عند ضبط التعرّف على الكلام على Groq السحابي.",
     elevenLabsRequired:
-      "مطلوب عند ضبط الإخراج الصوتي على ElevenLabs في صفحة «عام». يبقى معرّف الصوت والنموذج في صفحة «عام» مع بقية إعدادات الصوت.",
+      "مطلوب عند ضبط الإخراج الصوتي على ElevenLabs في صفحة «الصوت». يُضبط معرّف الصوت والنموذج هناك أيضًا.",
     elevenLabsSite: "elevenlabs.io — أصوات سحابية واقعية",
   },
   connectors: {
     none: "لا توجد خوادم MCP مضافة.",
-    addServer: "+ إضافة خادم",
+    addServer: "إضافة خادم",
     namePlaceholder: "الاسم (مثلًا: filesystem)",
     commandPlaceholder: "الأمر (مثلًا: npx @modelcontextprotocol/server-filesystem ~/)",
     nameRequired: "الاسم مطلوب",
@@ -474,7 +475,7 @@ const settingsAr = {
   },
   templates: {
     empty: "لا توجد قوالب بعد. أضف قالبًا من الأسفل.",
-    add: "+ إضافة قالب",
+    add: "إضافة قالب",
     triggerPlaceholder: "الأمر",
     promptPlaceholder: "نص التعليمة…",
     triggerRequired: "الأمر مطلوب",

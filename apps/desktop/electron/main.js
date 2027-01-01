@@ -756,6 +756,17 @@ ipc.on('notch:update', (event, status) => {
   notch.update(status);
   if (companion) companion.setOtherSpeaking(!!(status && status.speaking));
 });
+// The agent is waiting for an answer: Mini Me's box says so, and its Review button shows the conversation.
+ipc.on('companion-agent-waiting', (event, waiting) => {
+  if (fromMainFrame(event) && companion) companion.setAgentWaiting(waiting);
+});
+ipc.on('companion:review-agent', (event) => {
+  if (!fromCompanionWindow(event) || !mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('companion-review-agent');
+});
 ipc.on('voice:set-background-listening', (event, on) => {
   if (fromMainFrame(event)) mainWindow.webContents.setBackgroundThrottling(!on);
 });
@@ -866,7 +877,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 640,
     frame: false,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#181818',
     show: false,
     webPreferences: {
       nodeIntegration: false,

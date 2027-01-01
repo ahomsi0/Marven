@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GlobeIcon } from "../Icons";
+import { Icon } from "../Icons";
 import { useT } from "@/lib/i18n";
 import { useAnyOverlayOpen } from "@/lib/overlays";
 import { getBrowserBridge, type BrowserBounds } from "@/lib/inAppBrowser";
@@ -172,8 +172,8 @@ export function BrowserPanel({ expanded, resizing = false, onToggleExpand, onClo
       <div ref={viewportRef} data-browser-viewport className="relative min-h-0 flex-1">
         {!bridge && (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-            <GlobeIcon className="h-8 w-8 text-[var(--m-text-faint)]" />
-            <p className="max-w-[280px] text-[13px] text-[var(--m-text-muted)]">{t("browser.desktopOnly")}</p>
+            <Icon name="globe" className="h-7 w-7 text-[var(--m-text-faint)]" />
+            <p className="max-w-[280px] text-row text-[var(--m-text-muted)]">{t("browser.desktopOnly")}</p>
           </div>
         )}
         {bridge && active?.error && <ErrorState error={active.error} onRetry={() => bridge.command(active.id, "retry")} />}

@@ -2,6 +2,8 @@
 
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
+import { DIALOG_BOX, DIALOG_SHADE, DIALOG_TITLE } from "./AlertDialog";
+import { inputClass, mainButton, quietButton } from "./settings/styles";
 
 interface FolderPathDialogProps {
   value: string;
@@ -15,9 +17,10 @@ export function FolderPathDialog({ value, onChange, onSubmit, onCancel }: Folder
   useOverlayGuard();
   const { t } = useT();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div role="dialog" aria-modal="true" aria-labelledby="folder-path-label" className="w-[480px] max-w-[calc(100vw-2rem)] rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-2xl">
-        <p id="folder-path-label" className="mb-3 text-[12px] text-[var(--m-text-muted)]">{t("panels.folderPath.prompt")}</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className={DIALOG_SHADE} aria-hidden />
+      <div role="dialog" aria-modal="true" aria-labelledby="folder-path-label" className={`${DIALOG_BOX} max-w-[480px] p-5`}>
+        <p id="folder-path-label" className={`mb-3 ${DIALOG_TITLE}`}>{t("panels.folderPath.prompt")}</p>
         <input
           autoFocus
           type="text"
@@ -30,20 +33,20 @@ export function FolderPathDialog({ value, onChange, onSubmit, onCancel }: Folder
             if (e.key === "Escape") onCancel();
           }}
           placeholder="/Users/you/my-project"
-          className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/50"
+          className={`${inputClass} font-mono`}
         />
-        <div className="mt-3 flex justify-end gap-2">
+        <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+            className={quietButton}
           >
             {t("common.cancel")}
           </button>
           <button
             type="button"
             onClick={onSubmit}
-            className="rounded-md bg-[var(--m-accent)]/10 border border-[var(--m-accent)]/30 px-3 py-1.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
+            className={mainButton}
           >
             {t("panels.folderPath.open")}
           </button>

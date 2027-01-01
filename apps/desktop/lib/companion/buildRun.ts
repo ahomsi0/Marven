@@ -2,7 +2,7 @@
 // answer itself, what to show while the Agent works, and the URL it printed.
 // No Node `path` here: this runs in the renderer, on macOS and Windows alike.
 
-import { TASK_LIST_TOOL } from "@/lib/agent/taskList";
+import { parseTaskList, TASK_LIST_TOOL } from "@/lib/agent/taskList";
 import type { AgentEvent } from "@/types";
 
 const WIN_ABSOLUTE = /^[A-Za-z]:[\\/]/;
@@ -115,6 +115,24 @@ export function progressLabel(event: AgentEvent): ProgressLabel | null {
   return { key: "companion.build.step.working" };
 }
 
+/** How far the Agent is through its own task list. */
+export interface TaskProgress {
+  /** The step it is on, counted from 1. */
+  n: number;
+  total: number;
+  done: number;
+  title: string;
+}
+
+/** The progress in a task list the Agent just sent; null for other events and empty lists. */
+export function taskProgress(event: AgentEvent): TaskProgress | null {
+  const tasks = event.type === "tool_call" && event.tool === TASK_LIST_TOOL ? parseTaskList(event.args) : null;
+  if (!tasks?.length) return null;
+  const first = (status: string) => tasks.findIndex((t) => t.status === status);
+  const at = [first("in_progress"), first("pending"), tasks.length - 1].find((i) => i >= 0)!;
+  return { n: at + 1, total: tasks.length, done: tasks.filter((t) => t.status === "done").length, title: tasks[at].title };
+}
+
 export type ApprovalKind = "command" | "fetch" | "git" | "memory" | "mcp" | "write" | "other";
 
 /** What an approval the user must answer is about, for the bubble's card. */
@@ -162,13 +180,19 @@ export function extractLiveUrl(text: string): string | null {
   }
 }
 
-/** The Agent's closing message as plain text for the bubble (no markdown marks). */
+// A fenced block (the last one may still be streaming in), or `inline code`.
+const CODE = /^[ \t]*```[^\n]*(?:\n[\s\S]*?(?:^[ \t]*```[ \t]*$|(?![\s\S]))|$)|`([^`\n]+)`/gm;
+
+/** A model's text as plain text for his box: no markdown marks, and code as it was written. */
 export function plainSummary(text: string): string {
+  const code: string[] = [];
   return text
+    .replace(/\0/g, "")
+    .replace(CODE, (block: string, inline?: string) => `\0${code.push(inline ?? block.replace(/^[ \t]*```.*\n?/gm, "").trimEnd()) - 1}\0`)
     .replace(/^#{1,6}\s+/gm, "")
-    .replace(/\*\*|__/g, "")
-    .replace(/`/g, "")
+    .replace(/\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*/g, "$1")
     .replace(/\n\s*\n+/g, "\n")
+    .replace(/\0(\d+)\0/g, (_, n: string) => code[Number(n)])
     .trim();
 }
 

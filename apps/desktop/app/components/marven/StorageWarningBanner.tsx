@@ -1,6 +1,8 @@
 "use client";
 
 import { useT } from "@/lib/i18n";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
 
 interface StorageWarningBannerProps {
   message: string;
@@ -13,42 +15,11 @@ export function StorageWarningBanner({ message, onDismiss }: StorageWarningBanne
   return (
     <div
       role="alert"
-      style={{
-        position: "fixed",
-        bottom: 16,
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: 9999,
-        maxWidth: 520,
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 12,
-        padding: "10px 14px",
-        borderRadius: 8,
-        fontSize: 13,
-        lineHeight: 1.4,
-        background: "var(--m-surface-raised, #2a2a2a)",
-        color: "var(--m-text, #eee)",
-        border: "1px solid var(--m-border, #444)",
-        boxShadow: "0 4px 16px rgba(0,0,0,0.4)",
-      }}
+      className="pop-in on-raised fixed bottom-4 left-1/2 z-[9999] flex w-max max-w-[min(520px,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2.5 rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] py-1.5 pe-1.5 ps-3.5 shadow-2xl"
     >
-      <span>{message}</span>
-      <button
-        onClick={onDismiss}
-        aria-label={t("panels.storage.dismiss")}
-        style={{
-          background: "transparent",
-          border: "none",
-          color: "var(--m-text-muted, #aaa)",
-          cursor: "pointer",
-          fontSize: 16,
-          lineHeight: 1,
-          padding: 0,
-        }}
-      >
-        ×
-      </button>
+      <Icon name="warning" className="mt-1.5 text-[var(--m-warn)]" />
+      <p className="min-w-0 flex-1 py-[5px] text-ui text-[var(--m-text)]">{message}</p>
+      <IconButton icon="x" label={t("panels.storage.dismiss")} onClick={onDismiss} />
     </div>
   );
 }

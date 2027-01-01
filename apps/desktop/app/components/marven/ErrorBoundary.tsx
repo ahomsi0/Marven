@@ -2,13 +2,14 @@
 
 import { Component, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
+import { quietButton } from "./settings/styles";
 
 function Fallback({ onRetry, fill }: { onRetry: () => void; fill?: boolean }) {
   const { t } = useT();
   return (
-    <div role="alert" className={fill ? "flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center" : "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[var(--m-border)] px-3 py-2"}>
-      <p className="text-[12px] text-[var(--m-text-muted)]">{t("crash.part")}</p>
-      <button type="button" onClick={onRetry} className="rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)]">
+    <div role="alert" className={fill ? "flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center" : "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--m-border-subtle)] px-3 py-2"}>
+      <p className="text-ui text-[var(--m-text-muted)]">{t("crash.part")}</p>
+      <button type="button" onClick={onRetry} className={quietButton}>
         {t("crash.retry")}
       </button>
     </div>

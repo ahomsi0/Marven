@@ -56,28 +56,26 @@ export function SlashMenu({
   if (totalMatches === 0) return null;
 
   return (
-    <div className="absolute bottom-full left-0 right-0 mb-2 z-50 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] shadow-2xl overflow-hidden">
-      <ul>
+    <div className="pop-in absolute inset-x-0 bottom-full z-50 mb-2 overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-2xl">
+      <ul className="p-1">
         {matchedBuiltins.map((item, i) => (
           <li
             key={item.command}
             onMouseEnter={() => onSetActive(i)}
             onClick={() => onSelect(item.command)}
-            className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-              i === activeIndex ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]/60"
+            className={`flex items-center gap-3 rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors ${
+              i === activeIndex ? "bg-[var(--m-surface-3)]" : "hover:bg-[var(--m-surface-3)]/60"
             }`}
           >
-            <code dir="ltr" className={`text-start text-[13px] font-mono min-w-[100px] ${i === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+            <code dir="ltr" className="min-w-[100px] text-start font-mono text-ui text-[var(--m-text)]">
               {item.command}
             </code>
-            <span className="text-[12px] text-[var(--m-text-faint)]">{t(`panels.slash.commands.${item.key}`)}</span>
+            <span className="text-ui text-[var(--m-text-muted)]">{t(`panels.slash.commands.${item.key}`)}</span>
           </li>
         ))}
 
         {matchedBuiltins.length > 0 && matchedTemplates.length > 0 && (
-          <li className="px-4 py-1 border-t border-[var(--m-border-subtle)]">
-            <span className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)]">{t("panels.slash.templates")}</span>
-          </li>
+          <li className="px-2.5 pb-0.5 pt-2 text-caption font-medium text-[var(--m-text-faint)]">{t("panels.slash.templates")}</li>
         )}
 
         {matchedTemplates.map((tmpl, j) => {
@@ -87,21 +85,21 @@ export function SlashMenu({
               key={tmpl.id}
               onMouseEnter={() => onSetActive(globalIdx)}
               onClick={() => onSelect(`/template:${tmpl.trigger}`)}
-              className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-                globalIdx === activeIndex ? "bg-[var(--m-surface-2)]" : "hover:bg-[var(--m-surface-2)]/60"
+              className={`flex items-center gap-3 rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors ${
+                globalIdx === activeIndex ? "bg-[var(--m-surface-3)]" : "hover:bg-[var(--m-surface-3)]/60"
               }`}
             >
-              <code dir="ltr" className={`text-start text-[13px] font-mono min-w-[100px] ${globalIdx === activeIndex ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+              <code dir="ltr" className="min-w-[100px] text-start font-mono text-ui text-[var(--m-text)]">
                 /{tmpl.trigger}
               </code>
-              <span className="text-[12px] text-[var(--m-text-faint)]">
+              <span className="min-w-0 truncate text-ui text-[var(--m-text-muted)]">
                 {tmpl.label ?? tmpl.prompt.slice(0, 50)}
               </span>
             </li>
           );
         })}
       </ul>
-      <div className="border-t border-[var(--m-border-subtle)] px-4 py-1.5 text-[12px] text-[var(--m-text-faint)] tracking-wide">
+      <div className="border-t border-[var(--m-border-subtle)] px-3.5 py-2 text-caption text-[var(--m-text-faint)]">
         {t("panels.slash.hint")}
       </div>
     </div>

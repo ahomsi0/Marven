@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generates:
- *   electron/assets/icon.png       – 512×512 dock / window icon (navy tile + blue logo)
+ *   electron/assets/icon.png       – 1024×1024 dock / window icon (flat navy tile + blue logo)
  *   electron/assets/tray.png       – 44×44 menu-bar tray icon (transparent bg, white logo)
  *
  * Uses only Node.js built-ins (zlib, fs, path, crypto). No npm packages needed.
@@ -85,95 +85,67 @@ function makeCanvas(w, h) {
   };
 }
 
-function fillCircle(cv, cx, cy, rad, r, g, b, a = 255) {
-  const x0 = Math.floor(cx - rad), x1 = Math.ceil(cx + rad);
-  const y0 = Math.floor(cy - rad), y1 = Math.ceil(cy + rad);
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const d = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
-      if (d <= rad) {
-        const aa = Math.min(1, rad - d + 0.5); // anti-alias at edge
-        cv.set(x, y, r, g, b, Math.round(a * aa));
-      }
+/** Paints `colour` wherever `distance(x, y)` is negative, with a one-pixel soft edge. */
+function fillShape(cv, distance, [r, g, b]) {
+  for (let y = 0; y < cv.h; y++) {
+    for (let x = 0; x < cv.w; x++) {
+      const cover = Math.min(1, 0.5 - distance(x + 0.5, y + 0.5));
+      if (cover > 0) cv.set(x, y, r, g, b, Math.round(255 * cover));
     }
   }
 }
 
-function drawLine(cv, x0, y0, x1, y1, thick, r, g, b, a = 255) {
-  const dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx*dx + dy*dy);
-  const steps = Math.max(Math.ceil(len * 2), 1);
-  const half = thick / 2;
-  for (let s = 0; s <= steps; s++) {
-    const t  = s / steps;
-    fillCircle(cv, x0 + dx * t, y0 + dy * t, half, r, g, b, a);
-  }
-}
-
-// Rounded-square tile with a soft deep-navy radial gradient, anti-aliased
-// edges and a faint inner rim.
-function drawTile(cv, x0, y0, size, radius) {
-  const stops = [[0, [34, 50, 84]], [0.55, [17, 26, 46]], [1, [9, 14, 26]]];
-  const colourAt = (t) => {
-    for (let i = 1; i < stops.length; i++) {
-      const [t0, c0] = stops[i - 1], [t1, c1] = stops[i];
-      if (t <= t1) return c0.map((v, j) => v + (c1[j] - v) * ((t - t0) / (t1 - t0)));
-    }
-    return stops[stops.length - 1][1];
-  };
-  const gx = x0 + size * 0.3, gy = y0 + size * 0.15, gr = size * 1.2;
+// ─── Shapes, as the distance to their edge (negative inside) ─────────────────
+function roundedSquare(x0, y0, size, radius) {
   const half = size / 2, mx = x0 + half, my = y0 + half;
-  for (let y = Math.floor(y0); y < y0 + size; y++) {
-    for (let x = Math.floor(x0); x < x0 + size; x++) {
-      // Signed distance to the rounded square (negative inside)
-      const qx = Math.abs(x + 0.5 - mx) - (half - radius);
-      const qy = Math.abs(y + 0.5 - my) - (half - radius);
-      const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
-      if (d > 0.5) continue;
-      const [r, g, b] = colourAt(Math.min(1, Math.hypot(x - gx, y - gy) / gr));
-      cv.set(x, y, r, g, b, Math.round(255 * Math.min(1, 0.5 - d)));
-      if (d > -2) cv.set(x, y, 255, 255, 255, 20); // inner rim
-    }
-  }
+  return (x, y) => {
+    const qx = Math.abs(x - mx) - (half - radius);
+    const qy = Math.abs(y - my) - (half - radius);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
+  };
 }
 
-// ─── Draw the Marven logo onto a canvas ──────────────────────────────────────
-// Open hexagon + centre dot, in the 32×32 units of MarvenLogo.tsx.
+function toSegment(x, y, [ax, ay], [bx, by]) {
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+}
+
+// Open hexagon + centre dot, in the 32×32 units of MarvenLogo.tsx. Drawn in one
+// go: painting it piece by piece darkens the soft edges and makes them jagged.
 const LOGO_PATH = [[24.5, 8.9], [16, 4], [5.6, 10], [5.6, 22], [16, 28], [26.4, 22], [26.4, 15.5]];
 
-function drawLogo(cv, cx, cy, size, r, g, b) {
+function logo(cx, cy, size) {
   const s = size / 32;
-  const pt = ([x, y]) => [cx + (x - 16) * s, cy + (y - 16) * s];
-  for (let i = 1; i < LOGO_PATH.length; i++) {
-    const [ax, ay] = pt(LOGO_PATH[i - 1]), [bx, by] = pt(LOGO_PATH[i]);
-    drawLine(cv, ax, ay, bx, by, 2.2 * s, r, g, b);
-  }
-  fillCircle(cv, cx, cy, 3.4 * s, r, g, b);
+  const points = LOGO_PATH.map(([x, y]) => [cx + (x - 16) * s, cy + (y - 16) * s]);
+  return (x, y) => {
+    let d = Math.hypot(x - cx, y - cy) - 3.5 * s;
+    for (let i = 1; i < points.length; i++) d = Math.min(d, toSegment(x, y, points[i - 1], points[i]) - 1.2 * s);
+    return d;
+  };
 }
 
-// ─── 1. Dock icon (512×512, navy tile on the macOS icon grid) ────────────────
+// ─── 1. Dock icon (1024×1024, flat navy tile on the macOS icon grid) ─────────
 {
-  const W = 512, H = 512;
-  const cv = makeCanvas(W, H);
-  const cx = W/2, cy = H/2;
+  const W = 1024;
+  const cv = makeCanvas(W, W);
 
-  // 412px tile with a 50px margin and ~22% corner radius, like other dock icons
-  drawTile(cv, 50, 50, 412, 92);
-  drawLogo(cv, cx, cy, 320, 91, 156, 246);
+  // 824px tile with a 100px margin and ~22% corner radius, like other dock icons
+  fillShape(cv, roundedSquare(100, 100, 824, 185), [15, 23, 41]);
+  fillShape(cv, logo(W / 2, W / 2, 640), [106, 166, 248]);
 
   const outPath = path.join(__dirname, "assets", "icon.png");
-  writePNG(cv.buf, W, H, outPath);
+  writePNG(cv.buf, W, W, outPath);
   console.log("✓  icon.png  →", outPath);
 }
 
 // ─── 2. Tray icon (44×44, transparent bg, white logo for template) ────────────
 {
-  const W = 44, H = 44;
-  const cv = makeCanvas(W, H);
-  const cx = W/2, cy = H/2;
-
-  drawLogo(cv, cx, cy, 52, 255, 255, 255);
+  const W = 44;
+  const cv = makeCanvas(W, W);
+  fillShape(cv, logo(W / 2, W / 2, 52), [255, 255, 255]);
 
   const outPath = path.join(__dirname, "assets", "tray.png");
-  writePNG(cv.buf, W, H, outPath);
+  writePNG(cv.buf, W, W, outPath);
   console.log("✓  tray.png  →", outPath);
 }

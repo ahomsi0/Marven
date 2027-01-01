@@ -4,8 +4,9 @@
 // project, served on 127.0.0.1 by Marven (electron/projectServer.js), in a
 // sandboxed frame that reloads whenever Mini Me writes a file.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { IconButton } from "@/app/components/marven/IconButton";
 
 interface PreviewBridge {
   onReload(cb: (state: { hasIndex?: unknown } | null) => void): () => void;
@@ -16,21 +17,6 @@ interface PreviewBridge {
 }
 
 const LOOPBACK_ROOT = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}\/$/;
-const icon = "h-3.5 w-3.5";
-
-function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--m-text-muted)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
-    >
-      {children}
-    </button>
-  );
-}
 
 export default function PreviewPage() {
   const { t } = useT();
@@ -67,41 +53,20 @@ export default function PreviewPage() {
   return (
     <main className="h-screen w-screen select-none overflow-hidden">
       <style>{`html,body{background:transparent!important;overflow:hidden}`}</style>
-      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)] text-[var(--m-text)]">
-      <div className="flex h-[34px] shrink-0 items-center gap-1.5 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-2 text-[11.5px]">
-        <ToolButton label={t("companion.preview.close")} onClick={() => bridge?.close()}>
-          <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </ToolButton>
-        <ToolButton label={t("companion.preview.reload")} onClick={() => setNonce((n) => n + 1)}>
-          <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7" />
-          </svg>
-        </ToolButton>
-        <div className="flex h-[22px] min-w-0 flex-1 items-center gap-1.5 rounded-md bg-[var(--m-bg)] px-2 text-[var(--m-text-muted)]">
-          <span className="min-w-0 truncate font-medium text-[var(--m-text)]">{state?.name}</span>
-          {host && <span className="shrink-0 text-[var(--m-text-faint)]">{host}</span>}
+      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-bg)] text-[var(--m-text)]">
+      <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-[var(--m-border-subtle)] px-1.5 text-ui">
+        <IconButton icon="x" label={t("companion.preview.close")} onClick={() => bridge?.close()} />
+        <IconButton icon="arrow-clockwise" turns label={t("companion.preview.reload")} onClick={() => setNonce((n) => n + 1)} />
+        <div className="mx-1 flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md bg-[var(--m-surface-2)] px-2.5">
+          <span className="min-w-0 truncate text-[var(--m-text)]">{state?.name}</span>
+          {host && <span className="shrink-0 text-caption text-[var(--m-text-muted)]">{host}</span>}
         </div>
-        <ToolButton label={t("companion.preview.openInBrowser")} onClick={() => bridge?.openInBrowser()}>
-          <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />
-          </svg>
-        </ToolButton>
-        <ToolButton label={t("companion.preview.openInMarven")} onClick={() => bridge?.openInMarven()}>
-          <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M9 4v16" />
-          </svg>
-        </ToolButton>
-        <ToolButton label={t("companion.preview.openFolder")} onClick={() => bridge?.openFolder()}>
-          <svg className={icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden>
-            <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-          </svg>
-        </ToolButton>
+        <IconButton icon="arrow-square-out" label={t("companion.preview.openInBrowser")} onClick={() => bridge?.openInBrowser()} />
+        <IconButton icon="sidebar-simple" iconClassName="rtl:-scale-x-100" label={t("companion.preview.openInMarven")} onClick={() => bridge?.openInMarven()} />
+        <IconButton icon="folder-open" label={t("companion.preview.openFolder")} onClick={() => bridge?.openFolder()} />
       </div>
       {!state ? (
-        <p className="m-auto text-[12px] text-[var(--m-text-faint)]">{t("companion.preview.invalid")}</p>
+        <p className="m-auto px-4 text-center text-ui text-[var(--m-text-muted)]">{t("companion.preview.invalid")}</p>
       ) : state.hasIndex ? (
         <iframe
           key={nonce}
@@ -111,7 +76,7 @@ export default function PreviewPage() {
           className="min-h-0 flex-1 border-0 bg-white"
         />
       ) : (
-        <div className="m-auto flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
+        <div className="m-auto flex items-center gap-2 px-4 text-ui text-[var(--m-text-muted)]">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--m-accent)]" />
           {t("companion.preview.waiting")}
         </div>

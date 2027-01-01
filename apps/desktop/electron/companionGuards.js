@@ -214,7 +214,18 @@ function sanitizeSettingsPage(page) {
   return SETTINGS_PAGES.includes(page) ? page : 'keys-ai';
 }
 
+const WAITING_KINDS = ['command', 'change', 'other'];
+const MAX_WAITING_CHARS = 200;
+
+/** What the Agent is waiting for, for Mini Me's card: a known kind and one short line. Anything else is null (nothing waits). */
+function sanitizeAgentWaiting(waiting) {
+  if (!waiting || typeof waiting !== 'object' || !WAITING_KINDS.includes(waiting.kind)) return null;
+  const detail = typeof waiting.detail === 'string' ? waiting.detail.slice(0, MAX_MESSAGE_CHARS).replace(/\s+/g, ' ').trim() : '';
+  return { kind: waiting.kind, detail: detail.slice(0, MAX_WAITING_CHARS) };
+}
+
 module.exports = {
+  sanitizeAgentWaiting,
   sanitizeSettingsPage,
   sanitizeThreadMessages,
   sanitizeOpenMode,

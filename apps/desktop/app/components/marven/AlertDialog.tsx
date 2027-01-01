@@ -3,11 +3,14 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
+import { dangerButton, mainButton, quietButton } from "./settings/styles";
 
-const BUTTON = "rounded border px-3 py-1.5 font-mono text-[12px]";
-const PLAIN = `${BUTTON} border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text)] hover:border-[var(--m-text-faint)]`;
-const PRIMARY = `${BUTTON} border-[var(--m-accent)]/50 bg-[var(--m-accent)]/15 text-[var(--m-accent)] hover:bg-[var(--m-accent)]/25`;
-const DANGER = `${BUTTON} border-[var(--m-danger)]/50 bg-[var(--m-danger)]/10 text-[var(--m-danger)] hover:bg-[var(--m-danger)]/20`;
+/** The box and the shade behind it, the same for every dialog and palette. */
+export const DIALOG_BOX =
+  "dialog-in relative z-10 w-full rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] shadow-2xl";
+export const DIALOG_SHADE = "absolute inset-0 bg-black/50";
+export const DIALOG_TITLE = "text-title font-semibold text-[var(--m-text)]";
+export const DIALOG_TEXT = "text-row text-[var(--m-text-muted)]";
 const MAX_LISTED = 8;
 
 interface AlertDialogProps {
@@ -17,12 +20,14 @@ interface AlertDialogProps {
   /** A second way to go on, between Cancel and the main button. */
   other?: { label: string; run: () => void };
   onCancel: () => void;
+  /** What staying is called, when "Cancel" is not clear enough. */
+  cancelLabel?: string;
   /** Start on Cancel, so a stray Enter (the one that sent the message) can't agree. */
   focusCancel?: boolean;
 }
 
 /** A question that has to be answered before work is replaced or dropped. */
-export function AlertDialog({ title, children, confirm, other, onCancel, focusCancel = false }: AlertDialogProps) {
+export function AlertDialog({ title, children, confirm, other, onCancel, cancelLabel, focusCancel = false }: AlertDialogProps) {
   const { t } = useT();
   const id = useId();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -51,21 +56,21 @@ export function AlertDialog({ title, children, confirm, other, onCancel, focusCa
         buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
       }}
     >
-      <div className="absolute inset-0 bg-black/50" aria-hidden />
+      <div className={DIALOG_SHADE} aria-hidden />
       <div
         ref={boxRef}
         role="alertdialog"
         aria-modal
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-body`}
-        className="relative z-10 w-full max-w-md rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-xl"
+        className={`${DIALOG_BOX} max-w-md p-5`}
       >
-        <h2 id={`${id}-title`} className="text-[13px] font-medium text-[var(--m-text)]">{title}</h2>
-        <div id={`${id}-body`} className="mt-2 text-[12px] leading-relaxed text-[var(--m-text-muted)]">{children}</div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button ref={focusCancel ? firstRef : undefined} type="button" onClick={onCancel} className={`${PLAIN} me-auto`}>{t("common.cancel")}</button>
-          {other && <button type="button" onClick={other.run} className={PLAIN}>{other.label}</button>}
-          <button ref={focusCancel ? undefined : firstRef} type="button" onClick={confirm.run} className={confirm.danger ? DANGER : PRIMARY}>{confirm.label}</button>
+        <h2 id={`${id}-title`} className={`${DIALOG_TITLE} break-words`}>{title}</h2>
+        <div id={`${id}-body`} className={`mt-2 break-words ${DIALOG_TEXT}`}>{children}</div>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button ref={focusCancel ? firstRef : undefined} type="button" onClick={onCancel} className={`${quietButton} ${other ? "me-auto" : ""}`}>{cancelLabel ?? t("common.cancel")}</button>
+          {other && <button type="button" onClick={other.run} className={quietButton}>{other.label}</button>}
+          <button ref={focusCancel ? undefined : firstRef} type="button" onClick={confirm.run} className={confirm.danger ? dangerButton : mainButton}>{confirm.label}</button>
         </div>
       </div>
     </div>
@@ -76,7 +81,7 @@ export function AlertDialog({ title, children, confirm, other, onCancel, focusCa
 export function DialogFileList({ paths }: { paths: string[] }) {
   const { t } = useT();
   return (
-    <ul className="mt-2 max-h-40 overflow-y-auto font-mono text-[12px] text-[var(--m-text)]">
+    <ul className="mt-2 max-h-40 overflow-y-auto font-mono text-caption text-[var(--m-text)]">
       {paths.slice(0, MAX_LISTED).map((path) => (
         <li key={path} dir="ltr" className="break-all text-start">{path}</li>
       ))}

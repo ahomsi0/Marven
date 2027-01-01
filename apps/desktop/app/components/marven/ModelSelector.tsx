@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import type { AIProvider } from "@/types";
-import { CheckIcon, CloudIcon, HexagonIcon } from "./Icons";
+import { Icon } from "./Icons";
 import { useT } from "@/lib/i18n";
 import { CLOUD_PROVIDERS, LOCAL_PROVIDERS, useProviderModels } from "@/hooks/useProviderModels";
 import { fitMenu } from "@/lib/menuFit";
@@ -29,10 +29,6 @@ export const PROVIDER_LABELS: Record<AIProvider, string> = {
 
 // Cloud vs local get their own colours everywhere they appear.
 const KIND_TEXT = { cloud: "text-[var(--m-cloud)]", local: "text-[var(--m-local)]" } as const;
-const KIND_TAG = {
-  cloud: "bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]",
-  local: "bg-[var(--m-local-soft)] text-[var(--m-local)]",
-} as const;
 const providerKind = (p: AIProvider) => (LOCAL_PROVIDERS.includes(p) ? "local" : "cloud");
 
 interface ModelSelectorProps {
@@ -112,8 +108,8 @@ export function ModelSelector({
 
   const shown = (p: AIProvider) => enabledProviders[p];
   const groups = [
-    { id: "cloud" as const, label: t("input.cloud"), Icon: CloudIcon, providers: CLOUD_PROVIDERS.filter(shown) },
-    { id: "local" as const, label: t("input.local"), Icon: HexagonIcon, providers: LOCAL_PROVIDERS.filter(shown) },
+    { id: "cloud" as const, label: t("input.cloud"), icon: "cloud" as const, providers: CLOUD_PROVIDERS.filter(shown) },
+    { id: "local" as const, label: t("input.local"), icon: "cube" as const, providers: LOCAL_PROVIDERS.filter(shown) },
   ].filter((g) => g.providers.length > 0);
 
   const popoverPos =
@@ -135,19 +131,17 @@ export function ModelSelector({
         aria-haspopup="dialog"
         aria-expanded={open}
         title={t("input.modelPicker")}
-        className="flex min-w-0 max-w-[240px] items-center gap-1 overflow-hidden rounded-md px-1.5 py-1 text-[12px] transition-all hover:bg-[var(--m-surface-3)]"
+        className="flex h-8 min-w-0 max-w-[240px] items-center gap-1.5 overflow-hidden rounded-md px-2 text-ui transition-colors hover:bg-[var(--m-surface-3)]"
       >
         {/* When space is tight both labels truncate, the provider ~4x faster
-            than the model so the model name is the last to go. The button
+            than the model so the model name is the last to go; a narrow
+            message box leaves the provider to the menu. The button
             clips (overflow-hidden) so nothing can spill under the Lite badge. */}
-        <span className={`min-w-0 shrink-[4] truncate text-start font-medium ${KIND_TEXT[providerKind(provider)]}`}>{PROVIDER_LABELS[provider]}</span>
-        <span className="shrink-0 text-[var(--m-text-faint)]">·</span>
-        <span className="min-w-0 truncate text-start text-[var(--m-text-muted)]">
+        <span className={`min-w-0 shrink-[4] truncate text-start @max-[440px]:hidden ${KIND_TEXT[providerKind(provider)]}`}>{PROVIDER_LABELS[provider]}</span>
+        <span className="min-w-0 truncate text-start font-medium text-[var(--m-text)]">
           {selectedModel ? shortModelName(selectedModel) : "—"}
         </span>
-        <svg className={`ms-auto h-2.5 w-2.5 shrink-0 text-[var(--m-text-faint)] transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-        </svg>
+        <Icon name="caret-down" className={`ms-auto h-3 w-3 text-[var(--m-text-faint)] transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
@@ -155,20 +149,20 @@ export function ModelSelector({
           role="dialog"
           aria-label={t("input.modelPicker")}
           style={{ width: menuFit.width, marginInlineStart: -menuFit.shift }}
-          className={`${popoverPos} z-50 flex h-[280px] overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-2)] shadow-2xl`}
+          className={`${popoverPos} pop-in z-50 flex h-[280px] overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-2xl`}
         >
           {groups.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center px-4 text-center text-[12px] text-[var(--m-text-muted)]">
+            <div className="flex flex-1 items-center justify-center px-4 text-center text-ui text-[var(--m-text-muted)]">
               {t("input.enableBackends")}
             </div>
           ) : (
             <>
               {/* Providers — click to see their models */}
-              <div className="w-[140px] shrink-0 overflow-y-auto border-e border-[var(--m-border-subtle)] p-1.5">
-                {groups.map(({ id, label, Icon, providers }) => (
+              <div className="w-[140px] shrink-0 overflow-y-auto border-e border-[var(--m-border-subtle)] p-1">
+                {groups.map(({ id, label, icon, providers }) => (
                   <div key={id} className="mb-1.5 last:mb-0">
-                    <p className={`mx-1 mb-1 mt-1 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wider ${KIND_TAG[id]}`}>
-                      <Icon className="h-3 w-3" />
+                    <p className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-caption font-medium text-[var(--m-text-faint)]">
+                      <Icon name={icon} className={`h-3.5 w-3.5 ${KIND_TEXT[id]}`} />
                       {label}
                     </p>
                     {providers.map((p) => (
@@ -177,7 +171,7 @@ export function ModelSelector({
                         type="button"
                         onClick={() => viewProvider(p)}
                         aria-pressed={viewedProvider === p}
-                        className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[12px] transition-colors ${
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-ui transition-colors ${
                           viewedProvider === p
                             ? "bg-[var(--m-surface-3)] text-[var(--m-text)]"
                             : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-3)]/60 hover:text-[var(--m-text)]"
@@ -195,21 +189,21 @@ export function ModelSelector({
 
               {/* Models of the selected provider */}
               <div className="flex min-w-0 flex-1 flex-col">
-                <p className={`shrink-0 px-3 pb-1 pt-2.5 text-[12px] font-semibold ${KIND_TEXT[providerKind(viewedProvider)]}`}>
+                <p className="shrink-0 px-3.5 pb-1 pt-2.5 text-caption font-medium text-[var(--m-text-faint)]">
                   {PROVIDER_LABELS[viewedProvider]}
                 </p>
-                <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
+                <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
                   {loading.has(viewedProvider) ? (
-                    <div className="flex h-full items-center justify-center text-[12px] text-[var(--m-text-faint)]">{t("input.loadingModels")}</div>
+                    <div className="flex h-full items-center justify-center text-ui text-[var(--m-text-muted)]">{t("input.loadingModels")}</div>
                   ) : errors[viewedProvider] ? (
                     <div className="flex h-full flex-col justify-center px-2">
-                      <div className="text-[12px] text-[var(--m-text-muted)]">
+                      <div className="text-ui text-[var(--m-text)]">
                         {t("input.providerUnavailable", { provider: PROVIDER_LABELS[viewedProvider] })}
                       </div>
-                      <div className="mt-1 break-words text-[12px] text-[var(--m-text-faint)]">{errors[viewedProvider]}</div>
+                      <div className="mt-1 break-words text-caption text-[var(--m-text-muted)]">{errors[viewedProvider]}</div>
                     </div>
                   ) : models[viewedProvider].length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-[12px] text-[var(--m-text-faint)]">{t("input.noModels")}</div>
+                    <div className="flex h-full items-center justify-center text-ui text-[var(--m-text-muted)]">{t("input.noModels")}</div>
                   ) : (
                     models[viewedProvider].map((m) => {
                       const isActive = m === selectedModel && viewedProvider === provider;
@@ -222,14 +216,14 @@ export function ModelSelector({
                             close();
                           }}
                           title={m}
-                          className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-[var(--m-surface-3)] ${
+                          className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start transition-colors hover:bg-[var(--m-surface-3)] ${
                             isActive ? "bg-[var(--m-surface-3)]" : ""
                           }`}
                         >
-                          <span dir="ltr" className={`flex-1 truncate text-[12px] ${isActive ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+                          <span dir="ltr" className={`flex-1 truncate text-ui text-[var(--m-text)] ${isActive ? "font-medium" : ""}`}>
                             {shortModelName(m)}
                           </span>
-                          {isActive && <CheckIcon className="h-3 w-3 text-[var(--m-accent)]" />}
+                          {isActive && <Icon name="check" className="h-3.5 w-3.5 text-[var(--m-accent)]" />}
                         </button>
                       );
                     })

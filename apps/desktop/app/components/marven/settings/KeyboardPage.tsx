@@ -13,6 +13,7 @@ import {
   isUsableCombo,
   parseCombo,
 } from "@/lib/keybindings";
+import { plainButton, quietButton } from "./styles";
 
 function formatKeyEvent(e: KeyboardEvent): string {
   const isMac = navigator.platform.toLowerCase().includes("mac");
@@ -38,27 +39,37 @@ export function KeyboardPage() {
   const [problem, setProblem] = useState("");
 
   return (
-    <div className="space-y-3">
-      <p role="alert" className="text-[12px] text-[var(--m-danger)] empty:hidden">{problem}</p>
-      <div className="rounded-lg border border-[var(--m-border-subtle)] overflow-hidden">
-        {DEFAULT_KEYBINDINGS.map((kb, i) => {
+    <div>
+      <p role="alert" className="mb-3 text-ui text-[var(--m-danger)] empty:hidden">{problem}</p>
+      <div className="divide-y divide-[var(--m-border-subtle)]">
+        {DEFAULT_KEYBINDINGS.map((kb) => {
           const current = formatBinding(kb.id, isMacPlatform(), kbOverrides);
           const isOverridden = Boolean(kbOverrides[kb.id]);
           const isCapturing = capturingId === kb.id;
 
           return (
-            <div
-              key={kb.id}
-              className={`flex items-center gap-3 px-4 py-2.5 ${
-                i < DEFAULT_KEYBINDINGS.length - 1
-                  ? "border-b border-[var(--m-border-subtle)]"
-                  : ""
-              }`}
-            >
-              {/* Label */}
-              <span className="min-w-[160px] flex-1 text-[12px] text-[var(--m-text)]">
+            <div key={kb.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+              <span className="min-w-[160px] flex-1 text-row text-[var(--m-text)]">
                 {trAny(`settings.keyboard.actions.${kb.id}`, { defaultValue: kb.label })}
               </span>
+
+              {/* Reset button — only shown when overridden */}
+              {isOverridden && (
+                <button
+                  type="button"
+                  title={tr("settings.keyboard.resetDefault")}
+                  onClick={() => {
+                    const next = { ...kbOverrides };
+                    delete next[kb.id];
+                    setKbOverrides(next);
+                    saveKeybindings(next);
+                    if (capturingId === kb.id) setCapturingId(null);
+                  }}
+                  className={plainButton}
+                >
+                  {tr("settings.keyboard.reset")}
+                </button>
+              )}
 
               {/* Binding chip */}
               <button
@@ -106,50 +117,32 @@ export function KeyboardPage() {
                   saveKeybindings(next);
                   setCapturingId(null);
                 }}
-                className={`inline-flex min-w-[64px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[12px] transition-all ${
+                className={`inline-flex min-h-7 min-w-[72px] items-center justify-center rounded-md border px-2 text-caption font-medium transition-colors ${
                   isCapturing
-                    ? "animate-pulse border-[var(--m-accent)]/60 bg-[var(--m-accent)]/10 text-[var(--m-accent)] outline-none"
-                    : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text)] hover:border-[var(--m-accent)]/40 hover:bg-[var(--m-accent)]/5"
+                    ? "border-[var(--m-accent)] bg-[var(--m-accent-soft)] text-[var(--m-text)] outline-none"
+                    : "border-transparent bg-[var(--m-surface-2)] text-[var(--m-text)] hover:bg-[var(--m-surface-3)]"
                 }`}
               >
                 {isCapturing ? tr("settings.keyboard.pressKey") : current}
               </button>
-
-              {/* Reset button — only shown when overridden */}
-              <div className="w-[48px] flex items-center justify-end">
-                {isOverridden && (
-                  <button
-                    type="button"
-                    title={tr("settings.keyboard.resetDefault")}
-                    onClick={() => {
-                      const next = { ...kbOverrides };
-                      delete next[kb.id];
-                      setKbOverrides(next);
-                      saveKeybindings(next);
-                      if (capturingId === kb.id) setCapturingId(null);
-                    }}
-                    className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
-                  >
-                    {tr("settings.keyboard.reset")}
-                  </button>
-                )}
-              </div>
             </div>
           );
         })}
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          resetKeybindings();
-          setKbOverrides({});
-          setCapturingId(null);
-        }}
-        className="w-full rounded-lg border border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-      >
-        {tr("settings.keyboard.resetAll")}
-      </button>
+      <div className="mt-6 flex justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            resetKeybindings();
+            setKbOverrides({});
+            setCapturingId(null);
+          }}
+          className={quietButton}
+        >
+          {tr("settings.keyboard.resetAll")}
+        </button>
+      </div>
     </div>
   );
 }

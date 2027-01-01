@@ -13,13 +13,15 @@ import { GitPanel } from "./GitPanel";
 import { WorkflowPanel } from "./WorkflowPanel";
 import { WorkspaceLanding } from "./WorkspaceLanding";
 import { ApprovalBar } from "./ApprovalBar";
-import { DotsIcon, FolderIcon, GlobeIcon, SidebarIcon } from "./Icons";
+import { Icon, type IconName } from "./Icons";
+import { IconButton } from "./IconButton";
 import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { TerminalView } from "./TerminalView";
 import { useTheme } from "@/lib/theme";
 import { useT } from "@/lib/i18n";
 import { findSiteEntry } from "@/lib/siteEntry";
 import { SettingsModal } from "./SettingsModal";
+import { menuClass, menuItem, menuLine, raisedButton } from "./settings/styles";
 import { QuickOpenModal } from "./QuickOpenModal";
 import type { PaletteCommand } from "./CommandPalette";
 import type { CodeEditorActions } from "./CodeEditor";
@@ -89,40 +91,29 @@ function BackgroundTasksPopover({
 
   return (
     <div
-      className="fixed z-[60] overflow-hidden rounded-lg border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl"
+      className="pop-in fixed z-[60] rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-3.5 shadow-2xl"
       style={{ right, top, width }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2.5">
-        <span className="text-[12px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
-          {t("agent.menuTasks")}
-        </span>
-      </div>
-      <div className="divide-y divide-[var(--m-surface-2)]">
-        {isRunning ? (
-          <div className="flex items-center gap-2.5 px-3 py-2.5">
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--m-accent)] opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--m-accent)]" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[12px] text-[var(--m-text)]">{t("panels.workspace.runInProgress")}</div>
-              <div className="font-mono text-[12px] text-[var(--m-text-muted)]">{elapsedLabel}</div>
-            </div>
-            <button
-              type="button"
-              onClick={onStop}
-              className="shrink-0 rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
-            >
-              {t("browser.agent.stop")}
-            </button>
+      <h2 className="text-ui font-medium text-[var(--m-text)]">{t("agent.menuTasks")}</h2>
+      {isRunning ? (
+        <div className="mt-2.5 flex items-center gap-2.5">
+          <Icon name="circle-notch" className="animate-spin text-[var(--m-accent)] [animation-duration:1.6s]" />
+          <div className="min-w-0 flex-1">
+            <div className="text-ui text-[var(--m-text)]">{t("panels.workspace.runInProgress")}</div>
+            <div className="text-caption tabular-nums text-[var(--m-text-muted)]">{elapsedLabel}</div>
           </div>
-        ) : (
-          <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">
-            {t("panels.workspace.noTasks")}
-          </p>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={onStop}
+            className={raisedButton}
+          >
+            {t("browser.agent.stop")}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-1 text-ui text-[var(--m-text-muted)]">{t("panels.workspace.noTasks")}</p>
+      )}
     </div>
   );
 }
@@ -162,42 +153,38 @@ function MemoryPopover({
 
   return (
     <div
-      className="fixed z-[60] overflow-hidden rounded-lg border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl"
+      className="pop-in fixed z-[60] overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-2xl"
       style={{ left, top, width }}
     >
-      <div className="flex items-center justify-between border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2.5">
-        <span className="text-[12px] font-medium uppercase tracking-widest text-[var(--m-text-muted)]">
-          {t("panels.workspace.memoryTitle")}
-        </span>
+      <div className="flex items-center justify-between gap-2 pt-2.5 pb-1 ps-3.5 pe-2">
+        <h2 className="text-ui font-medium text-[var(--m-text)]">{t("panels.workspace.memoryTitle")}</h2>
         <button
           type="button"
           onClick={() => onClear()}
-          className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
+          className="h-7 rounded-md px-2 text-ui text-[var(--m-text-muted)] transition-colors duration-150 hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
         >
           {t("settings.memory.clearAll")}
         </button>
       </div>
-      <div className="max-h-72 overflow-y-auto divide-y divide-[var(--m-surface-2)]">
+      <div className="max-h-72 space-y-3 overflow-y-auto pb-3.5">
         {visibleSections.length === 0 ? (
-          <p className="p-4 text-center text-[12px] text-[var(--m-text-faint)]">{t("panels.workspace.noMemories")}</p>
+          <p className="px-3.5 text-ui text-[var(--m-text-muted)]">{t("panels.workspace.noMemories")}</p>
         ) : (
           visibleSections.map((section) => (
-            <div key={section.key} className="px-3 py-2.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
-                  {section.label}
-                </div>
+            <div key={section.key}>
+              <div className="flex items-center justify-between gap-2 ps-3.5 pe-2">
+                <h3 className="text-caption font-medium text-[var(--m-text-faint)]">{section.label}</h3>
                 <button
                   type="button"
                   onClick={() => onClear(section.key)}
-                  className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
+                  className="h-7 rounded-md px-2 text-caption text-[var(--m-text-muted)] transition-colors duration-150 hover:bg-[var(--m-danger)]/10 hover:text-[var(--m-danger)]"
                 >
                   {t("panels.workspace.clearScope")}
                 </button>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 px-3.5">
                 {section.entries.map((entry, i) => (
-                  <div key={`${section.key}-${i}`} className="text-[12px] leading-relaxed text-[var(--m-text)] break-words">
+                  <div key={`${section.key}-${i}`} dir="auto" className="break-words text-ui text-[var(--m-text)]">
                     {entry}
                   </div>
                 ))}
@@ -214,7 +201,7 @@ function MemoryPopover({
 interface ViewMenuItem {
   key: string;
   label: string;
-  icon: React.ReactNode;
+  icon: IconName;
   hint?: string;
   badge?: boolean;
   onClick: () => void;
@@ -236,26 +223,26 @@ function ViewMenu({ anchor, items, onClose }: { anchor: HTMLElement | null; item
   return (
     <div
       role="menu"
-      className="fixed z-[60] rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-2)] p-1.5 shadow-2xl"
+      className={`fixed z-[60] ${menuClass}`}
       style={{ ...position, top, width }}
       onClick={(e) => e.stopPropagation()}
     >
       {items.map((it) => (
         <div key={it.key}>
-          {it.dividerBefore && <div className="mx-2.5 my-1 h-px bg-[var(--m-border)]" />}
+          {it.dividerBefore && <div className={menuLine} />}
           <button
             type="button"
             role="menuitem"
             disabled={it.disabled}
             onClick={() => { it.onClick(); onClose(); }}
-            className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-[7px] text-start text-[13px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-3)] disabled:cursor-not-allowed disabled:opacity-40"
+            className={menuItem}
           >
-            <span className="relative flex h-4 w-4 shrink-0 items-center justify-center text-[var(--m-text-muted)] [&_svg]:h-3.5 [&_svg]:w-3.5">
-              {it.icon}
-              {it.badge && <span className="absolute -end-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--m-cloud)]" />}
+            <span className="relative flex shrink-0 text-[var(--m-text-muted)]">
+              <Icon name={it.icon} />
+              {it.badge && <span className="absolute -end-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--m-accent)]" />}
             </span>
             <span className="flex-1">{it.label}</span>
-            {it.hint && <span dir="ltr" className="font-mono text-[12px] text-[var(--m-text-muted)]">{it.hint}</span>}
+            {it.hint && <span dir="ltr" className="text-caption text-[var(--m-text-faint)]">{it.hint}</span>}
           </button>
         </div>
       ))}
@@ -327,7 +314,6 @@ interface AgentWorkspaceProps {
   recentWorkspaces?: string[];
   onSelectRecent?: (path: string) => void;
   onOpenSettings?: () => void;
-  appVersion?: string;
   // Multi-tab props
   openTabs: EditorTab[];
   activeTabIndex: number;
@@ -358,6 +344,9 @@ interface AgentWorkspaceProps {
   conversationId?: string | null;
   onEditorScroll?: (scrollTop: number) => void;
   onEditAgentUserMessage?: (messageId: string, newContent: string) => void | Promise<void>;
+  /** The message being read aloud, if any. */
+  readingId: string | null;
+  onReadAloud: (id: string, text: string) => void;
   onRunAgentPrompt?: (prompt: string) => void;
   /** What the agent may do in this folder. */
   access?: AgentSafetyProfile;
@@ -373,38 +362,6 @@ interface AgentWorkspaceProps {
   /** The in-app browser panel beside the workspace (desktop app only). */
   browserOpen?: boolean;
   onToggleBrowser?: () => void;
-}
-
-const viewButtonClass = (up: boolean) =>
-  `flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 transition-colors ${
-    up ? "bg-[var(--m-surface-3)] text-[var(--m-text)]" : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-  }`;
-
-/** An icon in the top bar that shows or hides a view; its name is in the tooltip. */
-function ViewButton({ label, hint, up, count = 0, onClick, children }: {
-  label: string;
-  /** Its keyboard shortcut. */
-  hint?: string;
-  up: boolean;
-  count?: number;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={up}
-      aria-label={count > 0 ? `${label} (${count})` : label}
-      title={hint ? `${label} · ${hint}` : label}
-      onClick={onClick}
-      className={viewButtonClass(up)}
-    >
-      <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-        {children}
-      </svg>
-      {count > 0 && <span className="text-[12px] font-medium text-[var(--m-accent)]">{count}</span>}
-    </button>
-  );
 }
 
 export function AgentWorkspace({
@@ -458,7 +415,6 @@ export function AgentWorkspace({
   recentWorkspaces = [],
   onSelectRecent,
   onOpenSettings,
-  appVersion,
   openTabs,
   activeTabIndex,
   fileBuffers,
@@ -486,6 +442,8 @@ export function AgentWorkspace({
   conversationId,
   onEditorScroll,
   onEditAgentUserMessage,
+  readingId,
+  onReadAloud,
   onRunAgentPrompt,
   access,
   onAccessChange,
@@ -1070,7 +1028,6 @@ export function AgentWorkspace({
     return (
       <WorkspaceLanding
         recentWorkspaces={recentWorkspaces}
-        version={appVersion}
         onOpenFolder={onOpenFolder}
         onSelectRecent={(p) => onSelectRecent?.(p)}
         onOpenSettings={() => onOpenSettings?.()}
@@ -1109,6 +1066,8 @@ export function AgentWorkspace({
           liteAgentMode={liteAgentMode}
           workspaceFiles={files}
           onEditUserMessage={onEditAgentUserMessage}
+          readingId={readingId}
+          onReadAloud={onReadAloud}
           access={access}
           folderName={workspaceRoot?.split(/[\\/]/).filter(Boolean).pop()}
           onAccessChange={onAccessChange}
@@ -1125,7 +1084,7 @@ export function AgentWorkspace({
         {panes.files !== null && (
           <>
             <div
-              className="flex min-h-0 flex-col overflow-hidden border-r border-[var(--m-border)]"
+              className="flex min-h-0 flex-col overflow-hidden border-e border-[var(--m-border-subtle)]"
               style={{ width: panes.files ?? 0, flexShrink: 0 }}
             >
               {showWorkflowPanel && workspaceRoot ? (
@@ -1179,14 +1138,10 @@ export function AgentWorkspace({
                       <button
                         type="button"
                         onClick={() => setShowOutline((v) => !v)}
-                        className="flex w-full shrink-0 items-center gap-1.5 px-3 py-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+                        aria-expanded={showOutline}
+                        className="flex min-h-7 w-full shrink-0 items-center gap-1.5 px-3 py-1.5 text-caption font-medium text-[var(--m-text-faint)] transition-colors duration-150 hover:text-[var(--m-text)]"
                       >
-                        <svg
-                          className={`h-2.5 w-2.5 transition-transform ${showOutline ? "" : "-rotate-90"}`}
-                          fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
-                        </svg>
+                        <Icon name="caret-down" className={`h-3 w-3 transition-transform duration-150 ${showOutline ? "" : "-rotate-90 rtl:rotate-90"}`} />
                         {t("panels.workspace.outline")}
                       </button>
                       {showOutline && (
@@ -1300,15 +1255,7 @@ export function AgentWorkspace({
       {/* Header — the single top bar for the agent workspace */}
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3">
         {!sidebarOpen && (
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            aria-label={t("sidebar.openSidebar")}
-            title={t("sidebar.openSidebar")}
-            className="shrink-0 rounded-md p-1.5 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-          >
-            <SidebarIcon className="h-[18px] w-[18px] rtl:-scale-x-100" />
-          </button>
+          <IconButton icon="sidebar-simple" size="md" label={t("sidebar.openSidebar")} onClick={onOpenSidebar} iconClassName="rtl:-scale-x-100" />
         )}
 
         {/* Workspace — click to change folder */}
@@ -1316,68 +1263,70 @@ export function AgentWorkspace({
           type="button"
           onClick={onOpenFolder}
           title={workspaceRoot ? `${t("agent.changeFolder")} · ${workspaceRoot}` : t("agent.changeFolder")}
-          className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-[14px] font-medium text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)]"
+          className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-row font-semibold text-[var(--m-text)] transition-colors duration-150 hover:bg-[var(--m-surface-2)]"
         >
-          <FolderIcon className="h-4 w-4 text-[var(--m-accent)]" />
+          <Icon name="folder" className="text-[var(--m-text-muted)]" />
           <span className="truncate">{workspaceRoot?.split(/[\\/]/).filter(Boolean).pop() ?? t("agent.noFolder")}</span>
         </button>
 
         <div className="flex-1" />
 
         {/* Editor, changes, terminal */}
-        <ViewButton
+        <IconButton
+          icon="file-code"
+          size="md"
           label={t("agent.files")}
-          up={filesTabUp}
+          pressed={filesTabUp}
           onClick={() => {
             if (filesTabUp) setDrawerOpen(false);
             // Files means the file tree, not whichever panel last took the column.
             else showColumn("files");
           }}
+        />
+        <button
+          type="button"
+          aria-pressed={changesUp}
+          aria-label={checkpoints.length > 0 ? `${t("agent.changes")} (${checkpoints.length})` : t("agent.changes")}
+          title={t("agent.changes")}
+          onClick={toggleChanges}
+          className="icon-button h-8 min-w-8 gap-1 px-1.5"
         >
-          <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
-          <path d="M14 3v5h5M10 12.5 8 14.5l2 2M14 12.5l2 2-2 2" />
-        </ViewButton>
-        <ViewButton label={t("agent.changes")} up={changesUp} count={checkpoints.length} onClick={toggleChanges}>
-          <path d="M12 3v12M6 9h12M6 21h12" />
-        </ViewButton>
-        <ViewButton label={t("agent.terminal")} hint={keys("toggle-terminal")} up={terminalPanelUp} onClick={toggleTerminalView}>
-          <path d="m5 8 4 4-4 4M12 16h7" />
-        </ViewButton>
+          <Icon name="git-diff" />
+          {checkpoints.length > 0 && <span className="text-caption font-medium">{checkpoints.length}</span>}
+        </button>
+        <IconButton
+          icon="terminal-window"
+          size="md"
+          label={t("agent.terminal")}
+          title={[t("agent.terminal"), keys("toggle-terminal")].filter(Boolean).join(" · ")}
+          pressed={terminalPanelUp}
+          onClick={toggleTerminalView}
+        />
 
         {/* Chat first: the side panel on or off. */}
         {chatFirst && (
-          <button
-            type="button"
+          <IconButton
+            icon="sidebar-simple"
+            size="md"
+            label={t(drawerOpen ? "agentLayout.hidePanel" : "agentLayout.showPanel")}
+            pressed={drawerOpen}
             onClick={() => setDrawerOpen((v) => !v)}
-            aria-pressed={drawerOpen}
-            title={t(drawerOpen ? "agentLayout.hidePanel" : "agentLayout.showPanel")}
-            aria-label={t(drawerOpen ? "agentLayout.hidePanel" : "agentLayout.showPanel")}
-            className={viewButtonClass(drawerOpen)}
-          >
-            <svg className="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-              <path d="M4 5h16v14H4zM11 5v14" />
-            </svg>
-          </button>
+            iconClassName="-scale-x-100 rtl:scale-x-100"
+          />
         )}
 
         {/* Hybrid: chat docked beside the editor, or editor only */}
         {!chatFirst && codeMode && (
-          <button
-            type="button"
+          <IconButton
+            icon="square-split-horizontal"
+            size="md"
+            label={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
+            pressed={chatDocked}
             onClick={() => (chatDocked ? setEditorLayout("full") : showChat())}
-            aria-pressed={chatDocked}
-            title={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
-            aria-label={chatDocked ? t("agent.layoutFull") : t("agent.layoutHybrid")}
-            className={viewButtonClass(chatDocked)}
-          >
-            <svg className="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-              <path d="M4 5h16v14H4zM15 5v14" />
-              {chatDocked && <path d="M15 5h5v14h-5z" fill="currentColor" fillOpacity={0.35} stroke="none" />}
-            </svg>
-          </button>
+          />
         )}
 
-        <div className="mx-1 h-5 w-px bg-[var(--m-border)]" />
+        <div className="mx-1 h-5 w-px shrink-0 bg-[var(--m-border-subtle)]" />
 
         {memoryLineCount > 0 && (
           <div ref={memoryRef}>
@@ -1385,23 +1334,12 @@ export function AgentWorkspace({
               type="button"
               onClick={() => setMemoryOpen((v) => !v)}
               title={t("panels.workspace.memoryButton")}
-              className={`flex items-center gap-1 rounded border px-2 py-1 text-[12px] transition-colors ${
-                memoryOpen
-                  ? "border-[var(--m-accent)]/40 bg-[var(--m-accent)]/10 text-[var(--m-accent)]"
-                  : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
-              }`}
+              aria-label={`${t("panels.workspace.memoryButton")} (${memoryLineCount})`}
+              aria-expanded={memoryOpen}
+              className="icon-button h-8 min-w-8 gap-1 px-1.5"
             >
-              {/* Three connected nodes — echoes the Marven logo's Y-shape */}
-              <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round">
-                <line x1="2.5" y1="3" x2="6" y2="6" />
-                <line x1="9.5" y1="3" x2="6" y2="6" />
-                <line x1="6" y1="6" x2="6" y2="10" />
-                <circle cx="2.5" cy="3" r="1.4" fill="currentColor" />
-                <circle cx="9.5" cy="3" r="1.4" fill="currentColor" />
-                <circle cx="6" cy="10" r="1.4" fill="currentColor" />
-                <circle cx="6" cy="6" r="1.4" fill="currentColor" />
-              </svg>
-              <span>{memoryLineCount}</span>
+              <Icon name="bookmark-simple" />
+              <span className="text-caption font-medium">{memoryLineCount}</span>
             </button>
 
             {memoryOpen && (
@@ -1419,36 +1357,20 @@ export function AgentWorkspace({
         )}
 
         {onToggleBrowser && getBrowserBridge() && (
-          <button
-            type="button"
-            onClick={onToggleBrowser}
-            aria-pressed={!!browserOpen}
-            aria-label={t("browser.open")}
-            title={t("browser.open")}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-              browserOpen ? "bg-[var(--m-surface-3)] text-[var(--m-text)]" : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-            }`}
-          >
-            <GlobeIcon className="h-[18px] w-[18px]" />
-          </button>
+          <IconButton icon="globe" size="md" label={t("browser.open")} pressed={!!browserOpen} onClick={onToggleBrowser} />
         )}
 
         {/* View menu — top-right kebab */}
         <div ref={viewMenuRef}>
           <div ref={tasksRef}>
-          <button
-            type="button"
-            onClick={() => setViewMenuOpen((v) => !v)}
-            aria-label={t("agent.more")}
+          <IconButton
+            icon="dots-three"
+            size="md"
+            label={t("agent.more")}
             aria-haspopup="menu"
             aria-expanded={viewMenuOpen}
-            title={t("agent.more")}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-              viewMenuOpen ? "bg-[var(--m-surface-3)] text-[var(--m-text)]" : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-            }`}
-          >
-            <DotsIcon className="h-4 w-4" />
-          </button>
+            onClick={() => setViewMenuOpen((v) => !v)}
+          />
           {viewMenuOpen && (
             <ViewMenu
               anchor={viewMenuRef.current}
@@ -1457,11 +1379,7 @@ export function AgentWorkspace({
                 {
                   key: "preview",
                   label: t("agent.menuPreview"),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <polygon points="6 4 20 12 6 20 6 4" />
-                    </svg>
-                  ),
+                  icon: "app-window",
                   onClick: () => {
                     // Open the active file in the external browser via file://
                     // for previewable kinds (HTML, Markdown, common image formats,
@@ -1498,46 +1416,28 @@ export function AgentWorkspace({
                 {
                   key: "diff",
                   label: t("agent.changes") + (checkpoints.length > 0 ? ` (${checkpoints.length})` : ""),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <rect x="3" y="4" width="7" height="16" rx="1" />
-                      <rect x="14" y="4" width="7" height="16" rx="1" />
-                    </svg>
-                  ),
+                  icon: "git-diff",
                   onClick: toggleChanges,
                 },
                 {
                   key: "terminal",
                   label: t("agent.terminal"),
                   hint: keys("toggle-terminal"),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 8l4 4-4 4M11 16h7" />
-                    </svg>
-                  ),
+                  icon: "terminal-window",
                   onClick: toggleTerminalView,
                 },
                 {
                   key: "files",
                   label: t("agent.files"),
                   hint: keys("toggle-sidebar"),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v8.25" />
-                    </svg>
-                  ),
+                  icon: "file-code",
                   onClick: toggleExplorer,
                 },
                 {
                   key: "search",
                   label: t("agent.menuSearch"),
                   hint: keys("global-search"),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <circle cx="11" cy="11" r="7" />
-                      <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
-                    </svg>
-                  ),
+                  icon: "magnifying-glass",
                   onClick: () => {
                     setViewMenuOpen(false);
                     showColumn("search");
@@ -1548,25 +1448,14 @@ export function AgentWorkspace({
                   label: t("agent.menuGit"),
                   dividerBefore: true,
                   hint: keys("git-panel"),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <circle cx="6" cy="5" r="2" />
-                      <circle cx="18" cy="5" r="2" />
-                      <circle cx="6" cy="19" r="2" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 7v10M6 7c0 4 12 5 12-2" />
-                    </svg>
-                  ),
+                  icon: "git-branch",
                   disabled: !workspaceRoot,
                   onClick: () => toggleColumn("git"),
                 },
                 {
                   key: "workflow",
                   label: t("agent.menuWorkflow"),
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h5l2 3h9M4 17h5l2-3h9" />
-                    </svg>
-                  ),
+                  icon: "tree-structure",
                   disabled: !workspaceRoot,
                   onClick: () => toggleColumn("workflow"),
                 },
@@ -1575,14 +1464,7 @@ export function AgentWorkspace({
                   label: t("agent.menuTasks"),
                   dividerBefore: true,
                   badge: isRunning,
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <rect x="3" y="3" width="7" height="7" rx="1" />
-                      <rect x="14" y="3" width="7" height="7" rx="1" />
-                      <rect x="3" y="14" width="7" height="7" rx="1" />
-                      <rect x="14" y="14" width="7" height="7" rx="1" />
-                    </svg>
-                  ),
+                  icon: "timer",
                   onClick: () => {
                     setViewMenuOpen(false);
                     setTasksOpen(true);
@@ -1592,11 +1474,7 @@ export function AgentWorkspace({
                   key: "rest",
                   label: t("agent.menuRest"),
                   hint: "",
-                  icon: (
-                    <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                  ),
+                  icon: "lightning",
                   onClick: () => {
                     setViewMenuOpen(false);
                     openRest();
@@ -1645,7 +1523,7 @@ export function AgentWorkspace({
             )}
             {codeMode && (
               <aside
-                className={`flex min-h-0 min-w-0 flex-col ${panes.chat !== null ? "shrink-0 border-s border-[var(--m-border)]" : "flex-1"}`}
+                className={`flex min-h-0 min-w-0 flex-col ${panes.chat !== null ? "shrink-0 border-s border-[var(--m-border-subtle)]" : "flex-1"}`}
                 style={panes.chat !== null ? { width: side.panel } : undefined}
               >
                 {codeView}
@@ -1672,7 +1550,7 @@ export function AgentWorkspace({
                 />
                 {/* Agent chat — docked beside the editor */}
                 <aside
-                  className="flex min-h-0 flex-col border-s border-[var(--m-border)]"
+                  className="flex min-h-0 flex-col border-s border-[var(--m-border-subtle)]"
                   style={{ width: panes.chat, flexShrink: 0 }}
                 >
                   {agentPanel}

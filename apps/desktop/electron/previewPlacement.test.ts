@@ -5,8 +5,8 @@ const require = createRequire(import.meta.url);
 const { attachedBounds, sanitizeBubbleRect, PREVIEW_SIZE } = require("./previewPlacement");
 
 const wa = { x: 0, y: 25, width: 1440, height: 875 };
-// The companion window (360 × 280); his bubble is 320 wide, centred, above the sprite.
-const at = (x: number) => ({ x, y: 600, width: 360, height: 280 });
+// The companion window (360 × 416); his bubble is 320 wide, centred, above the sprite.
+const at = (x: number) => ({ x, y: 600, width: 360, height: 416 });
 const bubble = { x: 20, y: 40, width: 320, height: 130 };
 
 describe("attachedBounds", () => {

@@ -84,8 +84,8 @@ export function ProfileAvatar({ avatar, name, size = 30 }: { avatar?: Avatar; na
     <span
       aria-hidden
       style={{ ...box, fontSize: Math.round(size * 0.43), ...(color ? { background: color, color: "#16110b" } : {}) }}
-      className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${
-        color ? "" : "bg-[var(--m-accent-soft)] text-[var(--m-accent)]"
+      className={`flex shrink-0 items-center justify-center rounded-full font-medium ${
+        color ? "" : "bg-[var(--m-surface-3)] text-[var(--m-text)]"
       }`}
     >
       {initial}

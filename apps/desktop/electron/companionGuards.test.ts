@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 
 const require = createRequire(import.meta.url);
-const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, isReservedHotkey, projectFolderInside, listProjectFolders, sanitizeSettingsPage, isLoopbackHttpUrl, MAX_MESSAGE_CHARS, MAX_MESSAGES } = require("./companionGuards");
+const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, isReservedHotkey, projectFolderInside, listProjectFolders, sanitizeSettingsPage, sanitizeAgentWaiting, isLoopbackHttpUrl, MAX_MESSAGE_CHARS, MAX_MESSAGES } = require("./companionGuards");
 
 describe("sanitizeThreadMessages", () => {
   it("returns null for non-arrays", () => {
@@ -274,5 +274,16 @@ describe("listProjectFolders", () => {
   it("keeps at most 50", () => {
     const many = { ...deps, readdir: () => Array.from({ length: 60 }, () => "older-site") };
     expect(listProjectFolders("~/Marven Projects", many)).toHaveLength(50);
+  });
+});
+
+describe("sanitizeAgentWaiting", () => {
+  it("keeps a known kind and one short line", () => {
+    expect(sanitizeAgentWaiting({ kind: "command", detail: " npm\n  test ", x: 1 })).toEqual({ kind: "command", detail: "npm test" });
+    expect(sanitizeAgentWaiting({ kind: "other", detail: 5 })).toEqual({ kind: "other", detail: "" });
+    expect(sanitizeAgentWaiting({ kind: "change", detail: "a".repeat(999) }).detail).toHaveLength(200);
+  });
+  it("is null for anything else", () => {
+    for (const v of [null, undefined, "command", 1, [], {}, { kind: "toString", detail: "x" }]) expect(sanitizeAgentWaiting(v)).toBeNull();
   });
 });

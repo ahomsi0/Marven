@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { DownloadIcon, GearIcon, GlobeIcon, HelpCircleIcon, UserIcon } from "./Icons";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
 import { ProfileAvatar } from "./ProfileAvatar";
 import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { openSettingsPage } from "@/lib/settingsNav";
@@ -11,6 +12,7 @@ import { updateTimeLeft } from "@/lib/updateTimeLeft";
 import { useUpdateStatus } from "@/hooks/useUpdateStatus";
 import { formatBinding, isMacPlatform, loadKeybindings } from "@/lib/keybindings";
 import { LanguageModal } from "./LanguageModal";
+import { menuClass, menuIcon, menuItem, menuLine } from "./settings/styles";
 
 interface AccountBarProps {
   userName?: string;
@@ -26,11 +28,8 @@ const LINKS = [
   { key: "sourceCode", url: REPO_URL },
 ] as const;
 
-const MENU_ITEM =
-  "flex w-full items-center gap-2.5 rounded-[7px] px-[9px] py-[7px] text-start text-[13px] text-[var(--m-text)] outline-none hover:bg-[var(--m-surface-3)] focus-visible:bg-[var(--m-surface-3)]";
-const MENU_ICON = "h-[15px] w-[15px] shrink-0 text-[var(--m-text-muted)]";
 const LINK =
-  "whitespace-nowrap rounded text-[12px] tracking-[-0.01em] text-[var(--m-text-muted)] outline-none hover:text-[var(--m-text)] focus-visible:text-[var(--m-text)] focus-visible:underline";
+  "whitespace-nowrap rounded-sm py-1.5 text-caption text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)] hover:underline";
 
 function openExternal(url: string) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -89,20 +88,20 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
   }
 
   return (
-    <div ref={rootRef} className="relative border-t border-[var(--m-border-subtle)] px-2 py-2">
+    <div ref={rootRef} className="relative px-2 pb-2.5 pt-1.5">
       {languageOpen && <LanguageModal onClose={() => setLanguageOpen(false)} />}
       {open && (
         <div
           role="menu"
-          className="absolute bottom-full start-2 end-2 z-50 mb-1.5 rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-[5px] shadow-2xl"
+          className={`absolute bottom-full start-2 end-2 z-50 mb-1 ${menuClass}`}
         >
           {(update.type === "available" || update.type === "progress") && (
-            <button type="button" role="menuitem" onClick={() => openPage("about")} className={MENU_ITEM}>
-              <DownloadIcon className={MENU_ICON} />
+            <button type="button" role="menuitem" onClick={() => openPage("about")} className={menuItem}>
+              <Icon name="download-simple" className={menuIcon} />
               <span className="min-w-0">
                 <span className="block">{t("settings.about.downloading", { version: update.version })}</span>
                 {update.type === "progress" && (
-                  <span className="block text-[12px] text-[var(--m-text-muted)]">
+                  <span className="block text-caption text-[var(--m-text-muted)]">
                     {[`${update.percent ?? 0}%`, updateTimeLeft(update, t, i18n.language)].filter(Boolean).join(" · ")}
                   </span>
                 )}
@@ -110,8 +109,8 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
             </button>
           )}
           {updateReady && (
-            <button type="button" role="menuitem" onClick={() => openPage("about")} className={`${MENU_ITEM} font-medium`}>
-              <DownloadIcon className="h-[15px] w-[15px] shrink-0 text-[var(--m-accent)]" />
+            <button type="button" role="menuitem" onClick={() => openPage("about")} className={`${menuItem} font-medium`}>
+              <Icon name="download-simple" className="text-[var(--m-accent)]" />
               {t("account.updateTo", { version: update.version })}
             </button>
           )}
@@ -119,44 +118,44 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
             type="button"
             role="menuitem"
             onClick={() => openPage("profile")}
-            className={MENU_ITEM}
+            className={menuItem}
           >
-            <UserIcon className={MENU_ICON} />
+            <Icon name="user" className={menuIcon} />
             {t("account.profile")}
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={() => { setOpen(false); onOpenSettings(); }}
-            className={MENU_ITEM}
+            className={menuItem}
           >
-            <GearIcon className={MENU_ICON} />
+            <Icon name="gear-six" className={menuIcon} />
             {t("common.settings")}
-            {settingsKey && <span className="ms-auto text-[12px] text-[var(--m-text-faint)]">{settingsKey}</span>}
+            {settingsKey && <span className="ms-auto text-caption text-[var(--m-text-faint)]">{settingsKey}</span>}
           </button>
           <button
             type="button"
             role="menuitem"
             aria-haspopup="dialog"
             onClick={() => { setOpen(false); setLanguageOpen(true); }}
-            className={MENU_ITEM}
+            className={menuItem}
           >
-            <GlobeIcon className={MENU_ICON} />
+            <Icon name="globe" className={menuIcon} />
             {t("account.language")}
           </button>
-          <button type="button" role="menuitem" onClick={() => openLink(`${REPO_URL}#readme`)} className={MENU_ITEM}>
-            <HelpCircleIcon className={MENU_ICON} />
+          <button type="button" role="menuitem" onClick={() => openLink(`${REPO_URL}#readme`)} className={menuItem}>
+            <Icon name="question" className={menuIcon} />
             {t("account.getHelp")}
             {appVersion && (
-              <span className="ms-auto text-[12px] text-[var(--m-text-faint)]" title={t("account.version", { version: appVersion })}>
+              <span className="ms-auto text-caption text-[var(--m-text-faint)]" title={t("account.version", { version: appVersion })}>
                 v{appVersion}
               </span>
             )}
           </button>
 
-          <div className="mx-1.5 my-1 h-px bg-[var(--m-border-subtle)]" />
+          <div className={menuLine} />
 
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-[9px] pb-1 pt-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 px-2.5">
             {LINKS.map((link) => (
               <button key={link.key} type="button" role="menuitem" onClick={() => openLink(link.url)} className={LINK}>
                 {t(`account.${link.key}`)}
@@ -166,7 +165,7 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
         </div>
       )}
 
-      <div className="flex items-center gap-1">
+      <div className="on-raised flex items-center gap-1">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -174,27 +173,19 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
           aria-expanded={open}
           aria-label={[name, t("account.menu"), updateReady && t("account.updateReady")].filter(Boolean).join(" · ")}
           title={updateReady ? t("account.updateReady") : name}
-          className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-[5px] text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]/50 ${
-            open ? "bg-[var(--m-surface-3)]" : "hover:bg-[var(--m-surface-3)]"
+          className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 pe-2 text-start transition-colors duration-150 active:bg-[var(--m-surface-3)] ${
+            open ? "bg-[var(--m-row)]" : "hover:bg-[var(--m-row)]"
           }`}
         >
           <span className="relative shrink-0">
-            <ProfileAvatar avatar={userAvatar} name={name} size={24} />
+            <ProfileAvatar avatar={userAvatar} name={name} size={28} />
             {updateReady && (
-              <span aria-hidden className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--m-surface)] bg-[var(--m-accent)]" />
+              <span aria-hidden className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--m-sidebar)] bg-[var(--m-accent)]" />
             )}
           </span>
-          <span className="truncate text-[13px] font-medium text-[var(--m-text)]">{name}</span>
+          <span className="truncate text-row font-medium text-[var(--m-text)]">{name}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => { setOpen(false); onOpenSettings(); }}
-          aria-label={t("common.settings")}
-          title={t("common.settings")}
-          className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg text-[var(--m-text-muted)] outline-none transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]/50"
-        >
-          <GearIcon className="h-4 w-4" />
-        </button>
+        <IconButton icon="gear-six" label={t("common.settings")} onClick={() => { setOpen(false); onOpenSettings(); }} />
       </div>
     </div>
   );

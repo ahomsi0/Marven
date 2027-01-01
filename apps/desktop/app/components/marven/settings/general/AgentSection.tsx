@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { getAgentBrowsing, setAgentBrowsing } from "@/lib/agentSettings";
 import type { BrowserBridge } from "@/lib/inAppBrowser";
 import { useT } from "@/lib/i18n";
+import { Group, Row, Switch } from "../primitives";
+import { fieldHint, labelClass, rowsClass, textareaClass } from "../styles";
 import type { StoredSettings } from "../types";
 
 // Called by SettingsModal, which fills it from the stored settings (see
@@ -81,190 +83,103 @@ export function AgentSection({ settings, browserBridge }: AgentSectionProps) {
     setLiteAgentModeState,
   } = settings;
 
+  async function save(patch: Record<string, unknown>) {
+    await saveBackendSettings(patch);
+    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
+  }
+
   return (
     <>
-      <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-        <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.agentAccess")}</h3>
-        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.agentAccessHint")}</p>
-      </div>
+      <div className={rowsClass}>
+        <Row label={tr("settings.general.agentAccess")} hint={tr("settings.general.agentAccessHint")} />
 
-      {/* Let the agent use the browser toggle (desktop app only) */}
-      {browserBridge && (
-        <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h3 id="agent-browsing-label" className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.agentBrowsing")}</h3>
-              <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-                {tr("settings.general.agentBrowsingHint")}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-labelledby="agent-browsing-label"
-              aria-checked={agentBrowsing}
-              onClick={() => {
-                const next = !agentBrowsing;
+        {/* Desktop app only */}
+        {browserBridge && (
+          <Row id="agent-browsing-label" label={tr("settings.general.agentBrowsing")} hint={tr("settings.general.agentBrowsingHint")}>
+            <Switch
+              labelledBy="agent-browsing-label"
+              checked={agentBrowsing}
+              onChange={(next) => {
                 setAgentBrowsingState(next);
                 setAgentBrowsing(next);
               }}
-              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                agentBrowsing ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-              }`}
-            >
-              <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                  agentBrowsing ? "translate-x-5 rtl:-translate-x-5" : "translate-x-1 rtl:-translate-x-1"
-                }`}
+            />
+          </Row>
+        )}
+
+        <div className="space-y-4">
+          <Row label={tr("settings.general.autoVerify")} hint={tr("settings.general.autoVerifyHint")}>
+            <Switch
+              label={tr("settings.general.autoVerify")}
+              checked={agentAutoVerifyEnabled}
+              onChange={(next) => {
+                setAgentAutoVerifyEnabled(next);
+                void save({ agentAutoVerifyEnabled: next });
+              }}
+            />
+          </Row>
+          <div>
+            <label htmlFor="agent-verify-commands" className={labelClass}>{tr("settings.general.verifyCommands")}</label>
+            <textarea
+              id="agent-verify-commands"
+              value={agentAutoVerifyCommands}
+              onChange={(e) => setAgentAutoVerifyCommands(e.target.value)}
+              onBlur={() => void save({ agentAutoVerifyCommands })}
+              rows={3}
+              placeholder={tr("settings.general.verifyPlaceholder")}
+              className={`${textareaClass} font-mono`}
+            />
+            <p className={fieldHint}>{tr("settings.general.verifyHint")}</p>
+          </div>
+          {/* Test-and-fix: only meaningful while auto-verify is on */}
+          <div className={agentAutoVerifyEnabled ? "" : "opacity-50"}>
+            <Row label={tr("settings.general.autoFix")} hint={tr("settings.general.autoFixHint")}>
+              <Switch
+                label={tr("settings.general.autoFix")}
+                checked={agentAutoFixEnabled}
+                disabled={!agentAutoVerifyEnabled}
+                onChange={(next) => {
+                  setAgentAutoFixEnabled(next);
+                  void save({ agentAutoFixEnabled: next });
+                }}
               />
-            </button>
+            </Row>
           </div>
-        </div>
-      )}
-
-      <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.autoVerify")}</h3>
-            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-              {tr("settings.general.autoVerifyHint")}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label={tr("settings.general.autoVerify")}
-            aria-checked={agentAutoVerifyEnabled}
-            onClick={async () => {
-              const next = !agentAutoVerifyEnabled;
-              setAgentAutoVerifyEnabled(next);
-              await saveBackendSettings({ agentAutoVerifyEnabled: next });
-              window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-            }}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              agentAutoVerifyEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                agentAutoVerifyEnabled ? "translate-x-5 rtl:-translate-x-5" : "translate-x-1 rtl:-translate-x-1"
-              }`}
-            />
-          </button>
-        </div>
-        <div className="mt-3">
-          <label className="mb-1 block text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.general.verifyCommands")}
-          </label>
-          <textarea
-            value={agentAutoVerifyCommands}
-            onChange={(e) => setAgentAutoVerifyCommands(e.target.value)}
-            onBlur={async () => {
-              await saveBackendSettings({ agentAutoVerifyCommands });
-              window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-            }}
-            rows={3}
-            placeholder={tr("settings.general.verifyPlaceholder")}
-            className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
-          />
-          <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">
-            {tr("settings.general.verifyHint")}
-          </p>
-        </div>
-        {/* Test-and-fix: only meaningful while auto-verify is on */}
-        <div className={`mt-3 flex items-start justify-between gap-4 ${agentAutoVerifyEnabled ? "" : "opacity-50"}`}>
-          <div className="min-w-0">
-            <h4 className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.general.autoFix")}</h4>
-            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.autoFixHint")}</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label={tr("settings.general.autoFix")}
-            aria-checked={agentAutoFixEnabled}
-            disabled={!agentAutoVerifyEnabled}
-            onClick={async () => {
-              const next = !agentAutoFixEnabled;
-              setAgentAutoFixEnabled(next);
-              await saveBackendSettings({ agentAutoFixEnabled: next });
-              window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-            }}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              agentAutoFixEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                agentAutoFixEnabled ? "translate-x-5 rtl:-translate-x-5" : "translate-x-1 rtl:-translate-x-1"
-              }`}
-            />
-          </button>
         </div>
       </div>
 
-      {/* Agent section */}
-      <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.agent")}</h3>
-
-      {/* Model fallback chain */}
-      <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-        <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.failover")}</h3>
-        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-          {tr("settings.general.failoverHint")}
-        </p>
-        <div className="mt-3">
-          <textarea
-            value={agentModelFallbacks}
-            onChange={(e) => setAgentModelFallbacks(e.target.value)}
-            onBlur={async () => {
-              const lines = agentModelFallbacks
-                .split(/\r?\n/)
-                .map((l) => l.trim())
-                .filter(Boolean);
-              await saveBackendSettings({ agentModelFallbacks: lines });
-              window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-            }}
-            rows={3}
-            placeholder={tr("settings.general.failoverPlaceholder")}
-            className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
-          />
-          <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">
-            {tr("settings.general.failoverProviders")}
-          </p>
-        </div>
-      </div>
-
-      {/* Lite agent mode toggle */}
-      <div className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h3 className="text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.liteMode")}</h3>
-            <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-              {tr("settings.general.liteModeHint")}
-            </p>
+      <Group title={tr("settings.general.agent")}>
+        <div className={rowsClass}>
+          <div className="space-y-3">
+            <Row label={tr("settings.general.failover")} hint={tr("settings.general.failoverHint")} />
+            <div>
+              <textarea
+                aria-label={tr("settings.general.failover")}
+                value={agentModelFallbacks}
+                onChange={(e) => setAgentModelFallbacks(e.target.value)}
+                onBlur={() => void save({
+                  agentModelFallbacks: agentModelFallbacks.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+                })}
+                rows={3}
+                placeholder={tr("settings.general.failoverPlaceholder")}
+                className={`${textareaClass} font-mono`}
+              />
+              <p className={fieldHint}>{tr("settings.general.failoverProviders")}</p>
+            </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label={tr("settings.general.liteMode")}
-            aria-checked={liteAgentMode}
-            onClick={async () => {
-              const next = !liteAgentMode;
-              setLiteAgentModeState(next);
-              await saveBackendSettings({ liteAgentMode: next });
-              window.dispatchEvent(new CustomEvent("marven:settings-changed"));
-            }}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              liteAgentMode ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                liteAgentMode ? "translate-x-5 rtl:-translate-x-5" : "translate-x-1 rtl:-translate-x-1"
-              }`}
+
+          <Row label={tr("settings.general.liteMode")} hint={tr("settings.general.liteModeHint")}>
+            <Switch
+              label={tr("settings.general.liteMode")}
+              checked={liteAgentMode}
+              onChange={(next) => {
+                setLiteAgentModeState(next);
+                void save({ liteAgentMode: next });
+              }}
             />
-          </button>
+          </Row>
         </div>
-      </div>
+      </Group>
     </>
   );
 }

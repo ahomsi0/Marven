@@ -32,13 +32,15 @@ import {
 import { forgetProject, isRecentProject, loadProject, saveProject, type CompanionProject } from "@/lib/companion/project";
 
 export type BrainEvent = "thinking" | "talking" | "succeeded" | "failed";
-/** "open-in-agent" hands the request to Marven's Agent; "open-in-marven" opens the thread as a chat. */
-export type BubbleAction = "retry" | "open-in-marven" | "open-in-agent" | "open-settings" | "retry-or-settings" | null;
+/** "open-in-agent" hands the request to Marven's Agent. */
+export type BubbleAction = "retry" | "open-in-agent" | "open-settings" | "retry-or-settings" | null;
 
 export interface BrainReply {
   text: string;
   action: BubbleAction;
   done: boolean;
+  /** A finished answer, to copy, hear or open in chat (not an error or a passing line). */
+  answer?: boolean;
   /** With "open-settings": the Settings page that fixes the problem (default: AI keys). */
   settingsPage?: CompanionSettingsPage;
 }
@@ -54,8 +56,8 @@ interface Options {
   personality?: Personality;
   onEvent: (event: BrainEvent) => void;
   onSpeakingChange?: (speaking: boolean) => void;
-  /** A timer fired. The brain has put the text in `reply`; the host should show the bubble. */
-  onNotify?: (text: string) => void;
+  /** Start a timer asked for with `request`. */
+  onTimer?: (ms: number, request: string) => void;
   /** Build `request` as a new project named `name`. */
   onBuild?: (request: string, name: string) => void;
   /** Make `request` as a change to the current project. */
@@ -89,93 +91,83 @@ export async function loadGlobalMemories(): Promise<string[]> {
   }
 }
 
+interface SendOptions {
+  /** Answer in chat: no build, change or preview. */
+  skipBuild?: boolean;
+  /** What the box shows as the question, when `raw` is a built-in phrase (the quick jobs). */
+  shownAs?: string;
+}
+
 export function useCompanionBrain(options: Options) {
   const { t } = useT();
   const tRef = useRef(t);
   tRef.current = t;
   const [reply, setReply] = useState<BrainReply | null>(null);
   const [busy, setBusy] = useState(false);
+  /** What the user asked, shown above the answer; null for lines he says by himself. */
+  const [question, setQuestion] = useState<string | null>(null);
+  /** The questions and answers since the box was last closed: what "Open in chat" hands over. */
+  const threadRef = useRef<CompanionMessage[]>([]);
   const historyRef = useRef<CompanionMessage[]>([]);
   const lastInputRef = useRef("");
-  const lastSkipBuildRef = useRef(false);
+  const lastOptionsRef = useRef<SendOptions | undefined>(undefined);
   const abortRef = useRef<AbortController | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
-  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
-  const busyRef = useRef(false);
-  busyRef.current = busy;
-  const pendingNotesRef = useRef<string[]>([]);
   /** The project Mini Me built last: changes to it are edits, not new projects. */
   const projectRef = useRef<CompanionProject | null>(null);
   /** The build or change started by the previous message; corrections are about it. */
   const lastJobRef = useRef<LastJob | null>(null);
-  const sendRef = useRef<(raw: string, sendOpts?: { skipBuild?: boolean }) => Promise<void>>(async () => {});
+  const sendRef = useRef<(raw: string, sendOpts?: SendOptions) => Promise<void>>(async () => {});
 
   useEffect(() => {
     historyRef.current = loadHistory(localStorage);
     projectRef.current = loadProject(localStorage);
   }, []);
 
-  const say = useCallback((text: string) => {
-    const { speakReplies, onSpeakingChange } = optionsRef.current;
-    if (!speakReplies || !text) return;
-    onSpeakingChange?.(true);
+  const readAloud = useCallback((text: string) => {
+    if (!text) return;
+    optionsRef.current.onSpeakingChange?.(true);
     void speak(text, () => optionsRef.current.onSpeakingChange?.(false));
   }, []);
 
-  // Fired timers wait here while a request is in flight, so they never overwrite its reply.
-  const notify = useCallback(
-    (text: string) => {
-      setReply({ text, action: null, done: true });
-      optionsRef.current.onNotify?.(text);
-      optionsRef.current.onEvent("succeeded");
-      say(text);
-    },
-    [say],
-  );
+  /** Says it aloud when "speak replies" is on. */
+  const say = useCallback((text: string) => {
+    if (optionsRef.current.speakReplies) readAloud(text);
+  }, [readAloud]);
 
-  useEffect(() => {
-    if (busy) return;
-    if (pendingNotesRef.current.length === 0) return;
-    const text = pendingNotesRef.current.join("\n");
-    pendingNotesRef.current = [];
-    notify(text);
-  }, [busy, notify]);
-
-  useEffect(() => {
-    const timers = timersRef.current;
-    return () => {
-      timers.forEach(clearTimeout);
-      timers.clear();
-    };
+  const stopReading = useCallback(() => {
+    stopSpeaking();
+    optionsRef.current.onSpeakingChange?.(false);
   }, []);
 
-  const send = useCallback(async (raw: string, sendOpts?: { skipBuild?: boolean }) => {
+  const remember = useCallback((asked: string, answer: string) => {
+    if (!answer.trim()) return;
+    const exchange: CompanionMessage[] = [{ role: "user", content: asked }, { role: "assistant", content: answer }];
+    historyRef.current = appendHistory(historyRef.current, ...exchange);
+    threadRef.current = appendHistory(threadRef.current, ...exchange);
+    saveHistory(localStorage, historyRef.current);
+  }, []);
+
+  const send = useCallback(async (raw: string, sendOpts?: SendOptions) => {
     const text = raw.trim();
     if (!text) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     lastInputRef.current = text;
-    lastSkipBuildRef.current = !!sendOpts?.skipBuild;
-    stopSpeaking();
-    optionsRef.current.onSpeakingChange?.(false);
+    lastOptionsRef.current = sendOpts;
+    const asked = sendOpts?.shownAs ?? text;
+    stopReading();
+    setQuestion(asked);
+    setReply(null);
     setBusy(true);
 
     const emit = (e: BrainEvent) => optionsRef.current.onEvent(e);
     const show = (t: string, action: BubbleAction, done: boolean) => setReply({ text: t, action, done });
-    const remember = (answer: string) => {
-      if (!answer.trim()) return;
-      historyRef.current = appendHistory(
-        historyRef.current,
-        { role: "user", content: text },
-        { role: "assistant", content: answer },
-      );
-      saveHistory(localStorage, historyRef.current);
-    };
     const succeed = (answer: string) => {
-      remember(answer);
-      show(answer, null, true);
+      remember(asked, answer);
+      setReply({ text: answer, action: null, done: true, answer: true });
       emit("succeeded");
       say(answer);
       setBusy(false);
@@ -237,19 +229,13 @@ export function useCompanionBrain(options: Options) {
 
     try {
       if (route.kind === "timer") {
-        const id = setTimeout(() => {
-          timersRef.current.delete(id);
-          const done = tRef.current("companion.timerDone", { label: route.label });
-          if (busyRef.current) pendingNotesRef.current.push(done);
-          else notify(done);
-        }, route.ms);
-        timersRef.current.add(id);
+        optionsRef.current.onTimer?.(route.ms, text);
         succeed(tRef.current("companion.timerSet", { label: route.label }));
         return;
       }
       if (route.kind === "agent") {
         const handoff = tRef.current("companion.agentHandoff");
-        remember(handoff);
+        remember(asked, handoff);
         fail(handoff, "open-in-agent");
         return;
       }
@@ -369,20 +355,31 @@ export function useCompanionBrain(options: Options) {
       if (controller.signal.aborted) return;
       fail(chatErrorMessage(err), "retry");
     }
-  }, [say, notify]);
+  }, [remember, say, stopReading]);
   sendRef.current = send;
 
-  const retry = useCallback(() => send(lastInputRef.current, { skipBuild: lastSkipBuildRef.current }), [send]);
+  const retry = useCallback(() => send(lastInputRef.current, lastOptionsRef.current), [send]);
 
   const dismiss = useCallback(() => {
     abortRef.current?.abort();
-    stopSpeaking();
-    optionsRef.current.onSpeakingChange?.(false);
+    stopReading();
     setReply(null);
+    setQuestion(null);
+    threadRef.current = [];
     setBusy(false);
-  }, []);
+  }, [stopReading]);
 
-  const history = useCallback(() => historyRef.current, []);
+  /** The Stop button: end the answer under way, keeping what has arrived. */
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+    stopReading();
+    const partial = reply?.text ?? "";
+    if (question) remember(question, partial);
+    setReply(partial ? { text: partial, action: null, done: true, answer: true } : null);
+    setBusy(false);
+  }, [question, remember, reply, stopReading]);
+
+  const thread = useCallback(() => threadRef.current, []);
 
   const getProject = useCallback(() => projectRef.current, []);
 
@@ -414,11 +411,12 @@ export function useCompanionBrain(options: Options) {
     (text: string, opts?: { action?: BubbleAction; settingsPage?: CompanionSettingsPage; done?: boolean; speak?: boolean }) => {
       abortRef.current?.abort();
       setBusy(false);
+      setQuestion(null);
       setReply({ text, action: opts?.action ?? null, done: opts?.done ?? true, settingsPage: opts?.settingsPage });
       if (opts?.speak) say(text);
     },
     [say],
   );
 
-  return { reply, busy, send, retry, dismiss, history, announce, setProject, getProject, forgetCurrentProject, recordExchange };
+  return { reply, question, busy, send, retry, stop, dismiss, thread, announce, say, readAloud, stopReading, setProject, getProject, forgetCurrentProject, recordExchange };
 }

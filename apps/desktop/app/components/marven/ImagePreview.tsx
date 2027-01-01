@@ -31,13 +31,13 @@ export function ImagePreview({ path, name, workspaceRoot }: ImagePreviewProps) {
 
   return (
     <div className="flex h-full w-full flex-col bg-[var(--m-bg)]">
-      <div className="flex shrink-0 items-center gap-3 border-b border-[var(--m-border-subtle)] px-4 py-1.5 text-[12px] text-[var(--m-text-faint)]">
-        <span className="font-mono">{name}</span>
-        {dims && <span dir="ltr" className="font-mono">{dims.w} × {dims.h}px</span>}
+      <div className="flex shrink-0 items-center gap-3 border-b border-[var(--m-border-subtle)] px-3 py-1.5 text-caption text-[var(--m-text-faint)]">
+        <span className="truncate text-[var(--m-text-muted)]">{name}</span>
+        {dims && <span dir="ltr" className="shrink-0 tabular-nums">{dims.w} × {dims.h}px</span>}
       </div>
       <div className="flex flex-1 items-center justify-center overflow-auto p-4">
         {error ? (
-          <p className="font-mono text-[12px] text-[var(--m-danger)]">{error}</p>
+          <p className="text-ui text-[var(--m-danger)]">{error}</p>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img

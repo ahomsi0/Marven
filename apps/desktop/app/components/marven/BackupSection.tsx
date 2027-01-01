@@ -10,6 +10,8 @@ import {
   BACKUP_EXPORT_EVENT, BACKUP_RESTORE_EVENT, BackupError, backupFileName, parseBackup,
   type BackupExportRequest, type BackupRestoreRequest, type MarvenBackup,
 } from "@/lib/backup";
+import { Group } from "./settings/primitives";
+import { quietButton } from "./settings/styles";
 
 const CORRUPT_BACKUP_KEY = "marven_storage_corrupt_backup_v1";
 
@@ -70,18 +72,13 @@ export function BackupSection({ appVersion }: { appVersion?: string }) {
     }
   }
 
-  const button =
-    "rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-1.5 text-[12px] text-[var(--m-text)] hover:border-[var(--m-accent)]/50 disabled:opacity-50";
-
   return (
-    <div>
-      <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{t("settings.general.yourData")}</h3>
-      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{t("settings.general.yourDataHint")}</p>
+    <Group title={t("settings.general.yourData")} hint={t("settings.general.yourDataHint")}>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={button} onClick={exportBackup} disabled={busy}>
+        <button type="button" className={quietButton} onClick={exportBackup} disabled={busy}>
           {t("settings.general.backupDownload")}
         </button>
-        <button type="button" className={button} onClick={() => fileRef.current?.click()} disabled={busy}>
+        <button type="button" className={quietButton} onClick={() => fileRef.current?.click()} disabled={busy}>
           {busy ? t("settings.general.backupWorking") : t("settings.general.backupRestore")}
         </button>
         <input
@@ -95,27 +92,27 @@ export function BackupSection({ appVersion }: { appVersion?: string }) {
           }}
         />
       </div>
-      <p className="mt-2 text-[12px] text-[var(--m-text-faint)]">{t("settings.general.backupRestoreNote")}</p>
+      <p className="mt-3 text-caption text-[var(--m-text-muted)]">{t("settings.general.backupRestoreNote")}</p>
       {status && (
         <p
           role="status"
-          className={`mt-2 text-[12px] ${status.kind === "error" ? "text-[var(--m-danger)]" : "text-[var(--m-accent)]"}`}
+          className={`mt-2 text-ui ${status.kind === "error" ? "text-[var(--m-danger)]" : "text-[var(--m-success)]"}`}
         >
           {status.text}
         </p>
       )}
       {damaged && (
-        <div className="mt-3 rounded-lg border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/5 px-3 py-2">
-          <p className="text-[12px] text-[var(--m-text-muted)]">{t("settings.general.backupDamaged")}</p>
+        <div className="mt-4 rounded-lg bg-[var(--m-warn)]/10 px-3.5 py-3">
+          <p className="text-ui text-[var(--m-text)]">{t("settings.general.backupDamaged")}</p>
           <button
             type="button"
-            className={`${button} mt-2`}
+            className={`${quietButton} mt-2.5`}
             onClick={() => download("marven-damaged-copy.json", damaged)}
           >
             {t("settings.general.backupDamagedDownload")}
           </button>
         </div>
       )}
-    </div>
+    </Group>
   );
 }

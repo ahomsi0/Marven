@@ -13,6 +13,8 @@ import {
   type NativeSttModel,
   type NativeSttStatus,
 } from "@/lib/localStt";
+import { RadioDot } from "./settings/primitives";
+import { pressRow, quietButton } from "./settings/styles";
 
 const NATIVE_OPTIONS: ReadonlyArray<{ id: NativeSttModel; hintKey: string }> = [
   { id: "parakeet-v3", hintKey: "parakeetV3" },
@@ -27,27 +29,7 @@ const BROWSER_OPTIONS = [
   { id: "distil-tiny", label: "Distil-Whisper Small", hintKey: "distilTiny" },
 ] as const;
 
-function Radio({ active }: { active: boolean }) {
-  return (
-    <span
-      className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full border ${
-        active ? "border-[var(--m-accent)] bg-[var(--m-accent)]" : "border-[var(--m-text-faint)]"
-      }`}
-    >
-      {active && <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-bg)]" />}
-    </span>
-  );
-}
-
-const rowClass = (active: boolean) =>
-  `flex w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-start transition-colors ${
-    active
-      ? "border-[var(--m-accent)] bg-[var(--m-accent)]/8"
-      : "border-[var(--m-border-subtle)] hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)]"
-  }`;
-
-const smallButton =
-  "shrink-0 rounded-md border px-2 py-0.5 text-[12px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+const listLabel = "mb-1 text-caption font-medium text-[var(--m-text-faint)]";
 
 export function LocalSttModelPicker({
   value,
@@ -113,20 +95,20 @@ export function LocalSttModelPicker({
   const nativeSupported = status?.supported ?? false;
 
   return (
-    <div className="mt-3 space-y-3">
-      <p className="text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
+    <div className="mt-6 space-y-4">
+      <p className="text-row font-medium text-[var(--m-text)]">
         {tr("settings.general.localModel")}
       </p>
 
       {status && (
         <div>
-          <p className="mb-1.5 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.onDeviceModels")}</p>
+          <p className={listLabel}>{tr("settings.general.onDeviceModels")}</p>
           {!nativeSupported && (
-            <p className="mb-1.5 text-[12px] text-[var(--m-text-faint)]">
+            <p className="mb-1.5 text-ui text-[var(--m-text-muted)]">
               {tr("settings.general.nativeUnavailable", { reason: status.reason ?? "" })}
             </p>
           )}
-          <div className="space-y-1.5">
+          <div>
             {NATIVE_OPTIONS.map((opt) => {
               const active = value === opt.id;
               const installed = status.models[opt.id]?.installed ?? false;
@@ -138,26 +120,26 @@ export function LocalSttModelPicker({
               else if (installed) note = tr("settings.general.modelInstalled");
               else if (active && !downloading) note = tr("settings.general.nativeNotDownloaded");
               return (
-                <div key={opt.id} className={rowClass(active)}>
+                <div key={opt.id} className={pressRow}>
                   <button
                     type="button"
                     onClick={() => onChange(opt.id)}
                     aria-pressed={active}
                     disabled={!nativeSupported}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-start disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-start disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <Radio active={active} />
+                    <RadioDot active={active} />
                     <div className="min-w-0 flex-1">
-                      <div className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+                      <div className="text-row text-[var(--m-text)]">
                         {NATIVE_STT_MODELS[opt.id].label}
                       </div>
-                      <div className="text-[12px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
+                      <div className="text-ui text-[var(--m-text-muted)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
                       {note && (
-                        <div className={`text-[12px] ${error ? "text-[var(--m-danger)]" : "text-[var(--m-text-muted)]"}`}>{note}</div>
+                        <div className={`text-caption ${error ? "text-[var(--m-danger)]" : "text-[var(--m-text-muted)]"}`}>{note}</div>
                       )}
                       {downloading && (
-                        <div className="mt-1 h-1 w-full overflow-hidden rounded bg-[var(--m-surface-2)]">
-                          <div className="h-full bg-[var(--m-accent)] transition-[width]" style={{ width: `${pct}%` }} />
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--m-surface-3)]">
+                          <div className="h-full rounded-full bg-[var(--m-accent)] transition-[width]" style={{ width: `${pct}%` }} />
                         </div>
                       )}
                     </div>
@@ -167,7 +149,7 @@ export function LocalSttModelPicker({
                       <button
                         type="button"
                         onClick={() => void nativeSttBridge()?.cancelDownload?.()}
-                        className={`${smallButton} border-[var(--m-border)] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]`}
+                        className={quietButton}
                       >
                         {pct}% · {tr("settings.general.cancelDownload")}
                       </button>
@@ -175,7 +157,7 @@ export function LocalSttModelPicker({
                       <button
                         type="button"
                         onClick={() => void removeModel(opt.id)}
-                        className={`${smallButton} border-[var(--m-border)] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]`}
+                        className={quietButton}
                       >
                         {tr("settings.general.deleteModel")}
                       </button>
@@ -184,7 +166,7 @@ export function LocalSttModelPicker({
                         type="button"
                         onClick={() => void startDownload(opt.id)}
                         disabled={!!progress}
-                        className={`${smallButton} border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 text-[var(--m-accent)] hover:bg-[var(--m-accent)]/15`}
+                        className={quietButton}
                       >
                         {tr("settings.general.downloadModel", { size: NATIVE_STT_MODELS[opt.id].sizeMb })}
                       </button>
@@ -198,16 +180,16 @@ export function LocalSttModelPicker({
       )}
 
       <div>
-        {status && <p className="mb-1.5 text-[12px] text-[var(--m-text-muted)]">{tr("settings.general.browserModels")}</p>}
-        <div className="space-y-1.5">
+        {status && <p className={listLabel}>{tr("settings.general.browserModels")}</p>}
+        <div>
           {BROWSER_OPTIONS.map((opt) => {
             const active = value === opt.id;
             return (
-              <button key={opt.id} type="button" onClick={() => onChange(opt.id)} aria-pressed={active} className={rowClass(active)}>
-                <Radio active={active} />
+              <button key={opt.id} type="button" onClick={() => onChange(opt.id)} aria-pressed={active} className={pressRow}>
+                <RadioDot active={active} />
                 <div className="min-w-0 flex-1">
-                  <div className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>{opt.label}</div>
-                  <div className="text-[12px] text-[var(--m-text-faint)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
+                  <div className="text-row text-[var(--m-text)]">{opt.label}</div>
+                  <div className="text-ui text-[var(--m-text-muted)]">{tr(`settings.localModels.${opt.hintKey}`)}</div>
                 </div>
               </button>
             );

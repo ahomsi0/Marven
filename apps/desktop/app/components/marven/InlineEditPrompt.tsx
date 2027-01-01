@@ -12,6 +12,9 @@ import type { AIProvider } from "@/types";
 import i18n, { useT } from "@/lib/i18n";
 import { stripCodeFences } from "@/lib/inlineEdit";
 import { parseChatStream } from "@/lib/chatStream";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
+import { mainButton, raisedButton } from "./settings/styles";
 
 export interface InlineEditPromptProps {
   selection: string;
@@ -149,44 +152,24 @@ export function InlineEditPrompt({
 
   return (
     <div
-      className="border-t border-[var(--m-border)] bg-[var(--m-surface)] shadow-[0_-4px_16px_rgba(0,0,0,0.25)]"
+      className="m-2 overflow-hidden rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface-2)] shadow-2xl transition-colors focus-within:border-[var(--m-accent)]"
       data-testid="inline-edit-prompt"
     >
       {/* Header strip — small label and close button */}
-      <div className="flex items-center gap-2 border-b border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-1">
-        <svg
-          className="h-3 w-3 text-[var(--m-accent)]"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M3 7.5L7 11.5 13 4.5" />
-        </svg>
-        <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+      <div className="on-raised flex items-center gap-2 pt-1.5 ps-3.5 pe-1.5">
+        <Icon name="pencil-simple" className="h-3.5 w-3.5 text-[var(--m-text-muted)]" />
+        <span className="text-ui font-medium text-[var(--m-text)]">
           {t("panels.inlineEdit.title")}
         </span>
-        <span className="text-[12px] text-[var(--m-text-muted)]">{language || t("panels.inlineEdit.auto")}</span>
-        <span className="ml-auto rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-1.5 py-[1px] font-mono text-[12px] text-[var(--m-text-muted)]">
+        <span className="text-caption text-[var(--m-text-faint)]">{language || t("panels.inlineEdit.auto")}</span>
+        <span className="ms-auto truncate text-caption text-[var(--m-text-faint)]">
           {provider}
         </span>
-        <button
-          type="button"
-          onClick={onReject}
-          aria-label={t("panels.inlineEdit.close")}
-          className="rounded p-0.5 text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-        >
-          <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <IconButton icon="x" label={t("panels.inlineEdit.close")} onClick={onReject} />
       </div>
 
       {/* Input row */}
-      <div className="flex items-center gap-2 px-3 py-2">
+      <div className="flex items-center gap-2 p-2">
         <input
           ref={inputRef}
           value={instruction}
@@ -200,42 +183,42 @@ export function InlineEditPrompt({
           disabled={phase === "streaming" || phase === "review"}
           placeholder={t("panels.inlineEdit.placeholder")}
           spellCheck={false}
-          className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1.5 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60 disabled:opacity-40"
+          className="h-8 min-w-0 flex-1 bg-transparent px-1.5 text-row text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] disabled:text-[var(--m-text-muted)]"
         />
         {phase === "input" && (
           <button
             type="button"
             onClick={submit}
             disabled={!instruction.trim()}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-accent)]/60 hover:text-[var(--m-text)] disabled:opacity-40 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
+            className={mainButton}
           >
-            {t("panels.inlineEdit.rewrite")} <span className="ml-1 font-mono text-[12px]">⏎</span>
+            {t("panels.inlineEdit.rewrite")} <span className="text-caption opacity-70">⏎</span>
           </button>
         )}
         {phase === "streaming" && (
           <button
             type="button"
             onClick={cancelStream}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
+            className={raisedButton}
           >
-            {t("common.cancel")} <span className="ml-1 font-mono text-[12px]">Esc</span>
+            {t("common.cancel")} <span className="text-caption opacity-70">Esc</span>
           </button>
         )}
         {phase === "review" && (
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onAccept(cleanedStreamed)}
-              className="rounded border border-[var(--m-accent)]/60 bg-[var(--m-accent-soft)] px-2 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/20"
+              onClick={onReject}
+              className={raisedButton}
             >
-              {t("panels.inlineEdit.accept")} <span className="ml-1 font-mono text-[12px]">⏎</span>
+              {t("approval.reject")} <span className="text-caption opacity-70">Esc</span>
             </button>
             <button
               type="button"
-              onClick={onReject}
-              className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
+              onClick={() => onAccept(cleanedStreamed)}
+              className={mainButton}
             >
-              {t("approval.reject")} <span className="ml-1 font-mono text-[12px]">Esc</span>
+              {t("panels.inlineEdit.accept")} <span className="text-caption opacity-70">⏎</span>
             </button>
           </div>
         )}
@@ -244,24 +227,24 @@ export function InlineEditPrompt({
       {/* Streaming / review preview */}
       {(phase === "streaming" || phase === "review") && (
         <div className="border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)]">
-          <div className="flex items-center gap-2 px-3 py-1">
+          <div className="flex items-center gap-2 px-3.5 pb-1 pt-2">
             {phase === "streaming" ? (
               <>
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--m-accent)] opacity-60" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--m-accent)]" />
                 </span>
-                <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+                <span className="text-caption font-medium text-[var(--m-text-faint)]">
                   {t("panels.inlineEdit.editing")}
                 </span>
               </>
             ) : (
-              <span className="text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
+              <span className="text-caption font-medium text-[var(--m-text-faint)]">
                 {t("agent.previewTab")}
               </span>
             )}
           </div>
-          <pre dir="ltr" className="marven-scroll max-h-[200px] overflow-auto px-3 pb-2 font-mono text-[12px] leading-6 text-[var(--m-text)] whitespace-pre-wrap">
+          <pre dir="ltr" className="marven-scroll max-h-[200px] overflow-auto px-3.5 pb-3 font-mono text-ui leading-5 text-[var(--m-text)] whitespace-pre-wrap">
             {cleanedStreamed || (phase === "streaming" ? " " : "")}
           </pre>
         </div>
@@ -269,7 +252,7 @@ export function InlineEditPrompt({
 
       {/* Error state */}
       {phase === "error" && errorMsg && (
-        <div className="border-t border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-2 font-mono text-[12px] text-[var(--m-danger)]">
+        <div className="bg-[var(--m-danger)]/10 px-3.5 py-2 text-ui text-[var(--m-danger)]">
           {errorMsg}
         </div>
       )}

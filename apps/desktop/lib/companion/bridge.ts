@@ -10,6 +10,8 @@ export interface CompanionPosition {
   walking: boolean;
   inDock: boolean;
   strip: Strip;
+  /** Room above the sprite that is on the screen (px): his box is no taller than this. */
+  boxSpace?: number;
   arrived?: boolean;
   /** Sent once after a drag ends, with the final dock state. */
   dropped?: boolean;
@@ -53,6 +55,13 @@ export interface HitRect {
 
 /** Settings pages Mini Me may open: AI keys, General, Mini Me. */
 export type CompanionSettingsPage = "keys-ai" | "general" | "mini-me";
+
+/** What Marven's Agent is waiting for the user to answer: a command to run, a file to change, or something else. */
+export interface AgentWaiting {
+  kind: "command" | "change" | "other";
+  /** The command, the file or the site; may be "". */
+  detail: string;
+}
 
 type Unsubscribe = () => void;
 
@@ -99,14 +108,17 @@ export interface CompanionBridge {
   listProjects(): Promise<{ root: string; name: string }[]>;
   /** Where the speech bubble is in this window (the preview docks beside it); null when it closed, which closes the preview too. */
   setBubbleRect(rect: { x: number; y: number; width: number; height: number } | null): void;
-  /** The preview closed (its own ×, or with the bubble). */
-  onPreviewClosed(cb: () => void): Unsubscribe;
   /** The preview window's "Open in Marven" was pressed for this project folder. */
   onPreviewOpenInMarven(cb: (root: string) => void): Unsubscribe;
   /** The clipboard's text, read by the main process (capped); "" when empty. */
   readClipboard(): Promise<string>;
   /** Open Marven's Settings on one of the pages Mini Me may point to (main checks it; default "keys-ai"). */
   openSettings(page?: CompanionSettingsPage): void;
+  /** The Agent's waiting approval now, and each time it changes (null: nothing waits). */
+  getAgentWaiting(): Promise<AgentWaiting | null>;
+  onAgentWaiting(cb: (waiting: AgentWaiting | null) => void): Unsubscribe;
+  /** Bring Marven's window to the conversation whose Agent is waiting. */
+  reviewAgent(): void;
   onPosition(cb: (p: CompanionPosition) => void): Unsubscribe;
   onOpenInput(cb: () => void): Unsubscribe;
   onListen(cb: () => void): Unsubscribe;

@@ -6,8 +6,11 @@ import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { getLocalSttPipeline, setLocalSttModel, isNativeSttModel, parseLocalSttModel, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel, type LocalSttProgress } from "@/lib/localStt";
 import { useT } from "@/lib/i18n";
 import { useSavedFields } from "@/hooks/useSavedFields";
-import { CheckIcon } from "../../Icons";
+import { Dropdown } from "../../Dropdown";
+import { Icon } from "../../Icons";
 import { LocalSttModelPicker } from "../../LocalSttModelPicker";
+import { Group, Row } from "../primitives";
+import { choiceClass, fieldClass, fieldHint, inputClass, labelClass, mainButton, quietButton, rowsClass } from "../styles";
 import { VoiceDiagnosticsCard } from "../VoiceDiagnosticsCard";
 import type { SettingsElectron, StoredSettings, SttProviderId, TtsProviderId, VoiceDiagnostics } from "../types";
 
@@ -239,13 +242,11 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
     handlePreloadModel,
   } = settings;
 
+  const savedLabel = <>{tr("settings.saved")} <Icon name="check" className="h-3.5 w-3.5" /></>;
+
   return (
     <>
-      <div>
-        <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.speechOutput")}</h3>
-        <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">
-          {tr("settings.general.speechOutputHint")}
-        </p>
+      <Group title={tr("settings.general.speechOutput")} hint={tr("settings.general.speechOutputHint")}>
         <div className="grid grid-cols-2 gap-3">
           {TTS_PROVIDER_OPTIONS.map((opt) => {
             const active = ttsProvider === opt.id;
@@ -255,112 +256,66 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 type="button"
                 onClick={() => handleTtsProviderChange(opt.id)}
                 aria-pressed={active}
-                className={`flex flex-col gap-1.5 rounded-lg border-2 p-3 text-start transition-all ${
-                  active
-                    ? "border-[var(--m-accent)] bg-[var(--m-accent)]/5"
-                    : "border-[var(--m-border)] hover:border-[var(--m-text-faint)]"
-                }`}
+                className={`flex flex-col gap-0.5 px-3.5 py-3 ${choiceClass(active)}`}
               >
-                <span className={`text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
+                <span className="text-row font-medium text-[var(--m-text)]">
                   {opt.labelKey ? tr(`settings.tts.${opt.labelKey}`) : "ElevenLabs"}
                 </span>
-                <span className="text-[12px] text-[var(--m-text-faint)]">{tr(`settings.tts.${opt.hintKey}`)}</span>
+                <span className="text-caption text-[var(--m-text-muted)]">{tr(`settings.tts.${opt.hintKey}`)}</span>
               </button>
             );
           })}
         </div>
         {ttsProvider === "elevenlabs" && (
-          <div className="mt-3 space-y-2 rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-3">
+          <div className="mt-5 space-y-4">
             <div>
-              <label className="mb-1 block text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
-                {tr("settings.general.voiceId")}
-              </label>
+              <label htmlFor="elevenlabs-voice" className={labelClass}>{tr("settings.general.voiceId")}</label>
               <input
+                id="elevenlabs-voice"
                 type="text"
                 value={elevenLabsVoiceId}
                 onChange={(e) => setTyped("elevenLabsVoiceId", e.target.value)}
                 onBlur={() => void saveTyped("voice")}
                 placeholder="JBFqnCBsd6RMkjVDRZzb"
                 disabled={!hasElectron}
-                className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
+                className={inputClass}
               />
             </div>
-            <div className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
-                <label className="mb-1 block text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">
-                  {tr("settings.general.model")}
-                </label>
-                <input
-                  type="text"
-                  value={elevenLabsModel}
-                  onChange={(e) => setTyped("elevenLabsModel", e.target.value)}
-                  onBlur={() => void saveTyped("voice")}
-                  placeholder="eleven_flash_v2_5"
-                  disabled={!hasElectron}
-                  className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
-                />
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void saveTyped("voice", true)}
-                  disabled={!hasElectron}
-                  className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {justSaved === "voice" ? <span className="inline-flex items-center gap-1">{tr("settings.saved")} <CheckIcon className="h-3 w-3" /></span> : tr("settings.general.saveVoice")}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleTestVoice}
-                  disabled={!hasElectron}
-                  className="rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2.5 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {tr("settings.general.test")}
-                </button>
-              </div>
+            <div>
+              <label htmlFor="elevenlabs-model" className={labelClass}>{tr("settings.general.model")}</label>
+              <input
+                id="elevenlabs-model"
+                type="text"
+                value={elevenLabsModel}
+                onChange={(e) => setTyped("elevenLabsModel", e.target.value)}
+                onBlur={() => void saveTyped("voice")}
+                placeholder="eleven_flash_v2_5"
+                disabled={!hasElectron}
+                className={inputClass}
+              />
+              <p className={fieldHint}>{tr("settings.general.elevenLabsHint")}</p>
             </div>
-            <p className="text-[12px] text-[var(--m-text-muted)]">
-              {tr("settings.general.elevenLabsHint")}
-            </p>
-            {voiceTestStatus && (
-              <p className="text-[12px] text-[var(--m-accent)]">{voiceTestStatus}</p>
-            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {voiceTestStatus && <p role="status" className="min-w-0 flex-1 text-ui text-[var(--m-text-muted)]">{voiceTestStatus}</p>}
+              <button type="button" onClick={handleTestVoice} disabled={!hasElectron} className={quietButton}>
+                {tr("settings.general.test")}
+              </button>
+              <button type="button" onClick={() => void saveTyped("voice", true)} disabled={!hasElectron} className={mainButton}>
+                {justSaved === "voice" ? savedLabel : tr("settings.general.saveVoice")}
+              </button>
+            </div>
           </div>
         )}
-      </div>
+      </Group>
 
-      {/* Voice recognition — picks where "Hey Marven" audio is
-          transcribed. Local uses Whisper-tiny.en in-browser via
-          transformers.js (no key required, model downloads once). */}
-      <div>
-        <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.voiceRecognition")}</h3>
-        <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">
-          {tr("settings.general.voiceRecognitionHint")}
-        </p>
+      {/* Picks where "Hey Marven" audio is transcribed. Local runs a model on
+          this computer (no key required, it downloads once). */}
+      <Group title={tr("settings.general.voiceRecognition")} hint={tr("settings.general.voiceRecognitionHint")}>
         <div className="grid grid-cols-2 gap-3">
           {([
-            {
-              id: "local" as const,
-              label: tr("settings.general.sttLocal"),
-              hint: tr("settings.general.sttLocalHint"),
-              icon: (
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
-                  <rect x="3" y="4" width="18" height="12" rx="2" />
-                  <path strokeLinecap="round" d="M8 20h8M12 16v4" />
-                </svg>
-              ),
-            },
-            {
-              id: "groq" as const,
-              label: tr("settings.general.sttGroq"),
-              hint: tr("settings.general.sttGroqHint"),
-              icon: (
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 15a4 4 0 014-4 5 5 0 019.584-1A4.5 4.5 0 0119 19H7a4 4 0 01-4-4z" />
-                </svg>
-              ),
-            },
-          ]).map((opt) => {
+            { id: "local", label: tr("settings.general.sttLocal"), hint: tr("settings.general.sttLocalHint"), icon: "cpu" },
+            { id: "groq", label: tr("settings.general.sttGroq"), hint: tr("settings.general.sttGroqHint"), icon: "cloud" },
+          ] as const).map((opt) => {
             const active = sttProvider === opt.id;
             return (
               <button
@@ -368,17 +323,13 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 type="button"
                 onClick={() => handleSttProviderChange(opt.id)}
                 aria-pressed={active}
-                className={`flex flex-col gap-1.5 rounded-lg border-2 p-3 text-start transition-all ${
-                  active
-                    ? "border-[var(--m-accent)] bg-[var(--m-accent)]/5"
-                    : "border-[var(--m-border)] hover:border-[var(--m-text-faint)]"
-                }`}
+                className={`flex flex-col gap-0.5 px-3.5 py-3 ${choiceClass(active)}`}
               >
-                <span className={`flex items-center gap-2 text-[12px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
-                  {opt.icon}
+                <span className="flex items-center gap-2 text-row font-medium text-[var(--m-text)]">
+                  <Icon name={opt.icon} className={active ? "text-[var(--m-accent)]" : "text-[var(--m-text-muted)]"} />
                   {opt.label}
                 </span>
-                <span className="text-[12px] text-[var(--m-text-faint)]">{opt.hint}</span>
+                <span className="text-caption text-[var(--m-text-muted)]">{opt.hint}</span>
               </button>
             );
           })}
@@ -387,16 +338,9 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
           <>
             <LocalSttModelPicker value={localModel} onChange={handleLocalModelChange} />
             {!isNativeSttModel(localModel) && (
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="text-[12px] text-[var(--m-text-muted)]">
-                  {modelStatus ?? tr("settings.general.modelDownloads")}
-                </p>
-                <button
-                  type="button"
-                  onClick={handlePreloadModel}
-                  disabled={modelLoading}
-                  className="shrink-0 rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2.5 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
+              <div className="mt-3 flex items-center justify-between gap-4">
+                <p className="min-w-0 text-ui text-[var(--m-text-muted)]">{modelStatus ?? tr("settings.general.modelDownloads")}</p>
+                <button type="button" onClick={handlePreloadModel} disabled={modelLoading} className={quietButton}>
                   {modelLoading ? tr("settings.general.loading") : tr("settings.general.preloadModel")}
                 </button>
               </div>
@@ -404,77 +348,55 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
           </>
         )}
         {sttProvider === "groq" && (
-          <p className="mt-2 text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.general.groqSttHint")}
-          </p>
+          <p className="mt-3 text-ui text-[var(--m-text-muted)]">{tr("settings.general.groqSttHint")}</p>
         )}
-        <div className="mt-4 flex items-center justify-between py-2">
-          <div>
-            <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.customWakeWord")}</p>
-            <p className="text-[12px] text-[var(--m-text-faint)]">
-              {tr("settings.general.customWakeWordHint")}
-            </p>
-          </div>
-          <div className="ms-4 flex items-center gap-1.5">
+        <div className={`mt-7 ${rowsClass}`}>
+          <Row label={tr("settings.general.customWakeWord")} hint={tr("settings.general.customWakeWordHint")}>
             <input
               type="text"
+              aria-label={tr("settings.general.customWakeWord")}
               value={customWakeWord}
               onChange={(e) => setTyped("customWakeWord", e.target.value)}
               onBlur={() => void saveTyped("wakeWord")}
               onKeyDown={(e) => { if (e.key === "Enter") void saveTyped("wakeWord", true); }}
               placeholder={tr("settings.general.customWakeWordPlaceholder")}
-              className="w-36 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none focus:border-[var(--m-text-faint)]"
+              className={`w-36 ${fieldClass}`}
             />
-            <button
-              type="button"
-              onClick={() => void saveTyped("wakeWord", true)}
-              className={`shrink-0 rounded-md px-2 py-1 text-[12px] font-medium transition-all ${
-                justSaved === "wakeWord"
-                  ? "bg-[var(--m-success)]/20 text-[var(--m-success)]"
-                  : "bg-[var(--m-accent-soft)] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-              }`}
-            >
-              {justSaved === "wakeWord" ? <span className="inline-flex items-center gap-1">{tr("settings.saved")} <CheckIcon className="h-3 w-3" /></span> : tr("settings.save")}
+            <button type="button" onClick={() => void saveTyped("wakeWord", true)} className={quietButton}>
+              {justSaved === "wakeWord" ? savedLabel : tr("settings.save")}
             </button>
-          </div>
-        </div>
-        <div className="mt-2 flex items-center justify-between py-2">
-          <div>
-            <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.pushToTalk")}</p>
-            <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.pushToTalkHint")}</p>
-          </div>
-          <select
-            value={pushToTalkKey}
-            onChange={(e) => void handlePushToTalkKeyChange(parsePushToTalkKey(e.target.value))}
-            className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
-          >
-            {PUSH_TO_TALK_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {k === "off" ? tr("settings.general.pushToTalkOff")
+          </Row>
+          <Row id="push-to-talk-label" label={tr("settings.general.pushToTalk")} hint={tr("settings.general.pushToTalkHint")}>
+            <Dropdown<PushToTalkKey>
+              aria-labelledby="push-to-talk-label"
+              value={pushToTalkKey}
+              onChange={(k) => void handlePushToTalkKeyChange(k)}
+              options={PUSH_TO_TALK_KEYS.map((k) => ({
+                value: k,
+                label: k === "off" ? tr("settings.general.pushToTalkOff")
                   : k === "AltRight" ? tr("settings.general.pushToTalkAltRight")
                   : k === "ControlRight" ? tr("settings.general.pushToTalkControlRight")
-                  : k}
-              </option>
-            ))}
-          </select>
+                  : k,
+              }))}
+              className="w-44"
+            />
+          </Row>
+          <Row id="voice-language-label" label={tr("settings.general.voiceLanguage")} hint={tr("settings.general.voiceLanguageHint")}>
+            <Dropdown<VoiceLanguage>
+              aria-labelledby="voice-language-label"
+              value={voiceLanguage}
+              onChange={(l) => void handleVoiceLanguageChange(l)}
+              options={[
+                { value: "en", label: tr("settings.general.voiceLanguageEn") },
+                { value: "ar", label: tr("settings.general.voiceLanguageAr") },
+                { value: "auto", label: tr("settings.general.voiceLanguageAuto") },
+              ]}
+              className="w-44"
+            />
+          </Row>
         </div>
-        <div className="mt-2 flex items-center justify-between py-2">
-          <div>
-            <p className="text-[12px] text-[var(--m-text)]">{tr("settings.general.voiceLanguage")}</p>
-            <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.voiceLanguageHint")}</p>
-          </div>
-          <select
-            value={voiceLanguage}
-            onChange={(e) => void handleVoiceLanguageChange(parseVoiceLanguage(e.target.value))}
-            className="ms-4 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
-          >
-            <option value="en">{tr("settings.general.voiceLanguageEn")}</option>
-            <option value="ar">{tr("settings.general.voiceLanguageAr")}</option>
-            <option value="auto">{tr("settings.general.voiceLanguageAuto")}</option>
-          </select>
-        </div>
-        {voiceDiagnostics && <VoiceDiagnosticsCard d={voiceDiagnostics} />}
-      </div>
+      </Group>
+      {voiceDiagnostics && <VoiceDiagnosticsCard d={voiceDiagnostics} />}
     </>
   );
 }

@@ -7,7 +7,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AVATAR_COLORS, loadProfile, saveProfile, type ProfileAvatar as Avatar } from "@/lib/userProfile";
 import { ProfileAvatar } from "./ProfileAvatar";
-import { Card, useTr } from "./minime/primitives";
+import { Icon } from "./Icons";
+import { Group, useTr } from "./settings/primitives";
+import { choiceClass, fieldHint, groupTitle, hintClass, inputClass, pageClass, quietButton } from "./settings/styles";
 
 const PHOTO_PX = 128;
 const NAME_SAVE_DELAY_MS = 400;
@@ -100,22 +102,20 @@ export function ProfileSettingsPage() {
   const kind: Kind = avatar?.kind ?? "initial";
   const shownName = name.trim() || tr("account.you");
   const tile = (on: boolean) =>
-    `flex flex-col items-center gap-2 rounded-lg border px-3 pb-2.5 pt-3 text-[12px] transition-colors ${
-      on ? "border-[var(--m-accent)] bg-[var(--m-accent-soft)] text-[var(--m-text)]" : "border-[var(--m-border-subtle)] text-[var(--m-text-muted)] hover:border-[var(--m-border)] hover:text-[var(--m-text)]"
-    }`;
+    `flex flex-col items-center gap-2 px-3 pb-2.5 pt-3.5 text-ui text-[var(--m-text)] ${choiceClass(on)}`;
 
   return (
-    <div className="space-y-4">
+    <div className={pageClass}>
       {/* How you'll appear, as in the sidebar */}
-      <div className="flex items-center gap-4 rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4">
+      <div className="flex items-center gap-4">
         <ProfileAvatar avatar={avatar} name={shownName} size={56} />
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-medium text-[var(--m-text)]">{shownName}</p>
-          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.profile.previewHint")}</p>
+          <p className={`truncate ${groupTitle}`}>{shownName}</p>
+          <p className={hintClass}>{tr("settings.profile.previewHint")}</p>
         </div>
       </div>
 
-      <Card title={tr("settings.profile.name")} hint={tr("settings.profile.nameHint")}>
+      <Group title={tr("settings.profile.name")} hint={tr("settings.profile.nameHint")}>
         <input
           type="text"
           value={name}
@@ -127,13 +127,13 @@ export function ProfileSettingsPage() {
             if (loaded.current) save(e.target.value, avatar, NAME_SAVE_DELAY_MS);
           }}
           onBlur={() => save(name, avatar)}
-          className="w-full rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2 text-[13px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]"
+          className={inputClass}
         />
-        {!name.trim() && loaded.current && <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.profile.nameEmpty")}</p>}
-      </Card>
+        {!name.trim() && loaded.current && <p className={fieldHint}>{tr("settings.profile.nameEmpty")}</p>}
+      </Group>
 
-      <Card title={tr("settings.profile.picture")} hint={tr("settings.profile.pictureHint")}>
-        <div role="radiogroup" aria-label={tr("settings.profile.picture")} className="grid grid-cols-3 gap-2">
+      <Group title={tr("settings.profile.picture")} hint={tr("settings.profile.pictureHint")}>
+        <div role="radiogroup" aria-label={tr("settings.profile.picture")} className="grid grid-cols-3 gap-3">
           <button type="button" role="radio" aria-checked={kind === "initial"} onClick={() => choose("initial")} className={tile(kind === "initial")}>
             <ProfileAvatar avatar={{ kind: "initial", color: avatar?.kind === "initial" ? avatar.color : AVATAR_COLORS[0] }} name={shownName} size={40} />
             {tr("settings.profile.initial")}
@@ -146,16 +146,16 @@ export function ProfileSettingsPage() {
             {lastPhoto.current ? (
               <ProfileAvatar avatar={{ kind: "photo", dataUrl: lastPhoto.current }} name={shownName} size={40} />
             ) : (
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-[var(--m-border)] text-[18px] leading-none text-[var(--m-text-faint)]">+</span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--m-surface-3)] text-[var(--m-text-muted)]"><Icon name="plus" /></span>
             )}
             {tr("settings.profile.photo")}
           </button>
         </div>
 
         {kind === "initial" && (
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[12px] text-[var(--m-text)]">{tr("settings.profile.colour")}</span>
-            <div role="radiogroup" aria-label={tr("settings.profile.colour")} className="flex gap-1.5">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span className="text-row text-[var(--m-text)]">{tr("settings.profile.colour")}</span>
+            <div role="radiogroup" aria-label={tr("settings.profile.colour")} className="flex gap-2">
               {AVATAR_COLORS.map((c) => {
                 const on = avatar?.kind === "initial" ? avatar.color === c : c === AVATAR_COLORS[0];
                 return (
@@ -167,27 +167,27 @@ export function ProfileSettingsPage() {
                     aria-label={c}
                     onClick={() => pick({ kind: "initial", color: c })}
                     style={{ background: c }}
-                    className={`h-6 w-6 rounded-full outline-none ring-offset-2 ring-offset-[var(--m-surface)] transition ${on ? "ring-2 ring-[var(--m-text)]" : "hover:scale-110 focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]"}`}
+                    className={`h-6 w-6 rounded-full ring-offset-2 ring-offset-[var(--m-bg)] transition ${on ? "ring-2 ring-[var(--m-text)]" : "hover:scale-110"}`}
                   />
                 );
               })}
             </div>
           </div>
         )}
-        {kind === "minime" && <p className="text-[12px] leading-snug text-[var(--m-text-faint)]">{tr("settings.profile.miniMeHint")}</p>}
+        {kind === "minime" && <p className="mt-3 text-ui text-[var(--m-text-muted)]">{tr("settings.profile.miniMeHint")}</p>}
         {kind === "photo" && (
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.profile.photoHint")}</span>
+          <div className="mt-4 flex items-center justify-between gap-4">
+            <span className="text-ui text-[var(--m-text-muted)]">{tr("settings.profile.photoHint")}</span>
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="shrink-0 rounded-md border border-[var(--m-border-subtle)] px-2.5 py-1 text-[12px] text-[var(--m-text)] hover:border-[var(--m-border)]"
+              className={quietButton}
             >
               {tr("settings.profile.replacePhoto")}
             </button>
           </div>
         )}
-        {photoError && <p className="text-[12px] text-[var(--m-danger)]">{tr("settings.profile.photoError")}</p>}
+        {photoError && <p role="alert" className="mt-3 text-ui text-[var(--m-danger)]">{tr("settings.profile.photoError")}</p>}
         <input
           ref={fileRef}
           type="file"
@@ -198,7 +198,7 @@ export function ProfileSettingsPage() {
             e.target.value = "";
           }}
         />
-      </Card>
+      </Group>
     </div>
   );
 }

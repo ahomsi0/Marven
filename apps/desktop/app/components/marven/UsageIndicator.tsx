@@ -119,7 +119,7 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
   const sourceLabel = usage.source === "estimated" ? t("usage.estimated") : t("usage.actual");
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <button
         ref={buttonRef}
         type="button"
@@ -127,7 +127,7 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
         aria-expanded={open}
         aria-label={t("usage.button", { percent, tokens: usage.totalTokens.toLocaleString() })}
         title={t("usage.button", { percent, tokens: usage.totalTokens.toLocaleString() })}
-        className="ms-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-accent)]"
+        className="icon-button h-8 w-8 @max-xs:w-7"
       >
         <svg viewBox="0 0 16 16" className="h-4 w-4 -rotate-90" aria-hidden>
           {/* Track */}
@@ -160,35 +160,38 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
         <div
           ref={popoverRef}
           data-usage-popover
-          className={`absolute bottom-full ${align === "left" ? "start-0" : "end-0"} z-40 mb-2 w-[240px] max-w-[calc(100vw-16px)] rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.45)]`}
+          className={`absolute bottom-full ${align === "left" ? "start-0" : "end-0"} z-40 mb-2 w-[240px] max-w-[calc(100vw-16px)]`}
         >
-          <div className="mb-2 text-[12px] uppercase tracking-[0.18em] text-[var(--m-text-faint)]">
-            {t("usage.title")}
-          </div>
+          {/* Its own box: the opening animation would throw off the measuring above. */}
+          <div className="pop-in rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-3 shadow-2xl">
+            <div className="mb-2 text-ui font-medium text-[var(--m-text)]">
+              {t("usage.title")}
+            </div>
 
-          <div className="space-y-1.5 text-[12px]">
-            <Row label={t("usage.source")} value={sourceLabel} />
-            <Row label={t("usage.prompt")} value={formatTokens(usage.promptTokens)} />
-            <Row label={t("usage.completion")} value={formatTokens(usage.completionTokens)} />
-            <Row label={t("usage.total")} value={formatTokens(usage.totalTokens)} accent />
-          </div>
+            <div className="space-y-1.5 text-ui">
+              <Row label={t("usage.source")} value={sourceLabel} />
+              <Row label={t("usage.prompt")} value={formatTokens(usage.promptTokens)} />
+              <Row label={t("usage.completion")} value={formatTokens(usage.completionTokens)} />
+              <Row label={t("usage.total")} value={formatTokens(usage.totalTokens)} strong />
+            </div>
 
-          <div className="my-2.5 h-px bg-[var(--m-border-subtle)]" />
+            <div className="my-2.5 h-px bg-[var(--m-border-subtle)]" />
 
-          <div className="space-y-1.5 text-[12px]">
-            <Row label={t("usage.provider")} value={PROVIDER_LABELS[provider]} />
-            <Row label={t("usage.model")} value={model || "—"} mono />
-            <Row label={t("usage.context")} value={context === undefined ? "—" : `${formatTokens(context)} / ${formatTokens(ctxWindow)}`} />
-          </div>
+            <div className="space-y-1.5 text-ui">
+              <Row label={t("usage.provider")} value={PROVIDER_LABELS[provider]} />
+              <Row label={t("usage.model")} value={model || "—"} mono />
+              <Row label={t("usage.context")} value={context === undefined ? "—" : `${formatTokens(context)} / ${formatTokens(ctxWindow)}`} />
+            </div>
 
-          <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--m-surface-3)]">
-            <div
-              className="h-full rounded-full bg-[var(--m-accent)] transition-all"
-              style={{ width: `${(pct * 100).toFixed(1)}%` }}
-            />
-          </div>
-          <div className="mt-1 text-end text-[12px] text-[var(--m-text-faint)]">
-            {context === undefined ? t("usage.unknown") : t("usage.ofContext", { percent })}
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--m-surface-3)]">
+              <div
+                className="h-full rounded-full bg-[var(--m-accent)] transition-all"
+                style={{ width: `${(pct * 100).toFixed(1)}%` }}
+              />
+            </div>
+            <div className="mt-1.5 text-end text-caption text-[var(--m-text-faint)]">
+              {context === undefined ? t("usage.unknown") : t("usage.ofContext", { percent })}
+            </div>
           </div>
         </div>
       )}
@@ -196,15 +199,16 @@ export function UsageIndicator({ usage, provider, model, align = "right" }: Usag
   );
 }
 
-function Row({ label, value, accent, mono }: { label: string; value: string; accent?: boolean; mono?: boolean }) {
+function Row({ label, value, strong, mono }: { label: string; value: string; strong?: boolean; mono?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[var(--m-text-faint)]">{label}</span>
+    <div className="flex items-center justify-between gap-3">
+      <span className="shrink-0 text-[var(--m-text-muted)]">{label}</span>
       <span
         dir="auto"
         className={[
-          accent ? "text-[var(--m-accent)] font-semibold" : "text-[var(--m-text)]",
-          mono ? "font-mono text-[12px]" : "",
+          "min-w-0 break-words text-end text-[var(--m-text)]",
+          strong ? "font-medium" : "",
+          mono ? "font-mono text-caption" : "",
         ].filter(Boolean).join(" ")}
       >
         {value}

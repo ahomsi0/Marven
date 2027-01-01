@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n";
 import type { BrowserTab } from "@/lib/inAppBrowser";
-
-const field =
-  "h-8 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/60";
+import { Icon } from "../Icons";
+import { inputClass, mainButton, quietButton } from "../settings/styles";
 
 /**
  * Shown in place of the page when a server (or proxy) asks for a username
@@ -32,16 +31,13 @@ export function AuthPrompt({
       }}
       className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-y-auto px-6 text-center"
     >
-      <svg className="h-8 w-8 text-[var(--m-text-faint)]" fill="none" stroke="currentColor" strokeWidth={1.6} viewBox="0 0 24 24" aria-hidden>
-        <rect x="5" y="11" width="14" height="10" rx="2" />
-        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-      </svg>
-      <p className="text-[14px] font-medium text-[var(--m-text)]">{auth.isProxy ? t("browser.authProxyTitle") : t("browser.authTitle")}</p>
-      <p dir="ltr" className="max-w-[320px] break-words font-mono text-[12px] text-[var(--m-text-faint)]">
+      <Icon name="lock" className="h-7 w-7 text-[var(--m-text-faint)]" />
+      <p className="text-title font-semibold text-[var(--m-text)]">{auth.isProxy ? t("browser.authProxyTitle") : t("browser.authTitle")}</p>
+      <p dir="ltr" className="max-w-[320px] break-words font-mono text-caption text-[var(--m-text-muted)]">
         {auth.host}
       </p>
       {auth.realm && (
-        <p dir="auto" className="max-w-[320px] break-words text-[12px] text-[var(--m-text-muted)]">
+        <p dir="auto" className="max-w-[320px] break-words text-ui text-[var(--m-text-muted)]">
           {t("browser.authRealm", { realm: auth.realm })}
         </p>
       )}
@@ -54,7 +50,7 @@ export function AuthPrompt({
           autoComplete="username"
           placeholder={t("browser.authUsername")}
           aria-label={t("browser.authUsername")}
-          className={field}
+          className={inputClass}
         />
         <input
           type="password"
@@ -64,21 +60,21 @@ export function AuthPrompt({
           autoComplete="current-password"
           placeholder={t("browser.authPassword")}
           aria-label={t("browser.authPassword")}
-          className={field}
+          className={inputClass}
         />
       </div>
       <div className="flex gap-2">
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-md border border-[var(--m-border)] px-3 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)]"
+          className={quietButton}
         >
           {t("browser.cancel")}
         </button>
         <button
           type="submit"
           disabled={!username}
-          className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/20 disabled:opacity-40"
+          className={mainButton}
         >
           {t("browser.authSignIn")}
         </button>

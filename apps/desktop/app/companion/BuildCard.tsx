@@ -1,13 +1,13 @@
 "use client";
 
-// The bubble's view of a build or change: one calm progress line with a step
-// counter (and what's queued next) while the Agent works, a card when it needs
-// the user, and the result with the preview one click away.
+// The box's view of a build or change: the step he is on and how far that is
+// while the Agent works, a question when it needs the user, and the result
+// with the preview one click away. The body scrolls; the buttons stay in view.
 
-import type { ReactNode } from "react";
 import type { BuildView } from "@/hooks/useCompanionBuild";
 import type { CompanionSettingsPage } from "@/lib/companion/bridge";
 import { useT } from "@/lib/i18n";
+import { mainButton, secondButton } from "./boxParts";
 
 export interface BuildCardHandlers {
   onStop: () => void;
@@ -16,206 +16,120 @@ export interface BuildCardHandlers {
   onShowPreview: () => void;
   onOpenInMarven: () => void;
   onOpenSettings: (page: CompanionSettingsPage) => void;
-  /** Close the bubble (the × on a result). */
-  onClose: () => void;
 }
 
-const primary = "rounded-md bg-[var(--m-accent)] px-2 py-1 text-[12px] font-medium text-white disabled:opacity-60";
-const secondary =
-  "rounded-md border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:border-[var(--m-border)] disabled:opacity-60";
-const quiet = "rounded-md px-2 py-1 text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text)]";
+const isRunning = (view: BuildView) => view.phase === "preparing" || view.phase === "running";
+const canShowProject = (view: BuildView) => !!view.root && (view.phase === "done" || view.steps > 0 || view.edit);
 
-function CloseButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="-me-1 -mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-    >
-      <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden>
-        <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    </button>
-  );
+/** How a build is going, in a few words. */
+export function useBuildTitle() {
+  const { t } = useT();
+  return ({ phase, name, edit }: BuildView) => {
+    if (phase === "done") return t(edit ? "companion.build.editDoneTitle" : "companion.build.doneTitle", { name });
+    if (phase === "stopped") return t("companion.build.stoppedTitle", { name });
+    if (phase === "failed") return t("companion.build.failedTitle", { name });
+    if (phase === "blocked") return t("companion.build.blockedTitle");
+    return t(edit ? "companion.build.editing" : "companion.build.building", { name });
+  };
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md border border-[var(--m-border-subtle)] text-[var(--m-text-muted)] hover:border-[var(--m-border)] hover:text-[var(--m-text)]"
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Marven's window with its sidebar: "Open in Marven". */
-function MarvenIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
-    </svg>
-  );
-}
-
-/** The bubble's text input stays, except while an approval asks something (the bubble has little height to spare). */
-export function buildCardTakesInput(view: BuildView): boolean {
-  return !view.approval;
-}
-
-export function BuildCard({ view, handlers }: { view: BuildView; handlers: BuildCardHandlers }) {
+export function BuildBody({ view }: { view: BuildView }) {
   const { t: typedT } = useT();
   // Keys come from state (progress labels), which the typed translator rejects.
   const t = typedT as unknown as (key: string, opts?: Record<string, unknown>) => string;
-  const { phase, name, approval } = view;
-  const running = phase === "preparing" || phase === "running";
-  const canShowProject = !!view.root && (phase === "done" || view.steps > 0 || view.edit);
-  const queued = view.queue.length > 0 && (
-    <div className="mt-1 space-y-0.5">
-      {view.queue.map((request, i) => (
-        <p key={i} className="truncate text-[11px] text-[var(--m-text-muted)]" title={request}>
-          {t("companion.build.next", { request })}
-        </p>
-      ))}
-    </div>
-  );
+  const title = useBuildTitle();
+  const { approval, tasks } = view;
+  const titleClass = "font-medium first-letter:uppercase";
 
-  if (running) {
+  if (approval) {
     return (
-      <div className={approval ? "" : "mb-2"} aria-live="polite">
-        <div className="mb-1 flex items-center gap-2">
-          <span className="relative flex h-2 w-2 shrink-0" aria-hidden>
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--m-accent)] opacity-40" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--m-accent)]" />
-          </span>
-          {/* While asking, the question takes the title's place: the bubble has little height to spare. */}
-          <span className="min-w-0 flex-1 truncate font-medium">
-            {approval ? t(`companion.build.ask.${approval.kind}`) : t(view.edit ? "companion.build.editing" : "companion.build.building", { name })}
-          </span>
-          {view.steps > 0 && (
-            <span className="shrink-0 text-[11px] tabular-nums text-[var(--m-text-faint)]">{t("companion.build.stepCount", { n: view.steps })}</span>
-          )}
-        </div>
-        {approval ? (
-          <>
-            {approval.runsProjectCode && (
-              <p className="mb-1 text-[11px] leading-snug text-[var(--m-text-muted)]">{t("companion.build.runsProjectCode")}</p>
+      <div aria-live="polite">
+        <p className={titleClass}>{t(`companion.build.ask.${approval.kind}`)}</p>
+        {approval.runsProjectCode && <p className="mt-0.5 text-ui text-[var(--m-text-muted)]">{t("companion.build.runsProjectCode")}</p>}
+        {approval.detail && (
+          <div dir="ltr" className="mt-2 rounded-lg bg-[var(--m-surface-2)] px-2.5 py-2 font-mono text-caption">
+            <p className="whitespace-pre-wrap break-all">{approval.detail}</p>
+            {approval.scripts && (
+              <>
+                <p className="mt-1.5 border-t border-[var(--m-border-subtle)] pt-1.5 font-sans text-[var(--m-text-muted)]">{t("companion.build.scriptsLabel")}</p>
+                <p className="whitespace-pre-wrap break-all text-[var(--m-text-muted)]">{approval.scripts}</p>
+              </>
             )}
-            {approval.detail && (
-              <div
-                dir="ltr"
-                className="mb-1.5 max-h-[64px] overflow-y-auto rounded-md bg-[var(--m-surface-2)] px-2 py-1 font-mono text-[11.5px] leading-snug"
-              >
-                <p className="whitespace-pre-wrap break-all">{approval.detail}</p>
-                {approval.scripts && (
-                  <>
-                    <p className="mt-1 border-t border-[var(--m-border-subtle)] pt-1 font-sans text-[10.5px] text-[var(--m-text-faint)]">
-                      {t("companion.build.scriptsLabel")}
-                    </p>
-                    <p className="whitespace-pre-wrap break-all text-[var(--m-text-muted)]">{approval.scripts}</p>
-                  </>
-                )}
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <button type="button" disabled={approval.sending} onClick={() => handlers.onAnswer(true)} className={primary}>
-                {t("companion.build.allow")}
-              </button>
-              <button type="button" disabled={approval.sending} onClick={() => handlers.onAnswer(false)} className={secondary}>
-                {t("companion.build.deny")}
-              </button>
-              <button type="button" onClick={handlers.onStop} className={`${quiet} ms-auto`}>
-                {t("companion.build.stop")}
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="truncate ps-4 text-[12px] text-[var(--m-text-faint)]" title={t(view.label.key, view.label.params)}>
-              {t(view.label.key, view.label.params)}
-            </p>
-            {queued}
-            <div className="mt-1.5 flex items-center gap-1.5">
-              {canShowProject && (
-                <button type="button" onClick={handlers.onShowPreview} className={secondary}>
-                  {t("companion.build.showPreview")}
-                </button>
-              )}
-              <button type="button" onClick={handlers.onStop} className={`${quiet} ms-auto`}>
-                {t("companion.build.stop")}
-              </button>
-            </div>
-          </>
+          </div>
         )}
       </div>
     );
   }
 
-  if (phase === "done") {
+  const queued = view.queue.map((request, i) => (
+    <p key={i} className="truncate text-caption text-[var(--m-text-faint)]" title={request}>
+      {t("companion.build.next", { request })}
+    </p>
+  ));
+
+  if (isRunning(view)) {
+    const what = t(view.label.key, view.label.params);
+    const step = tasks
+      ? t("companion.build.stepOf", { n: tasks.n, total: tasks.total, what: tasks.title })
+      : view.steps > 0
+        ? t("companion.build.stepLine", { n: view.steps, what })
+        : what;
     return (
-      <div className="mb-2">
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 truncate font-medium leading-snug">
-            {t(view.edit ? "companion.build.editDoneTitle" : "companion.build.doneTitle", { name })}
-          </p>
-          <CloseButton label={t("companion.build.close")} onClick={handlers.onClose} />
-        </div>
-        {view.summary && (
-          <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[var(--m-text-muted)]" title={view.summary}>
-            {view.summary}
-          </p>
+      <div aria-live="polite">
+        <p className={`truncate ${titleClass}`}>{view.name}</p>
+        <p className="truncate text-ui text-[var(--m-text-muted)]" title={step}>{step}</p>
+        {tasks && (
+          <div
+            role="progressbar"
+            aria-label={view.name}
+            aria-valuemin={0}
+            aria-valuemax={tasks.total}
+            aria-valuenow={tasks.done}
+            className="my-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--m-surface-3)]"
+          >
+            <div className="h-full rounded-full bg-[var(--m-accent)] transition-[width] duration-300" style={{ width: `${(tasks.done / tasks.total) * 100}%` }} />
+          </div>
         )}
         {queued}
-        <div className="mt-2 flex items-center gap-1.5">
-          <button type="button" onClick={handlers.onShowPreview} className={primary}>
-            {t("companion.build.showPreview")}
-          </button>
-          <IconButton label={t("companion.build.openInMarven")} onClick={handlers.onOpenInMarven}>
-            <MarvenIcon />
-          </IconButton>
-        </div>
       </div>
     );
   }
 
-  // failed, stopped, blocked
-  const title =
-    phase === "stopped" ? t("companion.build.stoppedTitle", { name }) : phase === "failed" ? t("companion.build.failedTitle", { name }) : t("companion.build.blockedTitle");
-  const body = phase === "stopped" ? (canShowProject ? t("companion.build.stoppedHint") : "") : view.error ?? "";
+  const more = view.phase === "done" ? view.summary : view.phase === "stopped" ? (canShowProject(view) ? t("companion.build.stoppedHint") : "") : view.error;
   return (
-    <div className="mb-2">
-      <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 font-medium leading-snug">{title}</p>
-        <CloseButton label={t("companion.build.close")} onClick={handlers.onClose} />
-      </div>
-      {body && <p className="mt-0.5 max-h-[50px] overflow-y-auto whitespace-pre-wrap text-[12px] leading-snug">{body}</p>}
+    <div>
+      <p className={titleClass}>{title(view)}</p>
+      {more && <p className="mt-0.5 whitespace-pre-wrap text-ui text-[var(--m-text-muted)]">{more}</p>}
       {queued}
-      {(view.settingsPage || canShowProject) && (
-        <div className="mt-2 flex items-center gap-1.5">
-          {view.settingsPage && (
-            <button type="button" onClick={() => handlers.onOpenSettings(view.settingsPage!)} className={primary}>
-              {t("companion.openSettings")}
-            </button>
-          )}
-          {canShowProject && (
-            <>
-              <button type="button" onClick={handlers.onShowPreview} className={view.settingsPage ? secondary : primary}>
-                {t("companion.build.showPreview")}
-              </button>
-              <IconButton label={t("companion.build.openInMarven")} onClick={handlers.onOpenInMarven}>
-                <MarvenIcon />
-              </IconButton>
-            </>
-          )}
-        </div>
-      )}
+    </div>
+  );
+}
+
+export function BuildButtons({ view, handlers }: { view: BuildView; handlers: BuildCardHandlers }) {
+  const { t } = useT();
+  const { approval, settingsPage } = view;
+  const running = isRunning(view);
+  const showPreview = (className: string) => (
+    <button type="button" onClick={handlers.onShowPreview} className={className}>{t("companion.build.showPreview")}</button>
+  );
+  const stop = <button type="button" onClick={handlers.onStop} className={secondButton}>{t("companion.build.stop")}</button>;
+
+  if (approval) {
+    return (
+      <div className="mt-2.5 flex shrink-0 items-center gap-1.5">
+        <button type="button" disabled={approval.sending} onClick={() => handlers.onAnswer(true)} className={mainButton}>{t("companion.build.allow")}</button>
+        <button type="button" disabled={approval.sending} onClick={() => handlers.onAnswer(false)} className={secondButton}>{t("companion.build.deny")}</button>
+        <span className="flex-1" />
+        {stop}
+      </div>
+    );
+  }
+  if (!running && !settingsPage && !canShowProject(view)) return null;
+  return (
+    <div className="mt-2.5 flex shrink-0 flex-wrap items-center gap-1.5">
+      {settingsPage && <button type="button" onClick={() => handlers.onOpenSettings(settingsPage)} className={mainButton}>{t("companion.openSettings")}</button>}
+      {canShowProject(view) && showPreview(settingsPage ? secondButton : mainButton)}
+      {running ? stop : canShowProject(view) && <button type="button" onClick={handlers.onOpenInMarven} className={secondButton}>{t("companion.build.openInMarven")}</button>}
     </div>
   );
 }

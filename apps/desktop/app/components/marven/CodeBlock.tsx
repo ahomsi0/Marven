@@ -1,9 +1,10 @@
 "use client";
 
-import { isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { copyText } from "@/lib/copyText";
 import { MAX_COLOURED_CHARS, loadTokenizer, type Tokenizer } from "@/lib/highlightCode";
+import { CopyButton } from "./IconButton";
 
 function textOf(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -31,28 +32,11 @@ export function CodeBlock({ children }: { children?: ReactNode }) {
     [tokenize, code],
   );
 
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  async function copy() {
-    if (!(await copyText(code))) return;
-    setCopied(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), 1500);
-  }
-
   return (
     <div className="code-block">
-      <div dir="ltr" className="flex items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] py-1 pe-1.5 ps-3">
-        <span className="truncate font-mono text-[12px] leading-5 text-[var(--m-text-faint)]">{language}</span>
-        <button
-          type="button"
-          onClick={() => void copy()}
-          aria-label={copied ? t("common.copied") : t("access.copyCode")}
-          className="rounded-md px-2 text-[12px] leading-5 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
-        >
-          {copied ? t("common.copied") : t("common.copy")}
-        </button>
+      <div dir="ltr" className="flex items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] py-0.5 pe-1 ps-4">
+        <span className="truncate font-mono text-caption text-[var(--m-text-muted)]">{language}</span>
+        <CopyButton onCopy={() => copyText(code)} label={t("access.copyCode")} copiedLabel={t("common.copied")} />
       </div>
       <pre tabIndex={0}>
         <code>{tokens ? tokens.map((tok, i) => (tok.cls ? <span key={i} className={tok.cls}>{tok.text}</span> : tok.text)) : code}</code>

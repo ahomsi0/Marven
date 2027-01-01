@@ -1,13 +1,17 @@
 "use client";
 
 import { useHoldToTalk } from "@/hooks/useHoldToTalk";
-import { KeyboardEvent, useEffect, useRef, useState, Fragment } from "react";
+import { useMenuKeys } from "@/hooks/useMenuKeys";
+import { KeyboardEvent, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { VoiceState } from "@/hooks/useVoice";
 import type { AIProvider, DocAttachment, ImageAttachment, PromptTemplate } from "@/types";
 import { SlashMenu, SLASH_COMMANDS } from "@/app/components/marven/SlashMenu";
 import { ModelSelector } from "@/app/components/marven/ModelSelector";
 import { QueuedMessages } from "@/app/components/marven/QueuedMessages";
 import { UsageIndicator } from "@/app/components/marven/UsageIndicator";
+import { IconButton } from "@/app/components/marven/IconButton";
+import { Icon } from "@/app/components/marven/Icons";
+import { menuClass, menuIcon, menuItem } from "@/app/components/marven/settings/styles";
 import type { TokenUsage } from "@/types";
 import { useT } from "@/lib/i18n";
 import { showNotice } from "@/lib/notices";
@@ -17,7 +21,18 @@ import { ATTACH_PAGE_EVENT, cleanPageDetail, pageChipTitle, pageToDocAttachment 
 const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
+const ROUND_BUTTON =
+  "ms-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition duration-150 hover:opacity-90 active:scale-[0.92] disabled:cursor-not-allowed disabled:opacity-35";
+
+export interface InputBarHandle {
+  /** Puts the cursor at the end of the text. */
+  focus: () => void;
+  /** Opens the file dialog for a document. */
+  pickDocument: () => void;
+}
+
 interface InputBarProps {
+  ref?: Ref<InputBarHandle>;
   value: string;
   isLoading: boolean;
   isVoiceSupported: boolean;
@@ -53,6 +68,7 @@ interface InputBarProps {
 }
 
 export function InputBar({
+  ref,
   value,
   isLoading,
   isVoiceSupported,
@@ -90,6 +106,31 @@ export function InputBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const docFileInputRef = useRef<HTMLInputElement>(null);
   const [docUploading, setDocUploading] = useState(false);
+
+  // After the next paint: the text, or the chat itself, may only now be on its way in.
+  function focusAtEnd() {
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }
+  useImperativeHandle(ref, () => ({ focus: focusAtEnd, pickDocument: () => docFileInputRef.current?.click() }), []);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const addRef = useRef<HTMLDivElement>(null);
+  const addMenuRef = useRef<HTMLDivElement>(null);
+  useMenuKeys(addMenuRef, addOpen, () => setAddOpen(false));
+  useEffect(() => {
+    if (!addOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!addRef.current?.contains(e.target as Node)) setAddOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [addOpen]);
+
   const canSend = !docUploading && (!!value.trim() || !!attachments?.length || !!docs?.length);
   function send() {
     if (!canSend) return;
@@ -97,6 +138,7 @@ export function InputBar({
     textareaRef.current?.focus();
   }
   const isListening = voiceState === "command-listening";
+  const micLabel = isListening ? t("input.stopListening") : t("input.startVoice");
   const hasImages = !!attachments && attachments.length > 0;
   // null for cloud providers (unchanged behaviour) and while still checking.
   const modelSeesImages = useVisionSupport(provider, selectedModel, hasImages);
@@ -124,13 +166,7 @@ export function InputBar({
       // Asking again about the same page replaces its earlier attachment.
       onDocsChange?.([...(docs ?? []).filter((d) => d.name !== doc.name), doc]);
       if (detail.prompt && !value.trim()) onChange(detail.prompt);
-      // The chat may only now be coming back into view (browser was expanded).
-      requestAnimationFrame(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      });
+      focusAtEnd();
     };
     window.addEventListener(ATTACH_PAGE_EVENT, onAttachPage);
     return () => window.removeEventListener(ATTACH_PAGE_EVENT, onAttachPage);
@@ -242,7 +278,7 @@ export function InputBar({
           onSetActive={setMenuActiveIdx}
         />
       )}
-      <div className="rounded-xl bg-[var(--m-surface)] border border-[var(--m-border-subtle)] shadow-sm transition-all focus-within:border-[var(--m-text-faint)]">
+      <div className="on-raised rounded-2xl border border-[var(--m-border)] bg-[var(--m-composer)] transition-colors focus-within:border-[var(--m-text-faint)]">
         {/* Hidden file input */}
         <input
           ref={fileInputRef}
@@ -277,165 +313,113 @@ export function InputBar({
 
         {/* Attachment preview strip */}
         {attachments && attachments.length > 0 && (
-          <div className="flex flex-wrap gap-2 px-3 pt-2">
+          <div className="flex flex-wrap gap-2.5 px-4 pt-3">
             {attachments.map((att, i) => (
               <div key={`${att.name}-${att.base64.slice(-8)}`} className="relative">
                 <img
                   src={att.base64}
                   alt={att.name}
                   title={att.name}
-                  className="h-11 w-11 rounded object-cover border border-[var(--m-border)]"
+                  className="h-14 w-14 rounded-lg object-cover"
                 />
                 <button
                   type="button"
-                  aria-label={`Remove ${att.name}`}
+                  aria-label={t("input.removeFile", { name: att.name })}
+                  title={t("input.removeFile", { name: att.name })}
                   onClick={() =>
                     onAttachmentsChange?.(attachments.filter((_, j) => j !== i))
                   }
-                  className="absolute -top-1.5 -end-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--m-surface-3)] text-[var(--m-text)] text-[9px] hover:bg-[var(--m-border)]"
+                  className="absolute -end-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--m-text)] text-[var(--m-bg)] transition-opacity after:absolute after:-inset-1 hover:opacity-85"
                 >
-                  ×
+                  <Icon name="x" className="h-3 w-3" />
                 </button>
               </div>
             ))}
           </div>
         )}
         {hasImages && modelSeesImages === false && (
-          <p role="status" className="flex items-start gap-1.5 px-3 pt-1.5 text-[12px] leading-4 text-[var(--m-text-muted)]">
-            <svg className="mt-px h-3 w-3 shrink-0 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-              <path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
-            </svg>
+          <p role="status" className="flex items-start gap-2 px-4 pt-2 text-ui text-[var(--m-text)]">
+            <Icon name="warning" className="mt-px text-[var(--m-warn)]" />
             <span>{t("input.imagesNotSent")}</span>
           </p>
         )}
 
         {/* Doc chip strip */}
         {docs && docs.length > 0 && (
-          <div className="flex flex-wrap gap-2 px-3 pt-2">
+          <div className="flex flex-wrap gap-2 px-4 pt-3">
             {docs.map((doc, i) => (
               <div
                 key={`${doc.name}-${i}`}
-                className="flex max-w-[180px] items-center gap-1.5 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1"
+                className="flex h-8 max-w-[220px] items-center gap-1.5 rounded-md bg-[var(--m-surface-3)] ps-2"
               >
-                <svg className="h-3.5 w-3.5 shrink-0 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-                </svg>
-                <span className="truncate text-[12px] text-[var(--m-text-muted)]">{doc.name}</span>
+                <Icon name="file-text" className="h-3.5 w-3.5 text-[var(--m-text-muted)]" />
+                <span dir="auto" title={doc.name} className="truncate text-ui text-[var(--m-text)]">{doc.name}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${doc.name}`}
+                  aria-label={t("input.removeFile", { name: doc.name })}
+                  title={t("input.removeFile", { name: doc.name })}
                   onClick={() => onDocsChange?.(docs.filter((_, j) => j !== i))}
-                  className="ms-auto shrink-0 text-[var(--m-text-faint)] hover:text-[var(--m-danger)]"
+                  className="ms-auto flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-[var(--m-text-muted)] transition-colors hover:text-[var(--m-text)]"
                 >
-                  ×
+                  <Icon name="x" className="h-3 w-3" />
                 </button>
               </div>
             ))}
           </div>
         )}
         {docUploading && (
-          <div className="px-3 pt-2 text-[12px] text-[var(--m-text-faint)]">{t("input.extracting")}</div>
+          <div className="px-4 pt-2 text-ui text-[var(--m-text-muted)]">{t("input.extracting")}</div>
         )}
 
-        {/* Input row */}
-          <div className="flex items-end gap-1.5 p-1.5">
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={handleKeyDown}
-            onPaste={async (e) => {
-              const items = Array.from(e.clipboardData.items);
-              const imageItems = items.filter((item) => item.type.startsWith("image/"));
-              if (!imageItems.length) return;
-              e.preventDefault();
-              const files = imageItems
-                .map((item) => item.getAsFile())
-                .filter(Boolean) as File[];
-              await addFiles(files);
-            }}
-            placeholder={placeholder ?? t("input.placeholder")}
-            className="max-h-32 min-h-[34px] flex-1 resize-none rounded-md bg-transparent px-2.5 py-1.5 text-[13px] leading-6 text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] disabled:opacity-60"
-            style={{ height: "auto" }}
-          />
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={handleKeyDown}
+          onPaste={async (e) => {
+            const items = Array.from(e.clipboardData.items);
+            const imageItems = items.filter((item) => item.type.startsWith("image/"));
+            if (!imageItems.length) return;
+            e.preventDefault();
+            const files = imageItems
+              .map((item) => item.getAsFile())
+              .filter(Boolean) as File[];
+            await addFiles(files);
+          }}
+          placeholder={placeholder ?? t("input.placeholder")}
+          className="block max-h-40 w-full resize-none bg-transparent px-4 pt-3 text-body text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)]"
+          style={{ height: "auto" }}
+        />
 
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title={t("input.attachImage")}
-            className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center text-[var(--m-text-muted)] transition-all hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-30"
-          >
-            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => docFileInputRef.current?.click()}
-            title={t("input.attachDocument")}
-            disabled={docUploading}
-            className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center text-[var(--m-text-muted)] transition-all hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-30"
-          >
-            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-            </svg>
-          </button>
-
-          {isVoiceSupported && (
-            <button
-              type="button"
-              {...voiceHandlers}
-              className={`h-8 w-8 shrink-0 rounded-md transition-all flex items-center justify-center ${
-                isListening
-                  ? "bg-[var(--m-danger)]/10 border border-[var(--m-danger)]/40 text-[var(--m-danger)]"
-                  : "text-[var(--m-text-muted)] hover:text-[var(--m-text)] hover:bg-[var(--m-surface-2)]"
-              }`}
-              title={isListening ? t("input.stopListening") : t("input.startVoice")}
-            >
-              {isListening ? (
-                <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-              ) : (
-                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-                </svg>
-              )}
-            </button>
-          )}
-
-          {isLoading && onStop && (
-            // Same look as the agent panel's stop button.
-            <button
-              type="button"
-              aria-label={t("input.stop")}
-              title={t("input.stop")}
-              onClick={onStop}
-              className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 text-[var(--m-danger)] transition-colors hover:border-[var(--m-danger)]/40 hover:bg-[var(--m-danger)]/10"
-            >
-              <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-                <rect x="5" y="5" width="14" height="14" rx="2" />
-              </svg>
-            </button>
-          )}
-          {(!isLoading || canSend) && (
-            <button
-              type="button"
-              aria-label={isLoading ? t("input.sendNext") : t("input.send")}
-              title={isLoading ? t("input.sendNext") : t("input.send")}
-              onClick={send}
-              disabled={!canSend}
-              className="h-8 w-8 shrink-0 rounded-md flex items-center justify-center bg-[var(--m-accent)]/10 border border-[var(--m-accent)]/30 text-[var(--m-accent)] transition-all hover:bg-[var(--m-accent)]/20 hover:border-[var(--m-accent)]/50 disabled:cursor-not-allowed disabled:opacity-25"
-            >
-              <svg className="h-3.5 w-3.5 rtl:-scale-x-100" fill="none" stroke="currentColor" strokeWidth={2.3} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3.25 20.75L20.75 12L3.25 3.25V9.25L13 12L3.25 14.75V20.75Z" />
-              </svg>
-            </button>
-          )}
-        </div>
-
-        {/* Bottom strip */}
-        <div className="flex items-center border-t border-[var(--m-border-subtle)] px-2.5 py-1">
+        <div className="flex items-center gap-0.5 px-2 pb-2 pt-1.5">
+          <div ref={addRef} className="relative shrink-0">
+            <IconButton
+              icon="plus"
+              size="md"
+              label={t("input.add")}
+              aria-haspopup="menu"
+              aria-expanded={addOpen}
+              onClick={() => setAddOpen((open) => !open)}
+            />
+            {addOpen && (
+              <div
+                ref={addMenuRef}
+                role="menu"
+                aria-label={t("input.add")}
+                className={`absolute bottom-full start-0 z-50 mb-1.5 whitespace-nowrap ${menuClass}`}
+              >
+                <button type="button" role="menuitem" onClick={() => { setAddOpen(false); fileInputRef.current?.click(); }} className={menuItem}>
+                  <Icon name="image" className={menuIcon} />
+                  {t("input.attachImage")}
+                </button>
+                <button type="button" role="menuitem" disabled={docUploading} onClick={() => { setAddOpen(false); docFileInputRef.current?.click(); }} className={menuItem}>
+                  <Icon name="file-text" className={menuIcon} />
+                  {t("input.attachDocument")}
+                </button>
+              </div>
+            )}
+          </div>
           <ModelSelector
             provider={provider}
             selectedModel={selectedModel}
@@ -443,51 +427,68 @@ export function InputBar({
           />
           <UsageIndicator usage={tokenUsage} provider={provider} model={selectedModel} align="left" />
 
-          <div className="ms-auto flex items-center">
-            {isVoiceSupported && sttProvider && (
-              <span
-                title={sttProvider === "local" ? t("input.sttLocalHint") : t("input.sttGroqHint")}
-                className="me-1 rounded border border-[var(--m-border-subtle)] px-1 py-px text-[12px] uppercase tracking-[0.12em] text-[var(--m-text-faint)]"
-              >
-                {sttProvider === "local" ? t("input.sttLocal") : "Groq"}
-              </span>
-            )}
-            <span
-              title={ttsProvider === "elevenlabs" ? t("input.ttsElevenHint") : t("input.ttsSystemHint")}
-              className="me-1 rounded border border-[var(--m-border-subtle)] px-1 py-px text-[12px] uppercase tracking-[0.12em] text-[var(--m-text-faint)]"
-            >
-              {ttsProvider === "elevenlabs" ? "11Labs" : t("input.ttsSystem")}
-            </span>
-            <button
-              type="button"
-              onClick={onToggleSpeech}
-              className={`px-1.5 py-0.5 text-[12px] transition-all ${
-                speechEnabled ? "text-[var(--m-accent)]" : "text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-              }`}
-            >
-              {speechEnabled ? t("input.ttsOn") : t("input.ttsOff")}
-            </button>
-            <span className="text-[var(--m-border-subtle)] text-[12px]">/</span>
-            <button
-              type="button"
-              onClick={onToggleWakeWord}
+          <div className="ms-auto flex shrink-0 items-center gap-0.5 ps-1">
+            <IconButton
+              icon="waveform"
+              size="md"
+              label={t("input.wakeWord")}
+              title={isVoiceSupported ? voiceError ?? t("input.wakeWord") : t("input.micUnavailable")}
+              pressed={wakeEnabled}
               disabled={!isVoiceSupported}
-              title={voiceError ?? undefined}
-              className={`px-1.5 py-0.5 text-[12px] transition-all disabled:opacity-30 ${
-                wakeEnabled
-                  ? voiceState === "command-listening" ? "text-[var(--m-danger)]" : "text-[var(--m-accent)]"
-                  : "text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-              }`}
-            >
-              {isVoiceSupported ? (wakeEnabled ? t("input.wakeOn") : t("input.wakeOff")) : t("input.micUnavailable")}
-            </button>
+              onClick={onToggleWakeWord}
+              iconClassName={wakeEnabled ? (isListening ? "text-[var(--m-danger)]" : "text-[var(--m-accent)]") : ""}
+            />
+            <IconButton
+              icon="speaker-high"
+              size="md"
+              label={t("input.speakReplies")}
+              title={`${t("input.speakReplies")}\n${ttsProvider === "elevenlabs" ? t("input.ttsElevenHint") : t("input.ttsSystemHint")}`}
+              pressed={speechEnabled}
+              onClick={onToggleSpeech}
+              iconClassName={speechEnabled ? "text-[var(--m-accent)]" : ""}
+            />
+            {isVoiceSupported && (
+              <IconButton
+                icon={isListening ? "stop-fill" : "microphone"}
+                size="md"
+                label={micLabel}
+                title={sttProvider ? `${micLabel}\n${sttProvider === "local" ? t("input.sttLocalHint") : t("input.sttGroqHint")}` : micLabel}
+                {...voiceHandlers}
+                className={isListening ? "bg-[var(--m-danger)]/15" : ""}
+                iconClassName={isListening ? "text-[var(--m-danger)]" : ""}
+              />
+            )}
+            {isLoading && onStop && (
+              // The box's one solid button, unless there is something to send after this reply.
+              <button
+                type="button"
+                aria-label={t("input.stop")}
+                title={t("input.stop")}
+                onClick={onStop}
+                className={`${ROUND_BUTTON} ${canSend ? "bg-[var(--m-surface-3)] text-[var(--m-text)]" : "bg-[var(--m-accent)] text-[var(--m-bg)]"}`}
+              >
+                <Icon name="stop-fill" className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {(!isLoading || canSend) && (
+              <button
+                type="button"
+                aria-label={isLoading ? t("input.sendNext") : t("input.send")}
+                title={isLoading ? t("input.sendNext") : t("input.send")}
+                onClick={send}
+                disabled={!canSend}
+                className={`${ROUND_BUTTON} bg-[var(--m-accent)] text-[var(--m-bg)]`}
+              >
+                <Icon name="arrow-up" />
+              </button>
+            )}
           </div>
         </div>
         {/* Last-heard indicator — visible only while wake is on and there's something to show */}
         {wakeEnabled && lastHeard && (
-          <div className="flex items-center gap-1 px-3 pb-1">
-            <span className="text-[12px] uppercase tracking-[0.1em] text-[var(--m-text-faint)]">{t("input.heard")}</span>
-            <span className="max-w-[260px] truncate text-[12px] italic text-[var(--m-text-faint)]">{lastHeard}</span>
+          <div className="flex items-center gap-1.5 px-4 pb-2 text-caption text-[var(--m-text-faint)]">
+            <span>{t("input.heard")}</span>
+            <bdi className="min-w-0 max-w-[260px] truncate">{lastHeard}</bdi>
           </div>
         )}
       </div>

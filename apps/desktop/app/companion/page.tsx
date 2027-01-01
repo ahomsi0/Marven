@@ -5,6 +5,7 @@ import { CompanionSprite } from "./CompanionSprite";
 import { SpeechBubble } from "./SpeechBubble";
 import { useCompanionPointer } from "./useCompanionPointer";
 import { useCompanionHitRects } from "./useCompanionHitRects";
+import { useCompanionTimers } from "./useCompanionTimers";
 import { useCompanionBrain, type BrainEvent, type BubbleAction } from "@/hooks/useCompanionBrain";
 import { isBuildActive, useCompanionBuild, type BuildAttention } from "@/hooks/useCompanionBuild";
 import { useSpeakingSources } from "@/hooks/useSpeakingSources";
@@ -15,12 +16,17 @@ import { useT } from "@/lib/i18n";
 import { voiceNotice } from "@/lib/companion/voiceNotice";
 import { DEFAULT_LOOK, parseLook } from "@/lib/companion/look";
 import { projectNameFor } from "@/lib/companion/brain";
+import { timerName, type CompanionTimer } from "@/lib/companion/timers";
 import { loadThread, matchProject, projectDisplayName } from "@/lib/companion/project";
-import { DEFAULT_COMPANION_SETTINGS, getCompanionBridge, getCompanionPlatform, type CompanionSettings, type CompanionSettingsPage } from "@/lib/companion/bridge";
+import { DEFAULT_COMPANION_SETTINGS, getCompanionBridge, getCompanionPlatform, type AgentWaiting, type CompanionPosition, type CompanionSettings, type CompanionSettingsPage } from "@/lib/companion/bridge";
 
-const AUTO_CLOSE_MS = 8000;
-/** A finished build's result stays up longer: it has buttons worth reaching for. */
-const BUILD_RESULT_CLOSE_MS = 45_000;
+/** His box grows up to this (px), if that much fits on the screen above him. */
+const BOX_MAX_HEIGHT = 304;
+/** Kept free of the room above him: the gap to his head and the box's shadow. */
+const BOX_MARGIN = 16;
+const MORE_TIME_MS = 5 * 60_000;
+/** A timer that ended longer ago (Marven was closed) is shown, not said aloud. */
+const TIMER_SAY_MS = 60_000;
 /** Writes close together reload the preview once. */
 const PREVIEW_RELOAD_MS = 300;
 /** Left alone this long, Mini Me sits down and stays seated. */
@@ -50,11 +56,11 @@ export default function CompanionPage() {
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const bubbleOpenRef = useRef(false);
   bubbleOpenRef.current = bubbleOpen;
+  const [boxSpace, setBoxSpace] = useState(BOX_MAX_HEIGHT + BOX_MARGIN);
+  const [agentWaiting, setAgentWaiting] = useState<AgentWaiting | null>(null);
   // The preview panel docks beside the bubble (main needs its rect as it
-  // changes size) and closes when the bubble closes. While the preview is
-  // open the bubble doesn't fade by itself.
+  // changes size) and closes when the bubble closes.
   const bubbleBoxRef = useRef<HTMLDivElement>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
   useEffect(() => {
     if (!bridge) return;
     const el = bubbleBoxRef.current;
@@ -95,13 +101,13 @@ export default function CompanionPage() {
   const { speaking, setSpeaking, interrupted } = useSpeakingSources(voiceRef);
   // Destructured so the callbacks below depend on the hook's stable functions,
   // not on the object it returns (which is new every render).
-  const { reply, busy, send, retry, dismiss, history, announce, setProject, getProject, forgetCurrentProject, recordExchange } =
+  const { reply, question, busy, send, retry, stop: stopAnswer, dismiss, thread, announce, say, readAloud, stopReading, setProject, getProject, forgetCurrentProject, recordExchange } =
     useCompanionBrain({
       speakReplies: settings.speak,
       personality: settings.personality,
-      onEvent: (e: BrainEvent) => dispatch({ type: e, now: Date.now() }),
+      onEvent: (e: BrainEvent) => dispatch({ type: e, now: Date.now(), boxClosed: !bubbleOpenRef.current }),
       onSpeakingChange: (speaking) => setSpeaking("mini-me", speaking),
-      onNotify: () => openBubble(false),
+      onTimer: (ms, request) => timers.start(ms, timerName(request)),
       // No questions: a build or a change starts (or queues) straight away.
       onBuild: (request, name) => buildSubmit({ kind: "build", request, name }),
       onEdit: (request) => buildSubmit({ kind: "edit", request }),
@@ -148,9 +154,6 @@ export default function CompanionPage() {
     onAttention: (reason: BuildAttention) => {
       // Bring the bubble up without stealing focus, then react.
       if (!bubbleOpenRef.current) openBubble(false);
-      // A result replaces a chat reply that's already finished (one still
-      // streaming keeps the bubble; the result waits for the next opening).
-      if (reason !== "approval" && replyRef.current?.done && !busyRef.current) dismiss();
       const now = Date.now();
       if (reason === "done") dispatch({ type: "succeeded", now });
       else if (reason === "failed" || reason === "blocked") dispatch({ type: "failed", now });
@@ -179,7 +182,6 @@ export default function CompanionPage() {
   // The build takes the bubble when it needs the user, or when there's no reply to show.
   const showBuild = !!build && (buildNeedsUser || (!reply && !busy));
   const buildWorking = showBuild && isBuildActive(build) && !buildNeedsUser;
-  const buildFinished = showBuild && !isBuildActive(build);
   const replyRef = useRef(reply);
   replyRef.current = reply;
   const busyRef = useRef(busy);
@@ -199,6 +201,8 @@ export default function CompanionPage() {
       openedByVoiceRef.current = viaVoice;
       dispatch({ type: "interact", now: Date.now() });
       dispatch({ type: "bubble-open", now: Date.now() });
+      // Opened again while he was still working on an answer.
+      if (busyRef.current) dispatch({ type: "thinking", now: Date.now() });
       if (focus) focusInput();
     },
     [dispatch, focusInput],
@@ -209,12 +213,43 @@ export default function CompanionPage() {
     setDraft("");
     setNotice(null);
     openedByVoiceRef.current = false;
+    bridge?.setFocusable(false);
+    // An answer under way carries on, and is there the next time he is pressed; only Stop ends it.
+    if (busyRef.current) return;
     dismiss();
     // Forget a build result once it has been seen; a running build carries on.
     if (showBuildRef.current) buildClear();
-    bridge?.setFocusable(false);
     dispatch({ type: "bubble-close", now: Date.now() });
   }, [dismiss, buildClear, bridge, dispatch]);
+
+  // ── Timers ─────────────────────────────────────────────────────────────────
+  const timerTitle = (timer: CompanionTimer) => (timer.name ? t("companion.timer.upNamed", { name: timer.name }) : t("companion.timer.up"));
+  const timers = useCompanionTimers((timer) => {
+    if (!bubbleOpenRef.current) openBubble(false);
+    // While he is answering, he keeps the pose and the voice for that.
+    if (busyRef.current) return;
+    dispatch({ type: "succeeded", now: Date.now() });
+    if (Date.now() - timer.endsAt < TIMER_SAY_MS) say(timerTitle(timer));
+  });
+  /** An ended timer was dealt with: the box goes too if that was all it was open for. */
+  const putTimerAway = (timer: CompanionTimer) => {
+    timers.remove(timer.id);
+    if (timers.ended.length <= 1 && !reply && !busy && !build && !agentWaiting && !draft && voiceState !== "command-listening") closeBubble();
+  };
+
+  // ── Preview of his last project, offered only while its folder is there ────
+  const [canPreview, setCanPreview] = useState(false);
+  useEffect(() => {
+    const root = getProject()?.root;
+    if (!bubbleOpen || !bridge || !root) {
+      setCanPreview(false);
+      return;
+    }
+    let current = true;
+    const folder = (p: string) => p.split(/[\\/]/).filter(Boolean).pop();
+    void bridge.listProjects().then((all) => current && setCanPreview(all.some((p) => folder(p.root) === folder(root))));
+    return () => { current = false; };
+  }, [bridge, bubbleOpen, build?.phase, getProject]);
 
   // ── Open in Marven ─────────────────────────────────────────────────────────
   // The project's thread goes to Marven, which returns to the Agent
@@ -257,7 +292,6 @@ export default function CompanionPage() {
         return;
       }
       setProject(found.root, name);
-      setPreviewOpen(true);
       announce(t("companion.preview.showing", { name }));
       dispatch({ type: "succeeded", now: Date.now() });
     },
@@ -270,6 +304,17 @@ export default function CompanionPage() {
   const openProjectInMarvenRef = useRef(openProjectInMarven);
   openProjectInMarvenRef.current = openProjectInMarven;
 
+  /** A new question takes the place of the last answer, or of a build result that was showing. */
+  const ask = (...question: Parameters<typeof send>) => {
+    setDraft("");
+    setNotice(null);
+    if (showBuildRef.current) buildClear();
+    void send(...question);
+  };
+
+  // Only a box that voice opened closes again when nothing was heard.
+  const openForVoice = () => openBubble(false, openedByVoiceRef.current || !bubbleOpenRef.current);
+
   const {
     voiceState,
     voiceError,
@@ -281,14 +326,13 @@ export default function CompanionPage() {
     resumeWakeWord,
   } = useVoice(
     (text) => {
-      openBubble(false, true);
-      setDraft("");
-      void send(text);
+      openForVoice();
+      ask(text);
     },
     () => {
       stopSpeaking();
       interrupted();
-      openBubble(false, true);
+      openForVoice();
     },
     // Empty updates just mean "capture ended"; keep the last text out of the draft entirely.
     (text) => text && setInterim(text),
@@ -314,24 +358,24 @@ export default function CompanionPage() {
     if (!bridge) return;
     void bridge.getSettings().then((s) => s && setSettings(s));
     // Seed the strip and position now, rather than waiting for the first move.
-    void bridge.getPosition().then((p) => {
-      if (!p) return;
+    const place = (p: CompanionPosition) => {
       stripRef.current = p.strip;
       xRef.current = p.x;
       setFacing(p.facing);
-    });
+      if (p.boxSpace !== undefined) setBoxSpace(p.boxSpace);
+    };
+    void bridge.getPosition().then((p) => p && place(p));
+    void bridge.getAgentWaiting().then(setAgentWaiting);
     const offs = [
       bridge.onSettings(setSettings),
+      bridge.onAgentWaiting(setAgentWaiting),
       bridge.onPosition((p) => {
-        stripRef.current = p.strip;
-        xRef.current = p.x;
-        setFacing(p.facing);
+        place(p);
         if (p.arrived) dispatch({ type: "arrived", now: Date.now(), rand: Math.random, activity: settingsRef.current.activity });
         if (p.dropped) dispatch({ type: "drop", now: Date.now(), inDock: p.inDock, falling: p.falling });
       }),
       bridge.onOpenInput(() => openBubble(true)),
       bridge.onPreviewOpenInMarven((root) => void openProjectInMarvenRef.current(root)),
-      bridge.onPreviewClosed(() => setPreviewOpen(false)),
       ...(bridge.onOtherSpeaking ? [bridge.onOtherSpeaking((speaking) => setSpeaking("main", speaking))] : []),
       bridge.onListen(() => {
         openBubble(false, true);
@@ -364,7 +408,7 @@ export default function CompanionPage() {
     return () => clearInterval(timer);
   }, [dispatch]);
 
-  const { hovered, handlers } = useCompanionPointer({
+  const pointer = useCompanionPointer({
     bridge,
     dispatch,
     shapeWindow,
@@ -387,27 +431,10 @@ export default function CompanionPage() {
   // A bubble opened by voice that heard nothing shouldn't linger.
   useEffect(() => {
     if (!bubbleOpen || !openedByVoiceRef.current) return;
-    if (voiceState !== "idle" || draft || reply || busy || build) return;
+    if (voiceState !== "idle" || draft || reply || busy || build || timers.ended.length) return;
     const timer = setTimeout(closeBubble, VOICE_IDLE_CLOSE_MS);
     return () => clearTimeout(timer);
-  }, [bubbleOpen, voiceState, draft, reply, busy, build, closeBubble]);
-
-  // Fade the bubble after a finished reply unless the user is engaged with it,
-  // or it's still being read out: closing the bubble stops the voice.
-  useEffect(() => {
-    // A build that's asking something waits for the user rather than fading
-    // away, and so does the bubble while its preview is open.
-    if (!bubbleOpen || !reply?.done || buildNeedsUser || previewOpen || hovered || draft || speaking) return;
-    const timer = setTimeout(closeBubble, AUTO_CLOSE_MS);
-    return () => clearTimeout(timer);
-  }, [bubbleOpen, reply, buildNeedsUser, previewOpen, hovered, draft, speaking, closeBubble]);
-
-  // A build's result fades too, just later.
-  useEffect(() => {
-    if (!bubbleOpen || !buildFinished || previewOpen || hovered || draft || speaking) return;
-    const timer = setTimeout(closeBubble, BUILD_RESULT_CLOSE_MS);
-    return () => clearTimeout(timer);
-  }, [bubbleOpen, buildFinished, previewOpen, hovered, draft, speaking, closeBubble]);
+  }, [bubbleOpen, voiceState, draft, reply, busy, build, timers.ended.length, closeBubble]);
 
   // Opening the bubble mid-build (or an approval just answered) puts him back to
   // painting rather than listening.
@@ -431,12 +458,11 @@ export default function CompanionPage() {
       // Leave the thinking pose: a small shrug, then back to standing.
       dispatch({ type: "failed", now: Date.now() });
     },
-    onClose: closeBubble,
     onAnswer: (accept: boolean) => void buildAnswer(accept),
     onShowPreview: () => {
       if (!build?.root || !bridge) return;
       void bridge.showPreview(build.root, build.name).then(
-        (url) => (url ? setPreviewOpen(true) : setNotice(t("companion.build.previewFailed"))),
+        (url) => !url && setNotice(t("companion.build.previewFailed")),
         () => setNotice(t("companion.build.previewFailed")),
       );
     },
@@ -449,15 +475,33 @@ export default function CompanionPage() {
     },
   };
 
-  const onAction = (action: Exclude<BubbleAction, null>) => {
-    if (action === "retry") void retry();
-    else if (action === "open-in-marven" || action === "open-in-agent") {
-      void bridge?.openInMarven(history(), action === "open-in-agent" ? "agent" : "chat");
+  const openSettings = (page?: CompanionSettingsPage) => {
+    bridge?.openSettings(page);
+    closeBubble();
+  };
+  const openThread = async (mode: "agent" | "chat") => {
+    const result = await bridge?.openInMarven(thread(), mode);
+    if (result?.ok) closeBubble();
+    else setNotice(t("companion.box.openFailed"));
+  };
+  const answerHandlers = {
+    onAction: (action: Exclude<BubbleAction, null>) => {
+      if (action === "open-in-agent") void openThread("agent");
+      else if (action === "open-settings") openSettings(reply?.settingsPage);
+      else void retry();
+    },
+    onReadAloud: () => (speaking ? stopReading() : readAloud(reply?.text ?? "")),
+    onOpenInChat: () => void openThread("chat"),
+  };
+  const idleHandlers = {
+    onReviewAgent: () => {
+      bridge?.reviewAgent();
       closeBubble();
-    } else {
-      bridge?.openSettings(reply?.settingsPage);
-      closeBubble();
-    }
+    },
+    onExplainCopied: () => ask("read clipboard", { shownAs: t("companion.box.explainCopied") }),
+    onStartTimer: (ms: number) => timers.start(ms),
+    onCancelTimer: timers.remove,
+    onPreview: () => void showProjectPreview(""),
   };
 
   return (
@@ -466,34 +510,50 @@ export default function CompanionPage() {
       {bubbleOpen && (
         <div ref={bubbleBoxRef} className="mb-3">
           <SpeechBubble
+            maxHeight={Math.min(BOX_MAX_HEIGHT, boxSpace - BOX_MARGIN)}
+            question={question}
             reply={reply}
             busy={busy}
+            speaking={speaking}
+            answerHandlers={answerHandlers}
             listening={voiceState === "command-listening"}
+            onTalk={startManualListen}
             notice={notice}
             draft={draft}
             interim={interim}
             inputRef={inputRef}
             onDraftChange={setDraft}
-            onSubmit={() => {
-              const text = draft;
-              setDraft("");
-              void send(text);
+            onSubmit={() => ask(draft)}
+            onStop={() => {
+              stopAnswer();
+              dispatch({ type: "bubble-open", now: Date.now() });
             }}
             onClose={closeBubble}
+            onOpenSettings={() => openSettings("mini-me")}
             onEngage={() => {
               openedByVoiceRef.current = false;
               focusInput();
             }}
-            onAction={onAction}
-            build={showBuild ? build : null}
+            build={build}
+            showBuild={showBuild}
+            onShowBuild={dismiss}
             buildHandlers={buildHandlers}
+            agentWaiting={agentWaiting}
+            timers={timers}
+            onTimerDone={putTimerAway}
+            onTimerMore={(timer) => {
+              timers.start(MORE_TIME_MS, timer.name);
+              putTimerAway(timer);
+            }}
+            canPreview={canPreview}
+            idleHandlers={idleHandlers}
           />
         </div>
       )}
       <div
         data-hit
         className="cursor-grab active:cursor-grabbing"
-        {...handlers}
+        {...pointer}
       >
         <CompanionSprite
           look={look}

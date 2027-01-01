@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImageAttachment, Message } from "@/types";
+import type { Conversation, ImageAttachment, Message } from "@/types";
 import { NOTICE_EVENT } from "@/lib/notices";
 import { SCREEN_RE } from "./chatHelpers";
 import { useChatSend } from "./useChatSend";
@@ -27,6 +27,7 @@ let vision: boolean;
 let input: string;
 let notices: number;
 let attached: ImageAttachment[];
+let open: Conversation | null = null;
 let added: string[] = [];
 let errors: (string | undefined)[] = [];
 let failedIn: string[] = [];
@@ -36,7 +37,7 @@ const urls = () => sent.map((s) => s.url.split("?")[0]);
 
 function Harness() {
   chat = useChatSend({
-    activeConversationId: "c", activeConversation: null, activeMode: "chat", messages: [], isLoading: false,
+    activeConversationId: "c", activeConversation: open, activeMode: "chat", messages: [], isLoading: false,
     setInput: (v: unknown) => { input = typeof v === "function" ? v(input) : (v as string); },
     chatSendsRef: { current: new Map() }, setLoadingConvIds: () => {}, provider: "ollama", selectedModel: "llava",
     workspaceRoot: null, memories: { legacy: [], global: [], project: [], conversation: [] }, setMemories: () => {}, userProfile: null, weather: null,
@@ -149,4 +150,15 @@ describe("a reply that fails", () => {
     await send("hello");
     expect(errors).toEqual([undefined, "other"]);
   });
+});
+
+it("sends an edit again, changed or not, and a retry", async () => {
+  const messages = [{ id: "u", role: "user", content: "hello" }, { id: "a", role: "assistant", content: "hi" }];
+  open = { id: "c", name: "c", messages } as unknown as Conversation;
+  act(() => root.render(createElement(Harness)));
+  open = null;
+  await run(() => chat.handleEditMessage("u", "hello"));
+  await run(() => chat.handleRetryMessage("a"));
+  await run(() => chat.handleEditMessage("u", "hello there"));
+  expect(sent.map((s) => s.body!.messages!.at(-1)!.content)).toEqual(["hello", "hello", "hello there"]);
 });

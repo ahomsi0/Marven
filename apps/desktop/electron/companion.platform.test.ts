@@ -19,7 +19,7 @@ function fakeElectron() {
       id: 7,
       on() {},
       setWindowOpenHandler() {},
-      send() {},
+      send: (...args: unknown[]) => calls.push({ method: "webContents.send", args }),
       getURL: () => "",
       focus: () => calls.push({ method: "webContents.focus", args: [] }),
     };
@@ -69,6 +69,7 @@ function fakeElectron() {
   return {
     electron,
     calls,
+    handlers,
     win: () => win,
     shortcuts,
     emitScreen: (event: string, ...args: unknown[]) => screenHandlers.filter((h) => h.event === event).forEach((h) => h.fn({}, ...args)),
@@ -114,37 +115,37 @@ describe("companion click-through by platform", () => {
     const { calls, send, companion } = loadCompanion("linux");
     companion.applySettings({ miniMeEnabled: true, miniMeScale: 3, miniMeLook: { artStyle: "chibi" } });
     expect(calls.some((c) => c.method === "setIgnoreMouseEvents")).toBe(false);
-    // Window 360×280 (chibi at 3×: a 96-px sprite): the default sprite box, padded by 8.
-    expect(shapes(calls)).toEqual([[{ x: 124, y: 176, width: 112, height: 104 }]]);
+    // Window 360×416 (chibi at 3×: a 96-px sprite): the default sprite box, padded by 8.
+    expect(shapes(calls)).toEqual([[{ x: 124, y: 312, width: 112, height: 104 }]]);
 
     send("companion:set-interactive", true);
     expect(calls.some((c) => c.method === "setIgnoreMouseEvents")).toBe(false);
 
     send("companion:set-hit-rects", [
-      { x: 20, y: 40, width: 320, height: 120 },
-      { x: 132, y: 184, width: 96, height: 96 },
+      { x: 15, y: 40, width: 330, height: 256 },
+      { x: 132, y: 320, width: 96, height: 96 },
     ]);
     expect(shapes(calls).at(-1)).toEqual([
-      { x: 12, y: 32, width: 336, height: 136 },
-      { x: 124, y: 176, width: 112, height: 104 },
+      { x: 7, y: 32, width: 346, height: 272 },
+      { x: 124, y: 312, width: 112, height: 104 },
     ]);
     // The same rects again: no extra setShape.
     const count = shapes(calls).length;
     send("companion:set-hit-rects", [
-      { x: 20, y: 40, width: 320, height: 120 },
-      { x: 132, y: 184, width: 96, height: 96 },
+      { x: 15, y: 40, width: 330, height: 256 },
+      { x: 132, y: 320, width: 96, height: 96 },
     ]);
     expect(shapes(calls).length).toBe(count);
     // Garbage falls back to the sprite box rather than an empty (invisible) shape.
     send("companion:set-hit-rects", "nope");
-    expect(shapes(calls).at(-1)).toEqual([{ x: 124, y: 176, width: 112, height: 104 }]);
+    expect(shapes(calls).at(-1)).toEqual([{ x: 124, y: 312, width: 112, height: 104 }]);
     expect(companion.status().needsRestartForLinux).toBe(false);
   });
 
   it("Linux: a display scale change re-applies the same shape; other metric changes don't", () => {
     const { calls, send, companion, emitScreen } = loadCompanion("linux");
     companion.applySettings({ miniMeEnabled: true, miniMeScale: 3, miniMeLook: { artStyle: "chibi" } });
-    send("companion:set-hit-rects", [{ x: 132, y: 184, width: 96, height: 96 }]);
+    send("companion:set-hit-rects", [{ x: 132, y: 320, width: 96, height: 96 }]);
     const count = shapes(calls).length;
     emitScreen("display-metrics-changed", {}, ["workArea"]);
     expect(shapes(calls).length).toBe(count);
@@ -175,10 +176,10 @@ describe("companion click-through by platform", () => {
   it("Linux: resizing the window resets the shape to the new sprite box", () => {
     const { calls, send, companion } = loadCompanion("linux");
     companion.applySettings({ miniMeEnabled: true, miniMeScale: 3, miniMeLook: { artStyle: "chibi" } });
-    send("companion:set-hit-rects", [{ x: 20, y: 40, width: 320, height: 120 }]);
+    send("companion:set-hit-rects", [{ x: 15, y: 40, width: 330, height: 256 }]);
     companion.applySettings({ miniMeEnabled: true, miniMeScale: 4, miniMeLook: { artStyle: "chibi" } });
-    // 360×312 (128-px sprite).
-    expect(shapes(calls).at(-1)).toEqual([{ x: 108, y: 176, width: 144, height: 136 }]);
+    // 360×448 (128-px sprite).
+    expect(shapes(calls).at(-1)).toEqual([{ x: 108, y: 312, width: 144, height: 136 }]);
   });
 
   it("macOS: built non-focusable; set-focusable toggles focusability, never blur()", () => {
@@ -212,6 +213,27 @@ describe("companion click-through by platform", () => {
     expect(focusCalls(calls)).toEqual(["focus", "webContents.focus"]);
     send("companion:set-focusable", false);
     expect(focusCalls(calls)).toEqual(["focus", "webContents.focus"]);
+  });
+});
+
+describe("what Mini Me's page is told", () => {
+  it("how much room his box has, near the top of the screen too", () => {
+    const { win, send, companion } = loadCompanion("darwin");
+    companion.applySettings({ miniMeEnabled: true });
+    expect(send("companion:get-position")).toMatchObject({ boxSpace: 320 });
+    win()!.setPosition(100, -136);
+    send("companion:drop");
+    expect(send("companion:get-position")).toMatchObject({ y: -136, boxSpace: 184 });
+  });
+
+  it("what the Agent waits for, when it changes and when he comes up later; only to him", () => {
+    const { calls, send, companion, handlers } = loadCompanion("darwin");
+    companion.setAgentWaiting({ kind: "command", detail: "npm test", extra: 1 });
+    companion.applySettings({ miniMeEnabled: true });
+    expect(send("companion:get-agent-waiting")).toEqual({ kind: "command", detail: "npm test" });
+    expect(handlers.get("companion:get-agent-waiting")!({ sender: {} })).toBeNull();
+    companion.setAgentWaiting(null);
+    expect(calls.filter((c) => c.args[0] === "companion:agent-waiting").at(-1)!.args).toEqual(["companion:agent-waiting", null]);
   });
 });
 

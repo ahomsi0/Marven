@@ -4,9 +4,12 @@ import packageJson from "@/package.json";
 import type { UpdateInfo } from "@/hooks/useUpdateStatus";
 import { useT } from "@/lib/i18n";
 import { updateTimeLeft } from "@/lib/updateTimeLeft";
+import { Icon } from "../Icons";
 import { MarvenLogo } from "../MarvenLogo";
 import { ReportProblemPanel } from "../ReportProblemPanel";
 import { AboutLink } from "./AboutLink";
+import { Row } from "./primitives";
+import { groupTitle, hintClass, mainButton, pageClass, quietButton, rowsClass } from "./styles";
 
 interface AboutPageProps {
   hasElectron: boolean;
@@ -49,103 +52,60 @@ export function AboutPage({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-4 rounded-xl border border-[var(--m-border-subtle)] bg-gradient-to-br from-[rgba(209,154,102,0.04)] to-transparent px-5 py-4">
+    <div className={pageClass}>
+      <div className="flex items-center gap-4">
         <MarvenLogo size={44} />
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0">
           <div className="flex items-baseline gap-2">
-            <h2 className="text-[18px] font-semibold tracking-tight text-[var(--m-text)]">
-              Marven
-            </h2>
-            <span className="rounded-sm border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[12px] text-[var(--m-accent)]">
-              v{packageJson.version}
-            </span>
+            <h3 className={groupTitle}>Marven</h3>
+            <span dir="ltr" className="text-ui text-[var(--m-text-muted)]">v{packageJson.version}</span>
           </div>
-          <p className="mt-0.5 text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.about.tagline")}
-          </p>
+          <p className={hintClass}>{tr("settings.about.tagline")}</p>
         </div>
       </div>
 
-      <div className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <svg
-              className="h-3.5 w-3.5 text-[var(--m-accent)]"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.8}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M3 12a9 9 0 0115.91-5.79M21 12a9 9 0 01-15.91 5.79M3 7v5h5M21 17v-5h-5"
-              />
-            </svg>
-            <span className="text-[12px] font-medium text-[var(--m-text)]">
-              {tr("settings.about.updates")}
-            </span>
-          </div>
+      <section>
+        <div className="flex items-center justify-between gap-4">
+          <h3 className={groupTitle}>{tr("settings.about.updates")}</h3>
           {(update.type === "idle" ||
             update.type === "up-to-date" ||
             update.type === "error") && (
-            <button
-              type="button"
-              onClick={onCheckUpdates}
-              disabled={!hasElectron}
-              className="rounded-md border border-[var(--m-accent)]/25 bg-[var(--m-accent)]/8 px-3 py-1 text-[12px] text-[var(--m-accent)] transition-colors hover:bg-[var(--m-accent)]/15 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
+            <button type="button" onClick={onCheckUpdates} disabled={!hasElectron} className={quietButton}>
+              <Icon name="arrow-clockwise" />
               {tr("settings.about.checkNow")}
             </button>
           )}
         </div>
 
-        {update.type === "idle" && (
-          <p className="text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.about.autoCheck")}
-          </p>
-        )}
-        {update.type === "checking" && (
-          <p className="text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.about.checking")}
-          </p>
-        )}
-        {update.type === "up-to-date" && (
-          <p className="text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.about.upToDate")}
-          </p>
-        )}
+        {update.type === "idle" && <p className={hintClass}>{tr("settings.about.autoCheck")}</p>}
+        {update.type === "checking" && <p className={hintClass}>{tr("settings.about.checking")}</p>}
+        {update.type === "up-to-date" && <p className={hintClass}>{tr("settings.about.upToDate")}</p>}
         {update.type === "error" && (
-          <p className="text-[12px] text-[var(--m-danger)] break-all">
-            {update.message ?? tr("settings.about.failed")}
-          </p>
+          <p className="mt-0.5 break-words text-ui text-[var(--m-danger)]">{update.message ?? tr("settings.about.failed")}</p>
         )}
 
         {(update.type === "progress" || update.type === "available") && (
-          <div className="space-y-2">
-            <div className="flex justify-between text-[12px] text-[var(--m-text-muted)]">
+          <div className="mt-2 space-y-2">
+            <div className="flex justify-between gap-3 text-ui text-[var(--m-text-muted)]">
               <span>
                 {update.type === "available"
                   ? tr("settings.about.starting", { version: update.version })
                   : tr("settings.about.downloading", { version: update.version })}
               </span>
               {update.type === "progress" && (
-                <span className="font-mono">
-                  {update.percent ?? 0}%
-                </span>
+                <span className="tabular-nums">{update.percent ?? 0}%</span>
               )}
             </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--m-surface-2)]">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--m-surface-3)]">
               <div
                 className="h-full rounded-full bg-[var(--m-accent)] transition-all duration-300"
                 style={{ width: `${update.percent ?? 0}%` }}
               />
             </div>
             {update.type === "progress" && (
-              <div className="flex flex-wrap justify-between gap-x-3 text-[12px]">
+              <div className="flex flex-wrap justify-between gap-x-3 text-caption">
                 <span className="text-[var(--m-text)]">{updateTimeLeft(update, tr, i18n.language)}</span>
-                <span dir="ltr" className="font-mono text-[var(--m-text-faint)]">
+                <span dir="ltr" className="tabular-nums text-[var(--m-text-faint)]">
                   {((update.transferred ?? 0) / 1024 / 1024).toFixed(1)} / {((update.total ?? 0) / 1024 / 1024).toFixed(1)} MB
                   {" · "}
                   {((update.bytesPerSecond ?? 0) / 1024 / 1024).toFixed(1)} MB/s
@@ -156,22 +116,14 @@ export function AboutPage({
         )}
 
         {update.type === "ready" && (
-          <div className="space-y-2">
-            <p className="text-[12px] text-[var(--m-accent)]">
-              {tr("settings.about.ready", { version: update.version })}
-            </p>
-            <button
-              type="button"
-              onClick={onInstallUpdate}
-              className="w-full rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 py-1.5 text-[12px] text-[var(--m-accent)] transition-all hover:bg-[var(--m-accent)]/20"
-            >
-              {tr("settings.about.restart")}
-            </button>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+            <p className="min-w-0 text-ui text-[var(--m-text)]">{tr("settings.about.ready", { version: update.version })}</p>
+            <button type="button" onClick={onInstallUpdate} className={mainButton}>{tr("settings.about.restart")}</button>
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div>
         <AboutLink
           label={tr("settings.about.releaseNotes")}
           hint={tr("settings.about.changelog")}
@@ -184,44 +136,25 @@ export function AboutPage({
         />
       </div>
 
-      <div className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.report.title")}</p>
-            <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.hint")}</p>
-          </div>
-          {!reportOpen && (
-            <button
-              type="button"
-              onClick={() => setReportOpen(true)}
-              className="shrink-0 rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-            >
-              {tr("settings.report.open")}
-            </button>
+      <div className={rowsClass}>
+        <div>
+          <Row label={tr("settings.report.title")} hint={tr("settings.report.hint")}>
+            {!reportOpen && (
+              <button type="button" onClick={() => setReportOpen(true)} className={quietButton}>{tr("settings.report.open")}</button>
+            )}
+          </Row>
+          {reportOpen && (
+            <div className="mt-3.5">
+              <ReportProblemPanel onClose={() => setReportOpen(false)} />
+            </div>
           )}
         </div>
-        {reportOpen && (
-          <div className="mt-3 border-t border-[var(--m-border-subtle)] pt-3">
-            <ReportProblemPanel onClose={() => setReportOpen(false)} />
-          </div>
-        )}
+        <Row label={tr("settings.about.diagnostics")} hint={tr("settings.about.diagnosticsHint")}>
+          <button type="button" onClick={handleExportDiagnostics} className={quietButton}>{tr("settings.about.exportJson")}</button>
+        </Row>
       </div>
 
-      <div className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[12px] font-medium text-[var(--m-text)]">{tr("settings.about.diagnostics")}</p>
-            <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.about.diagnosticsHint")}</p>
-          </div>
-          <button type="button" onClick={handleExportDiagnostics} className="shrink-0 rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]">
-            {tr("settings.about.exportJson")}
-          </button>
-        </div>
-      </div>
-
-      <p className="pt-1 text-center text-[12px] text-[var(--m-text-faint)]">
-        {tr("settings.about.madeBy")}
-      </p>
+      <p className="text-center text-caption text-[var(--m-text-faint)]">{tr("settings.about.madeBy")}</p>
     </div>
   );
 }

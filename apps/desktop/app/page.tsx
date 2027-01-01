@@ -15,7 +15,6 @@ import { useVoice } from "@/hooks/useVoice";
 import { useNotchStatus } from "@/hooks/useNotchStatus";
 import { setWakeWordOn } from "@/lib/voice/wakeSetting";
 import { useAgentStream } from "@/hooks/useAgentStream";
-import { speak, stopSpeaking } from "@/lib/speak";
 import { useApprovalNotification } from "./page/useApprovalNotification";
 import { callSummary, waitingCall } from "@/lib/pendingApproval";
 import { ChatLayout } from "@/app/components/marven/ChatLayout";
@@ -26,20 +25,14 @@ import { StorageWarningBanner } from "@/app/components/marven/StorageWarningBann
 import { FolderPathDialog } from "@/app/components/marven/FolderPathDialog";
 import { saveProfile, type UserProfile } from "@/lib/userProfile";
 import { listUnsavedFiles } from "@/lib/unsavedFiles";
-import { getSystemPrompt } from "@/lib/systemPrompt";
 import { buildMemoryContext } from "@/lib/chatPrompt";
 import { isStopCommand } from "@/lib/voice/stopCommand";
 import i18n from "@/lib/i18n";
-import { showNotice } from "@/lib/notices";
-import {
-  loadAgentSessionsFile,
-  saveAgentSessionsFile,
-  upsertPersistedSession,
-} from "@/lib/agentSession";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
 import { ScreenCaptureModal } from "@/app/components/marven/ScreenCaptureModal";
+import { StopAgentModal } from "@/app/components/marven/StopAgentModal";
 import { UnsavedChangesModal } from "@/app/components/marven/UnsavedChangesModal";
-import { createMessage, getGreeting, greetingLine, mergeUsage, zeroUsage } from "@/app/page/chatHelpers";
+import { createMessage, getGreeting, mergeUsage, zeroUsage } from "@/app/page/chatHelpers";
 import { useModelSelection } from "@/app/page/useModelSelection";
 import { useConversationActions } from "@/app/page/useConversationActions";
 import { useLibrarySettings } from "@/app/page/useLibrarySettings";
@@ -50,6 +43,9 @@ import { useAgentSessionCache, useAgentSessionSync } from "@/app/page/useAgentSe
 import { useBackupRestore } from "@/app/page/useBackupRestore";
 import { useAgentSettings } from "@/app/page/useAgentSettings";
 import { useSpeechOutput } from "@/app/page/useSpeechOutput";
+import { useReadAloud } from "@/app/page/useReadAloud";
+import { useAgentSwitchGuard } from "@/app/page/useAgentSwitchGuard";
+import { useAgentThread } from "@/app/page/useAgentThread";
 import { useStartupLoad } from "@/app/page/useStartupLoad";
 import { useConversationPersistence } from "@/app/page/useConversationPersistence";
 import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
@@ -290,21 +286,7 @@ export default function Home() {
     changeAgentAccess,
   } = useAgentSettings(workspaceRoot);
 
-  const {
-    messages: agentStreamMessages,
-    isRunning: agentStreamIsRunning,
-    error: agentStreamError,
-    send: agentStreamSend,
-    resumeBlocked: agentStreamResumeBlocked,
-    stop: agentStreamStop,
-    clearMessages: agentStreamClearMessages,
-    updateMessages: agentStreamUpdateMessages,
-    loadMessages: agentStreamLoadMessages,
-    injectAssistantMessage: agentStreamInjectAssistantMessage,
-    liveTerminalOutput,
-    checkpoints,
-    approve,
-  } = useAgentStream({
+  const agentStream = useAgentStream({
     provider,
     model: selectedModel,
     workspaceRoot,
@@ -322,22 +304,40 @@ export default function Home() {
       void send(text, { attachments, mentions });
     }),
   });
+  const {
+    messages: agentStreamMessages,
+    isRunning: agentStreamIsRunning,
+    error: agentStreamError,
+    send: agentStreamSend,
+    resumeBlocked: agentStreamResumeBlocked,
+    stop: agentStreamStop,
+    updateMessages: agentStreamUpdateMessages,
+    loadMessages: agentStreamLoadMessages,
+    injectAssistantMessage: agentStreamInjectAssistantMessage,
+    liveTerminalOutput,
+    checkpoints,
+    approve,
+  } = agentStream;
   // For handlers registered once (Mini Me hand-offs) that need the current function.
   const agentStreamLoadMessagesRef = useRef(agentStreamLoadMessages);
   agentStreamLoadMessagesRef.current = agentStreamLoadMessages;
-  // For the Mini Me hand-off listener, which is registered once.
+  // For the Mini Me hand-off listener, which is registered once, and for Undo.
   const agentRunningRef = useRef(false);
   agentRunningRef.current = agentStreamIsRunning;
+  const { beforeOpening, openHandedOver, stopQuestion } = useAgentSwitchGuard({
+    conversations, setActiveConversationId, agentRunningRef, lastAgentConvIdRef,
+  });
 
   // ─── Speech ─────────────────────────────────────────────────────────────────
   const {
     speechEnabled,
     setSpeechEnabled,
     isSpeakingNow,
-    setIsSpeakingNow,
+    readingId,
     ttsProvider,
     speechEnabledRef,
-    speechRunRef,
+    startSpeech,
+    stopSpeech,
   } = useSpeechOutput();
 
   // ─── Load from localStorage on mount (+ weather, battery, greeting) ────────
@@ -436,11 +436,7 @@ export default function Home() {
     resumeWakeWord,
   } = useVoice(
     (text) => sendVoiceCommandRef.current(text),
-    () => {
-      speechRunRef.current += 1;
-      stopSpeaking();
-      setIsSpeakingNow(false);
-    },
+    stopSpeech,
     (text) => {
       setText(text);
     },
@@ -467,12 +463,7 @@ export default function Home() {
     },
     {
       voiceError,
-      onStop: () => {
-        speechRunRef.current += 1;
-        stopSpeaking();
-        setIsSpeakingNow(false);
-        resumeWakeWord();
-      },
+      onStop: stopSpeechAndListen,
     },
   );
 
@@ -570,7 +561,7 @@ export default function Home() {
     conversationsRef,
     setConversations,
     activeConversationId,
-    setActiveConversationId,
+    setActiveConversationId: openHandedOver,
     activeMode,
     updateDraft,
     agentMessagesByConvRef,
@@ -603,37 +594,35 @@ export default function Home() {
     toggleWakeWord();
   }
 
+  function stopSpeechAndListen() {
+    stopSpeech();
+    resumeWakeWord();
+  }
+
   function toggleSpeech() {
     const next = !speechEnabledRef.current;
     speechEnabledRef.current = next;
     setSpeechEnabled(next);
-    if (!next) {
-      speechRunRef.current += 1;
-      stopSpeaking();
-      setIsSpeakingNow(false);
-      resumeWakeWord();
-    }
+    if (!next) stopSpeechAndListen();
+  }
+
+  function say(text: string, messageId: string | null = null) {
+    // Pause the wake listener while we speak — otherwise the mic picks up our
+    // own TTS audio, transcribes it, and re-triggers wake every few seconds.
+    pauseVoiceCapture();
+    startSpeech(text, messageId, resumeWakeWord);
   }
 
   function speakReply(text: string) {
-    if (!speechEnabledRef.current) return;
-    const speechRun = ++speechRunRef.current;
-    // Pause the wake listener while we speak — otherwise the mic picks up our
-    // own TTS audio, transcribes it, and re-triggers wake every few seconds.
-    // We resume in the onEnd callback below.
-    pauseVoiceCapture();
-    setIsSpeakingNow(true);
-    // If the system prompt is in Arabic OR mentions "arabic", force Arabic
-    // voice even when the response text itself looks English.
-    const sp = getSystemPrompt().trim();
-    const forceLang: "ar" | undefined =
-      sp && (/[؀-ۿ]/.test(sp) || /\barab(ic)?\b/i.test(sp)) ? "ar" : undefined;
-    void speak(text, () => {
-      if (speechRun !== speechRunRef.current) return;
-      setIsSpeakingNow(false);
-      resumeWakeWord();
-    }, forceLang ? { forceLang } : undefined);
+    if (speechEnabledRef.current) say(text);
   }
+
+  const handleReadAloud = useReadAloud({
+    messages: activeMode === "agent" ? agentStreamMessages : messages,
+    readingId,
+    say,
+    stop: stopSpeechAndListen,
+  });
 
   // ─── Profile save handler ──────────────────────────────────────────────────
   function handleProfileSave(name: string, start: SetupStart | null) {
@@ -643,10 +632,7 @@ export default function Home() {
     setUserProfile(profile);
     try { sessionStorage.setItem("marven_greeted", "1"); } catch { /* best effort */ }
     hasGreetedRef.current = true;
-    const tod = getGreeting();
-    const convId = ensureActiveConversation();
-    addMessageToConversation(convId, createMessage("assistant", greetingLine(tod, name)));
-    speakReply(`${tod}, ${name}.`);
+    speakReply(`${getGreeting()}, ${name}.`);
   }
 
   // ─── Core send logic ───────────────────────────────────────────────────────
@@ -753,9 +739,10 @@ export default function Home() {
 
   // ─── Conversation management ───────────────────────────────────────────────
   function handleSelectConversation(id: string) {
-    setActiveConversationId(id);
     const conv = conversations.find((c) => c.id === id);
-    if (conv?.provider) {
+    beforeOpening(id, conv?.mode, () => {
+      setActiveConversationId(id);
+      if (!conv?.provider) return;
       // Restore provider + model into the bucket matching the conv's mode
       // so the other mode's picks stay untouched.
       const providerSetter = conv.mode === "agent" ? setAgentProvider : setChatProvider;
@@ -764,7 +751,7 @@ export default function Home() {
         const modelSetter = conv.mode === "agent" ? setAgentModelByProvider : setChatModelByProvider;
         modelSetter((prev) => ({ ...prev, [conv.provider!]: conv.model! }));
       }
-    }
+    });
   }
 
   const handleDeleteConversation = useDeleteConversation({
@@ -774,61 +761,13 @@ export default function Home() {
     queues: { ...queues, ...agentQueue.queues },
     removeQueued: (id) => { removeQueued(id); agentQueue.removeQueued(id); },
     dropDraft, updateDraft,
-    cache: agentSessionCache, agentStreamMessages, agentStreamStop,
+    cache: agentSessionCache, agentRunningRef, agentStreamMessages, agentStreamStop,
     openTabs, activeTabIndex, fileBuffers,
   });
 
-  async function handleEditAgentUserMessage(messageId: string, newContent: string) {
-    if (!activeConversationId || agentStreamIsRunning) return;
-    const idx = agentStreamMessages.findIndex((m) => m.id === messageId);
-    if (idx === -1) return;
-    const msg = agentStreamMessages[idx];
-    if (msg.role !== "user") return;
-    const trimmed = newContent.trim();
-    if (!trimmed) return;
-    const attachments = msg.attachments ?? [];
-    const nextMessages = agentStreamMessages.slice(0, idx);
-    agentMessagesByConvRef.current.set(activeConversationId, nextMessages);
-    agentUsageByConvRef.current.set(activeConversationId, zeroUsage("estimated"));
-    agentStreamLoadMessages(nextMessages);
-    setAgentTokenUsage(zeroUsage("estimated"));
-    // Pass the truncated thread explicitly — the load above hasn't rendered
-    // yet, so send must not build (or condense) the turn from the old thread.
-    await agentStreamSend(trimmed, { attachments, baseMessages: nextMessages });
-  }
-
-  /** Empties the shown agent thread, offering to bring it back. */
-  function clearAgentThread() {
-    const convId = activeConversationId;
-    if (!convId || agentStreamMessages.length === 0) return;
-    const cleared = agentStreamMessages;
-    const usage = agentUsageByConvRef.current.get(convId) ?? zeroUsage("estimated");
-    agentStreamClearMessages();
-    agentUsageByConvRef.current.set(convId, zeroUsage("estimated"));
-    setAgentTokenUsage(zeroUsage("estimated"));
-    showNotice({
-      text: i18n.t("cleared.agent"),
-      action: {
-        label: i18n.t("cleared.undo"),
-        run: () => {
-          // Anything said since the clear stays, after the restored thread.
-          if (lastAgentConvIdRef.current === convId) {
-            agentStreamUpdateMessages((current) => [...cleared, ...current]);
-          } else if (agentMessagesByConvRef.current.has(convId)) {
-            const thread = [...cleared, ...agentMessagesByConvRef.current.get(convId)!];
-            agentMessagesByConvRef.current.set(convId, thread);
-            const file = loadAgentSessionsFile();
-            if (file[convId]) saveAgentSessionsFile(upsertPersistedSession(file, convId, { ...file[convId], messages: thread }));
-          } else {
-            return; // the conversation was deleted meanwhile
-          }
-          const restored = mergeUsage(usage, agentUsageByConvRef.current.get(convId) ?? zeroUsage("estimated"));
-          agentUsageByConvRef.current.set(convId, restored);
-          if (activeConversationIdRef.current === convId) setAgentTokenUsage(restored);
-        },
-      },
-    });
-  }
+  const { clearAgentThread, editAgentMessage } = useAgentThread({
+    activeConversationId, activeConversationIdRef, cache: agentSessionCache, stream: agentStream, setAgentTokenUsage,
+  });
 
   // ─── Slash commands (chat and agent inputs) ─────────────────────────────────
   const { handleSlashCommand, handleAgentSlashCommand } = useSlashCommands({
@@ -875,6 +814,8 @@ export default function Home() {
         sttProvider={sttProvider}
         ttsProvider={ttsProvider}
         isSpeakingNow={isSpeakingNow}
+        readingId={readingId}
+        onReadAloud={handleReadAloud}
         tokenUsage={currentTokenUsage}
         customShortcuts={customShortcuts}
         agentFiles={workspaceFiles}
@@ -938,7 +879,7 @@ export default function Home() {
         onToggleWakeWord={requestToggleWakeWord}
         onToggleSpeech={toggleSpeech}
         onNewChat={handleNewChat}
-        onNewAgent={handleNewAgent}
+        onNewAgent={() => beforeOpening(null, "agent", handleNewAgent)}
         onSelectConversation={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
         onPinConversation={handlePinConversation}
@@ -994,7 +935,7 @@ export default function Home() {
         onDeleteFolder={handleDeleteFolder}
         onMoveConversation={handleMoveConversation}
         onAgentEditorScroll={updateActiveTabScroll}
-        onEditAgentUserMessage={handleEditAgentUserMessage}
+        onEditAgentUserMessage={editAgentMessage}
       />
       {unsavedPrompt && (
         <UnsavedChangesModal
@@ -1012,6 +953,9 @@ export default function Home() {
           onSendWithout={() => screenPrompt.settle("without")}
           onCancel={() => screenPrompt.settle("cancel")}
         />
+      )}
+      {stopQuestion && (
+        <StopAgentModal name={stopQuestion.name} onKeep={stopQuestion.keep} onStop={stopQuestion.stopAndOpen} />
       )}
       {diskConflictPath && (
         <DiskConflictModal
