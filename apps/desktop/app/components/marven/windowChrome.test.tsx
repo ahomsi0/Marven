@@ -65,6 +65,14 @@ it("is drawn on the server too, where there is no window", () => {
   }
 });
 
+it("the menu under your name leaves your profile to Settings", async () => {
+  await render(createElement(AccountBar, { userName: "Sam", onOpenSettings: vi.fn() }));
+  act(() => button("Sam")!.click());
+  const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent ?? "");
+  expect(items.some((item) => item.startsWith("Settings"))).toBe(true);
+  expect(items).not.toContain("Profile");
+});
+
 describe("a waiting update", () => {
   const show = async (now: UpdateInfo | null) => {
     let tell: (info: UpdateInfo) => void = () => {};

@@ -133,7 +133,6 @@ const en = {
     releaseNotes: "Release notes",
     privacyPolicy: "Privacy policy",
     sourceCode: "Source code",
-    profile: "Profile",
     menu: "Account menu",
     updateTo: "Update to v{{version}}",
     updateReady: "An update is ready",
