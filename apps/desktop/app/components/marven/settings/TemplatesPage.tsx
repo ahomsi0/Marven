@@ -6,6 +6,9 @@ import { useKept } from "@/hooks/useKept";
 import { putBack, showUndo } from "@/lib/notices";
 import type { PromptTemplate } from "@/types";
 import { useT } from "@/lib/i18n";
+import { Icon } from "../Icons";
+import { IconButton } from "../IconButton";
+import { fieldClass, formClass, mainButton, plainButton, quietButton, textareaClass } from "./styles";
 
 interface TemplatesPageProps {
   templates: PromptTemplate[];
@@ -21,63 +24,52 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
   const [templateError, setTemplateError] = useState("");
 
   return (
-    <div className="space-y-2">
+    <div>
       {templates.length === 0 && (
-        <p className="px-1 text-[12px] text-[var(--m-text-faint)]">
-          {tr("settings.templates.empty")}
-        </p>
+        <p className="text-ui text-[var(--m-text-muted)]">{tr("settings.templates.empty")}</p>
       )}
-      {templates.map((t) => (
-        <div
-          key={t.id}
-          className="flex items-start gap-2 rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2"
-        >
-          <span className="font-mono text-[12px] text-[var(--m-accent)] min-w-[80px]">
-            /{t.trigger}
-          </span>
-          <span className="flex-1 text-[12px] text-[var(--m-text-muted)] truncate">
-            {t.label ?? t.prompt.slice(0, 60)}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              const index = templates.findIndex((x) => x.id === t.id);
-              onTemplatesChange((latest) => latest.filter((x) => x.id !== t.id));
-              showUndo(tr("undo.deleted", { name: `/${t.trigger}` }), () => onTemplatesChange((latest) => putBack(latest, index, t)));
-            }}
-            aria-label={tr("settings.templates.remove", { name: `/${t.trigger}` })}
-            className="text-[var(--m-text-faint)] hover:text-[var(--m-danger)] text-[12px] shrink-0"
-          >
-            ×
-          </button>
-        </div>
-      ))}
+      <div className="divide-y divide-[var(--m-border-subtle)]">
+        {templates.map((t) => (
+          <div key={t.id} className="flex items-center gap-4 py-2">
+            <span dir="ltr" className="max-w-[40%] shrink-0 truncate font-mono text-ui text-[var(--m-text)]">/{t.trigger}</span>
+            <span className="min-w-0 flex-1 truncate text-ui text-[var(--m-text-muted)]">{t.label ?? t.prompt.slice(0, 60)}</span>
+            <IconButton
+              icon="trash"
+              label={tr("settings.templates.remove", { name: `/${t.trigger}` })}
+              onClick={() => {
+                const index = templates.findIndex((x) => x.id === t.id);
+                onTemplatesChange((latest) => latest.filter((x) => x.id !== t.id));
+                showUndo(tr("undo.deleted", { name: `/${t.trigger}` }), () => onTemplatesChange((latest) => putBack(latest, index, t)));
+              }}
+            />
+          </div>
+        ))}
+      </div>
 
       {!form ? (
         <button
           type="button"
           onClick={() => setForm(EMPTY_FORM)}
-          className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+          className={`mt-4 ${quietButton}`}
         >
+          <Icon name="plus" />
           {tr("settings.templates.add")}
         </button>
       ) : (
-        <div className="mt-2 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] p-3 space-y-2">
-          <div className="flex gap-2">
-            <div className="flex items-center rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 text-[12px] text-[var(--m-text-faint)]">
-              /
-            </div>
+        <div className={`mt-4 ${formClass}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span aria-hidden className="font-mono text-row text-[var(--m-text-muted)]">/</span>
             <input
               value={form.trigger}
               onChange={(e) => setForm({ ...form, trigger: e.target.value.replace(/\s/g, "").toLowerCase() })}
               placeholder={tr("settings.templates.triggerPlaceholder")}
-              className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+              className={`min-w-[120px] flex-1 ${fieldClass}`}
             />
             <input
               value={form.label}
               onChange={(e) => setForm({ ...form, label: e.target.value })}
               placeholder={tr("settings.shortcuts.labelOptional")}
-              className="flex-1 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+              className={`min-w-[120px] flex-1 ${fieldClass}`}
             />
           </div>
           <textarea
@@ -85,10 +77,10 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
             onChange={(e) => setForm({ ...form, prompt: e.target.value })}
             placeholder={tr("settings.templates.promptPlaceholder")}
             rows={3}
-            className="w-full resize-none rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className={textareaClass}
           />
           {templateError && (
-            <p className="text-[12px] text-[var(--m-danger)]">{templateError}</p>
+            <p role="alert" className="text-ui text-[var(--m-danger)]">{templateError}</p>
           )}
           <div className="flex justify-end gap-2">
             <button
@@ -97,7 +89,7 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
                 closeForm();
                 setTemplateError("");
               }}
-              className="text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
+              className={plainButton}
             >
               {tr("settings.cancel")}
             </button>
@@ -133,7 +125,7 @@ export function TemplatesPage({ templates, onTemplatesChange }: TemplatesPagePro
                 closeForm();
                 setTemplateError("");
               }}
-              className="rounded border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
+              className={mainButton}
             >
               {tr("settings.save")}
             </button>

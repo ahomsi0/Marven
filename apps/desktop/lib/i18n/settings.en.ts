@@ -348,6 +348,7 @@ const settingsEn = {
     claudeCodeReady: "Signed in",
     claudeCodeSignedOut: "Not signed in. Open a terminal, run claude, and sign in.",
     claudeCodeMissing: "Claude Code isn't installed",
+    invalidUrl: "That isn't a web address. It must start with http:// or https://.",
   },
   keys: {
     desktopOnly: "Key storage is only available in the packaged desktop app.",
@@ -361,12 +362,12 @@ const settingsEn = {
     groqStt:
       "<strong>Groq speech-to-text</strong> uses the same Groq API key as chat. Configure it under <accent>Integrations → Model APIs</accent> when Voice recognition is set to Groq Cloud.",
     elevenLabsRequired:
-      "Required when Speech output is set to ElevenLabs in General. Voice ID and model stay on the General page with the other voice controls.",
+      "Needed when Speech output is set to ElevenLabs on the Voice page. The voice ID and model are set there too.",
     elevenLabsSite: "elevenlabs.io — realistic cloud voices",
   },
   connectors: {
     none: "No MCP servers configured.",
-    addServer: "+ Add server",
+    addServer: "Add server",
     namePlaceholder: "Name (e.g. filesystem)",
     commandPlaceholder: "Command (e.g. npx @modelcontextprotocol/server-filesystem ~/)",
     nameRequired: "Name is required",
@@ -378,7 +379,7 @@ const settingsEn = {
     connect: "Connect",
     remove: "Remove {{name}}",
     connectName: "Connect {{name}}",
-    saveConnect: "Save & Connect",
+    saveConnect: "Save and connect",
   },
   browser: {
     default: "Default",
@@ -390,15 +391,15 @@ const settingsEn = {
     openLinksHint: "The browser that opens links from AI responses.",
   },
   shortcuts: {
-    addNew: "Add New Shortcut",
-    newShortcut: "New Shortcut",
+    addNew: "Add shortcut",
+    newShortcut: "New shortcut",
     labelPlaceholder: "Label (optional, e.g. My Dashboard)",
     triggerPlaceholder: "Trigger phrase (e.g. \"open work\")",
     urlPlaceholder: "URL (e.g. https://example.com)",
     add: "Add",
     empty: "No shortcuts yet.",
     emptyHint: "Add your first one above.",
-    edit: "Edit Shortcut",
+    edit: "Edit shortcut",
     labelOptional: "Label (optional)",
     trigger: "Trigger phrase",
     url: "URL",
@@ -470,7 +471,7 @@ const settingsEn = {
   },
   templates: {
     empty: "No templates yet. Add one below.",
-    add: "+ Add template",
+    add: "Add template",
     triggerPlaceholder: "trigger",
     promptPlaceholder: "Prompt text…",
     triggerRequired: "Trigger is required",
@@ -479,8 +480,8 @@ const settingsEn = {
     triggerExists: "Trigger already exists",
   },
   commands: {
-    slash: "Slash Commands",
-    natural: "Natural Language",
+    slash: "Slash commands",
+    natural: "Natural language",
   },
   about: {
     tagline: "AI desktop assistant",

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DiffPanel } from "./DiffPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,6 +46,8 @@ const click = async (el: Element) => { await act(async () => { (el as HTMLElemen
 afterEach(() => { act(() => root?.unmount()); host?.remove(); posts.length = 0; vi.unstubAllGlobals(); });
 
 describe("DiffPanel", () => {
+  beforeAll(() => { Element.prototype.scrollIntoView = () => {}; });
+
   it("shows the last turn as one change with totals", async () => {
     mockFetch();
     undoReply = () => Response.json({ ok: true, restored: 2 });
@@ -78,12 +80,8 @@ describe("DiffPanel", () => {
   it("shows an older turn from its saved snapshot without undo", async () => {
     mockFetch();
     await mount();
-    const select = host!.querySelector("select")!;
-    await act(async () => {
-      select.value = "t1";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await click(host!.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!);
+    await click(document.querySelectorAll<HTMLElement>('[role="option"]')[1]);
     expect(host!.textContent).toContain("Undo the later turns first");
     expect(host!.textContent).toContain("-zero");
     expect(button("Undo turn")).toBeUndefined();

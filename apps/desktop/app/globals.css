@@ -60,6 +60,8 @@
     --m-link: #7cb8ff;
     /* The sidebar, one step behind the page. */
     --m-sidebar: #121212;
+    /* A row in the sidebar under the pointer, or the one that is open. */
+    --m-row: var(--m-surface-2);
     --m-surface-raised: var(--m-surface-2);
     --m-logo: #6aa6f8;
     /* Match markers, selections and scroll bars under the pointer. */
@@ -89,6 +91,7 @@
     --m-violet: #7a3fa8;
     --m-link: #1b5fa0;
     --m-sidebar: #f2f2f2;
+    --m-row: var(--m-surface-3);
     --m-logo: #2f6fd6;
     --m-highlight: 47, 111, 214;
   }
@@ -98,13 +101,13 @@
     color-scheme: dark;
     --m-bg: #282c34;
     --m-surface: #21252b;
-    --m-surface-2: #2c313a;
-    --m-surface-3: #323842;
-    --m-border: #3e4451;
-    --m-border-subtle: #2c313a;
+    --m-surface-2: #313741;
+    --m-surface-3: #39414c;
+    --m-border: #4b5363;
+    --m-border-subtle: #343a45;
     --m-text: #eef1f6;
     --m-text-muted: #bcc5d4;
-    --m-text-faint: #98a2b5;
+    --m-text-faint: #a3adbf;
     --m-accent: #6eb6f0;
     --m-accent-soft: rgba(97, 175, 239, 0.12);
     --m-cloud: #6eb6f0;
@@ -220,22 +223,26 @@
   box-shadow: 0 0 0 1px rgba(var(--m-highlight), 0.7);
 }
 
-/* Buttons that are only an icon (IconButton.tsx) */
-.icon-button {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--m-text-muted);
-  transition: background-color 120ms, color 120ms, transform 80ms;
+/* Buttons that are only an icon (IconButton.tsx). In a layer, so that a class on
+   one button can still change it. */
+@layer components {
+  .icon-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    color: var(--m-text-muted);
+    transition: background-color 120ms, color 120ms, transform 80ms;
+  }
+  .icon-button:hover:not(:disabled) { background: var(--m-surface-2); color: var(--m-text); }
+  .icon-button:active:not(:disabled) { background: var(--m-surface-3); transform: scale(0.92); }
+  .icon-button[aria-pressed="true"],
+  .icon-button[aria-expanded="true"] { background: var(--m-surface-3); color: var(--m-text); }
+  .icon-button:disabled { cursor: not-allowed; opacity: 0.35; }
+  /* On a raised surface (message boxes, menus) the hover needs the next step up. */
+  .on-raised .icon-button:hover:not(:disabled) { background: var(--m-surface-3); }
 }
-.icon-button:hover:not(:disabled) { background: var(--m-surface-2); color: var(--m-text); }
-.icon-button:active:not(:disabled) { background: var(--m-surface-3); transform: scale(0.92); }
-.icon-button[aria-pressed="true"] { background: var(--m-surface-3); color: var(--m-text); }
-.icon-button:disabled { cursor: not-allowed; opacity: 0.35; }
-/* On a raised surface (message boxes, menus) the hover needs the next step up. */
-.on-raised .icon-button:hover:not(:disabled) { background: var(--m-surface-3); }
 
 @keyframes icon-pop { from { transform: scale(0.5); } }
 .icon-pop { animation: icon-pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1); }
@@ -273,21 +280,6 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 .message-in { animation: message-in 0.2s ease-out forwards; }
-
-/* Streaming cursor */
-@keyframes cursor-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0; }
-}
-.streaming-cursor {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  background: var(--m-link);
-  margin-inline-start: 2px;
-  vertical-align: text-bottom;
-  animation: cursor-blink 0.9s ease-in-out infinite;
-}
 
 /* Speaking waveform */
 @keyframes wave-bar {

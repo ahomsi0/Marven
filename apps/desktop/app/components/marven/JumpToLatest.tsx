@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/lib/i18n";
+import { Icon } from "./Icons";
 
 /** Floats over the end of a conversation scrolled up from its newest message. */
 export function JumpToLatest({ show, onClick }: { show: boolean; onClick: () => void }) {
@@ -11,11 +12,9 @@ export function JumpToLatest({ show, onClick }: { show: boolean; onClick: () => 
       <button
         type="button"
         onClick={onClick}
-        className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 text-[12px] text-[var(--m-text)] shadow-lg transition-colors hover:bg-[var(--m-surface-3)]"
+        className="pop-in pointer-events-auto flex items-center gap-1.5 rounded-full border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] py-1.5 pe-3.5 ps-3 text-ui font-medium text-[var(--m-text)] shadow-lg transition-colors hover:bg-[var(--m-surface-3)]"
       >
-        <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m0 0 6-6m-6 6-6-6" />
-        </svg>
+        <Icon name="arrow-down" className="h-3.5 w-3.5 text-[var(--m-text-muted)]" />
         {t("chat.jumpToLatest")}
       </button>
     </div>

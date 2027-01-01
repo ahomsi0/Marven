@@ -75,7 +75,7 @@ describe("terminal themes", () => {
 
   it("keeps the key colors of Marven's own terminal themes", () => {
     expect(MARVEN_THEMES.dark.colors.background).toBe("#181818");
-    expect(MARVEN_THEMES.midnight.colors.background).toBe("#21252b");
+    expect(MARVEN_THEMES.midnight.colors.background).toBe("#282c34");
     expect(MARVEN_THEMES.aurora.colors.cursor).toBe("#f97ef8");
   });
 });

@@ -67,3 +67,12 @@ it("says when an agent is waiting, only from the chat side", () => {
   show("a1", all, true);
   expect(side("Agents").title).toBe("Agents");
 });
+
+it("opens a chat's menu with Enter, without opening the chat", () => {
+  show("c1");
+  const dots = box.querySelector<HTMLButtonElement>('[aria-label$="name c2"]')!;
+  const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  act(() => void dots.dispatchEvent(enter));
+  expect(enter.defaultPrevented).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+});

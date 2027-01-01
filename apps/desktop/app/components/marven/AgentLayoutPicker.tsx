@@ -23,7 +23,7 @@ function Sketch({ layout }: { layout: AgentLayout }) {
     </span>
   );
   return (
-    <span aria-hidden className="flex h-[72px] w-full overflow-hidden rounded-md border border-[var(--m-border)] bg-[var(--m-bg)]">
+    <span aria-hidden className="flex h-[72px] w-full overflow-hidden rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-bg)]">
       {layout === "hybrid" ? <>{code}{chat}</> : <>{chat}{code}</>}
     </span>
   );
@@ -44,15 +44,15 @@ export function AgentLayoutPicker() {
             role="radio"
             aria-checked={active}
             onClick={() => setAgentLayout(id)}
-            className={`flex flex-col gap-2 rounded-lg border p-2.5 text-start transition-colors ${
+            className={`flex flex-col gap-2 rounded-xl border p-2.5 text-start transition-colors duration-150 ${
               active
-                ? "border-[var(--m-accent)]/50 bg-[var(--m-accent)]/[0.08]"
-                : "border-[var(--m-border)] bg-[var(--m-surface)] hover:border-[var(--m-text-faint)]"
+                ? "border-[var(--m-accent)] bg-[var(--m-accent-soft)]"
+                : "border-[var(--m-border-subtle)] bg-[var(--m-surface)] hover:border-[var(--m-border)] hover:bg-[var(--m-surface-2)]"
             }`}
           >
             <Sketch layout={id} />
-            <span className={`text-[13px] font-medium ${active ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>{t(name)}</span>
-            <span className="text-[12px] leading-snug text-[var(--m-text-muted)]">{t(hint)}</span>
+            <span className="text-ui font-medium text-[var(--m-text)]">{t(name)}</span>
+            <span className="text-caption text-[var(--m-text-muted)]">{t(hint)}</span>
           </button>
         );
       })}

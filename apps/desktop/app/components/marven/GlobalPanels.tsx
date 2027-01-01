@@ -12,6 +12,8 @@ import {
   openSettingsPage,
   type SettingsRequest,
 } from "@/lib/settingsNav";
+import { DIALOG_BOX, DIALOG_SHADE, DIALOG_TITLE } from "./AlertDialog";
+import { IconButton } from "./IconButton";
 import { MemoryToast } from "./MemoryToast";
 import { NoticeToast } from "./NoticeToast";
 import { ReportProblemPanel } from "./ReportProblemPanel";
@@ -105,22 +107,15 @@ function FallbackDialog({ request, onClose }: { request: SettingsRequest; onClos
 
   return (
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 m-auto flex max-h-[90vh] w-[min(600px,94vw)] flex-col overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-bg)] shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--m-border-subtle)] px-5 py-3">
-          <h2 className="text-[14px] font-semibold text-[var(--m-text)]">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={tr("settings.close")}
-            className="text-lg leading-none text-[var(--m-text-faint)] hover:text-[var(--m-text)]"
-          >
-            ×
-          </button>
+      <div className={DIALOG_SHADE} onClick={onClose} />
+      <div className={`${DIALOG_BOX} m-auto flex max-h-[90vh] max-w-[min(600px,94vw)] flex-col overflow-hidden`}>
+        <div className="flex shrink-0 items-center justify-between gap-3 pb-2 pe-3.5 ps-5 pt-4">
+          <h2 className={DIALOG_TITLE}>{title}</h2>
+          <IconButton icon="x" label={tr("settings.close")} onClick={onClose} />
         </div>
-        <div className="min-h-0 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 overflow-y-auto px-5 pb-5">
           {request.page === "about" && (
-            <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.report.hint")}</p>
+            <p className="mb-3 text-row text-[var(--m-text-muted)]">{tr("settings.report.hint")}</p>
           )}
           {body}
         </div>

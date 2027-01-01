@@ -6,6 +6,9 @@ import { useKept } from "@/hooks/useKept";
 import { putBack, showUndo } from "@/lib/notices";
 import type { MCPServer } from "@/types";
 import { useT } from "@/lib/i18n";
+import { Icon } from "../Icons";
+import { IconButton } from "../IconButton";
+import { formClass, inputClass, mainButton, plainButton, quietButton } from "./styles";
 
 interface ConnectorsPageProps {
   mcpList: MCPServer[];
@@ -68,107 +71,102 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
   }
 
   return (
-    <div className="space-y-2">
+    <div>
       {mcpList.length === 0 && (
-        <p className="px-1 text-[12px] text-[var(--m-text-faint)]">
-          {tr("settings.connectors.none")}
-        </p>
+        <p className="text-ui text-[var(--m-text-muted)]">{tr("settings.connectors.none")}</p>
       )}
-      {mcpList.map((server) => (
-        <div
-          key={server.id}
-          className="flex items-center gap-2 rounded-md border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2"
-        >
-          <span
-            aria-hidden="true"
-            className={`h-2 w-2 shrink-0 rounded-full ${mcpStatuses[server.id] === "connected" ? "bg-[var(--m-success)]" : "bg-[var(--m-text-faint)]"}`}
-          />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline gap-2">
-              <span className="text-[12px] text-[var(--m-text)]">{server.name}</span>
-              <span role="status" className="text-[12px] text-[var(--m-text-muted)]">
-                {mcpLoading === server.id || mcpStatuses[server.id] === "connecting"
-                  ? tr("settings.connectors.connecting")
-                  : mcpStatuses[server.id] === "connected"
-                  ? tr("settings.connectors.connected")
-                  : tr("settings.connectors.notConnected")}
+      <div className="divide-y divide-[var(--m-border-subtle)]">
+        {mcpList.map((server) => (
+          <div key={server.id} className="flex items-center gap-3 py-2.5">
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 shrink-0 rounded-full ${mcpStatuses[server.id] === "connected" ? "bg-[var(--m-success)]" : "bg-[var(--m-text-faint)]"}`}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2">
+                <span className="truncate text-row text-[var(--m-text)]">{server.name}</span>
+                <span role="status" className="shrink-0 text-caption text-[var(--m-text-muted)]">
+                  {mcpLoading === server.id || mcpStatuses[server.id] === "connecting"
+                    ? tr("settings.connectors.connecting")
+                    : mcpStatuses[server.id] === "connected"
+                    ? tr("settings.connectors.connected")
+                    : tr("settings.connectors.notConnected")}
+                </span>
               </span>
+              <span dir="ltr" className="block truncate font-mono text-caption text-[var(--m-text-muted)]">{server.command}</span>
+              {errors[server.id] && mcpStatuses[server.id] !== "connected" && mcpLoading !== server.id && (
+                <span dir="ltr" className="mt-1 block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-ui text-[var(--m-danger)]">{errors[server.id]}</span>
+              )}
             </span>
-            <span dir="ltr" className="block truncate font-mono text-[12px] text-[var(--m-text-faint)]">{server.command}</span>
-            {errors[server.id] && mcpStatuses[server.id] !== "connected" && mcpLoading !== server.id && (
-              <span dir="ltr" className="mt-1 block max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-[12px] text-[var(--m-danger)]">{errors[server.id]}</span>
+            {!mcpStatuses[server.id] && (
+              <button
+                type="button"
+                disabled={mcpLoading !== null}
+                onClick={() => void reconnect(server)}
+                aria-label={tr("settings.connectors.connectName", { name: server.name })}
+                className={quietButton}
+              >
+                {tr("settings.connectors.connect")}
+              </button>
             )}
-          </span>
-          {!mcpStatuses[server.id] && (
-            <button
-              type="button"
-              disabled={mcpLoading !== null}
-              onClick={() => void reconnect(server)}
-              aria-label={tr("settings.connectors.connectName", { name: server.name })}
-              className="shrink-0 rounded border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-2)] disabled:opacity-50"
-            >
-              {tr("settings.connectors.connect")}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={mcpLoading === server.id}
-            onClick={async () => {
-              setMcpLoading(server.id);
-              try {
-                await fetch("/api/mcp", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "stop", server }),
-                });
-                const index = mcpList.findIndex((s) => s.id === server.id);
-                onMcpListChange((latest) => latest.filter((s) => s.id !== server.id));
-                showUndo(tr("undo.deleted", { name: server.name }), async () => {
-                  onMcpListChange((latest) => putBack(latest, index, server));
-                  if (!server.enabled || server.trusted !== true) return;
-                  // Back in the list either way; the list shows why if it doesn't start.
+            <IconButton
+              icon="trash"
+              label={tr("settings.connectors.remove", { name: server.name })}
+              disabled={mcpLoading === server.id}
+              onClick={async () => {
+                setMcpLoading(server.id);
+                try {
                   await fetch("/api/mcp", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "ensure", server }),
-                  }).catch(() => {});
-                });
-              } finally {
-                setMcpLoading(null);
-              }
-            }}
-            aria-label={tr("settings.connectors.remove", { name: server.name })}
-            className="text-[var(--m-text-faint)] hover:text-[var(--m-danger)] text-[12px] shrink-0 disabled:opacity-30"
-          >
-            ×
-          </button>
-        </div>
-      ))}
+                    body: JSON.stringify({ action: "stop", server }),
+                  });
+                  const index = mcpList.findIndex((s) => s.id === server.id);
+                  onMcpListChange((latest) => latest.filter((s) => s.id !== server.id));
+                  showUndo(tr("undo.deleted", { name: server.name }), async () => {
+                    onMcpListChange((latest) => putBack(latest, index, server));
+                    if (!server.enabled || server.trusted !== true) return;
+                    // Back in the list either way; the list shows why if it doesn't start.
+                    await fetch("/api/mcp", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "ensure", server }),
+                    }).catch(() => {});
+                  });
+                } finally {
+                  setMcpLoading(null);
+                }
+              }}
+            />
+          </div>
+        ))}
+      </div>
 
       {!form ? (
         <button
           type="button"
           onClick={() => setForm({ name: "", command: "" })}
-          className="mt-2 w-full rounded-md border border-dashed border-[var(--m-border)] py-2 text-[12px] text-[var(--m-text-faint)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
+          className={`mt-4 ${quietButton}`}
         >
+          <Icon name="plus" />
           {tr("settings.connectors.addServer")}
         </button>
       ) : (
-        <div className="mt-2 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] p-3 space-y-2">
+        <div className={`mt-4 ${formClass}`}>
           <input
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder={tr("settings.connectors.namePlaceholder")}
-            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className={inputClass}
           />
           <input
             value={form.command}
             onChange={(e) => setForm({ ...form, command: e.target.value })}
             placeholder={tr("settings.connectors.commandPlaceholder")}
-            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-2 py-1.5 text-[12px] font-mono text-[var(--m-text)] outline-none focus:border-[var(--m-text-faint)]"
+            className={`${inputClass} font-mono`}
           />
           {mcpError && (
-            <p className="text-[12px] text-[var(--m-danger)]">{mcpError}</p>
+            <p role="alert" className="text-ui text-[var(--m-danger)]">{mcpError}</p>
           )}
           <div className="flex justify-end gap-2">
             <button
@@ -177,7 +175,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                 closeForm();
                 setMcpError("");
               }}
-              className="text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] px-3 py-1"
+              className={plainButton}
             >
               {tr("settings.cancel")}
             </button>
@@ -217,7 +215,7 @@ export function ConnectorsPage({ mcpList, onMcpListChange }: ConnectorsPageProps
                 setMcpError("");
                 setMcpLoading(null);
               }}
-              className="rounded border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
+              className={mainButton}
             >
               {tr("settings.connectors.saveConnect")}
             </button>

@@ -7,7 +7,8 @@ import { DEFAULT_LOOK, parseLook, type Look } from "@/lib/companion/look";
 import { isMacPlatform } from "@/lib/keybindings";
 import { Dropdown } from "../Dropdown";
 import { AppearanceEditor } from "./AppearanceEditor";
-import { Card, Row, Switch, useTr } from "./primitives";
+import { Group, Row, Switch, useTr } from "../settings/primitives";
+import { choiceClass, fieldHint, inputClass, labelClass, pageClass, quietButton, rowTitle, rowsClass } from "../settings/styles";
 
 type Speed = "slow" | "normal" | "fast";
 type DropMode = "stay" | "dock";
@@ -186,133 +187,137 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
   const dropdownWidth = "w-44";
 
   return (
-    <div className="space-y-5">
-      <Card title={tr("settings.miniMe.cardMini")} hint={tr("settings.miniMe.cardMiniHint")}>
-        <Row id="mini-me-enabled" label={tr("settings.miniMe.enabled")} hint={tr("settings.miniMe.enabledHint")}>
-          <Switch labelledBy="mini-me-enabled" checked={state.miniMeEnabled} onChange={(v) => void save({ miniMeEnabled: v })} />
-        </Row>
-        {state.miniMeEnabled && needsRestart && (
-          <div role="status" className="flex items-center justify-between gap-3">
-            <p className="text-[12px] leading-snug text-[var(--m-warn)]">{tr("settings.miniMe.linuxRestart")}</p>
-            {electron.relaunchForMiniMe && (
-              <button
-                type="button"
-                disabled={restarting}
-                onClick={() => void restartNow()}
-                className="shrink-0 rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)] disabled:opacity-50"
-              >
-                {tr("settings.miniMe.linuxRestartNow")}
-              </button>
-            )}
+    <div className={pageClass}>
+      <Group title={tr("settings.miniMe.cardMini")} hint={tr("settings.miniMe.cardMiniHint")}>
+        <div className={rowsClass}>
+          <Row id="mini-me-enabled" label={tr("settings.miniMe.enabled")} hint={tr("settings.miniMe.enabledHint")}>
+            <Switch labelledBy="mini-me-enabled" checked={state.miniMeEnabled} onChange={(v) => void save({ miniMeEnabled: v })} />
+          </Row>
+          {state.miniMeEnabled && needsRestart && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+              <p className="min-w-0 flex-1 basis-[200px] text-ui text-[var(--m-warn)]">{tr("settings.miniMe.linuxRestart")}</p>
+              {electron.relaunchForMiniMe && (
+                <button
+                  type="button"
+                  disabled={restarting}
+                  onClick={() => void restartNow()}
+                  className={quietButton}
+                >
+                  {tr("settings.miniMe.linuxRestartNow")}
+                </button>
+              )}
+            </div>
+          )}
+          {state.miniMeEnabled && xwaylandFailed && (
+            <p role="status" className="text-ui text-[var(--m-warn)]">
+              {tr("settings.miniMe.linuxXWaylandFailed")}
+            </p>
+          )}
+          <div>
+            <label htmlFor="mini-me-hotkey" className={`mb-1.5 block ${rowTitle}`}>
+              {tr("settings.miniMe.hotkey")}
+            </label>
+            <input
+              id="mini-me-hotkey"
+              value={hotkeyDraft}
+              spellCheck={false}
+              onChange={(e) => setHotkeyDraft(e.target.value)}
+              onKeyDown={(e) => {
+                const el = e.currentTarget;
+                if (e.key === "Enter") el.blur();
+                else if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setHotkeyDraft(state.miniMeHotkey);
+                  // Revert first, then blur: the draft now equals the stored value, so blur saves nothing.
+                  requestAnimationFrame(() => el.blur());
+                }
+              }}
+              onBlur={() => {
+                const next = hotkeyDraft.trim();
+                if (next && next !== state.miniMeHotkey) void save({ miniMeHotkey: next });
+                else setHotkeyDraft(state.miniMeHotkey);
+              }}
+              className={`${inputClass} font-mono`}
+            />
+            <p className={hotkeyProblem ? "mt-1.5 text-caption text-[var(--m-danger)]" : fieldHint}>
+              {hotkeyProblem === "reserved"
+                ? tr("settings.miniMe.hotkeyReserved", { shortcut: isMacPlatform() ? "⌘⇧M" : "Ctrl+Shift+M" })
+                : hotkeyProblem
+                  ? tr("settings.miniMe.hotkeyUnavailable")
+                  : tr("settings.miniMe.hotkeyHint")}
+            </p>
           </div>
-        )}
-        {state.miniMeEnabled && xwaylandFailed && (
-          <p role="status" className="text-[12px] leading-snug text-[var(--m-warn)]">
-            {tr("settings.miniMe.linuxXWaylandFailed")}
-          </p>
-        )}
-        <div>
-          <label htmlFor="mini-me-hotkey" className="text-[12px] text-[var(--m-text)]">
-            {tr("settings.miniMe.hotkey")}
-          </label>
-          <input
-            id="mini-me-hotkey"
-            value={hotkeyDraft}
-            spellCheck={false}
-            onChange={(e) => setHotkeyDraft(e.target.value)}
-            onKeyDown={(e) => {
-              const el = e.currentTarget;
-              if (e.key === "Enter") el.blur();
-              else if (e.key === "Escape") {
-                e.stopPropagation();
-                setHotkeyDraft(state.miniMeHotkey);
-                // Revert first, then blur: the draft now equals the stored value, so blur saves nothing.
-                requestAnimationFrame(() => el.blur());
-              }
-            }}
-            onBlur={() => {
-              const next = hotkeyDraft.trim();
-              if (next && next !== state.miniMeHotkey) void save({ miniMeHotkey: next });
-              else setHotkeyDraft(state.miniMeHotkey);
-            }}
-            className="mt-1 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] focus-visible:border-[var(--m-accent)]/60 focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)]"
-          />
-          <p className={`mt-1 text-[12px] ${hotkeyProblem ? "text-[var(--m-danger)]" : "text-[var(--m-text-faint)]"}`}>
-            {hotkeyProblem === "reserved"
-              ? tr("settings.miniMe.hotkeyReserved", { shortcut: isMacPlatform() ? "⌘⇧M" : "Ctrl+Shift+M" })
-              : hotkeyProblem
-                ? tr("settings.miniMe.hotkeyUnavailable")
-                : tr("settings.miniMe.hotkeyHint")}
-          </p>
+          <Row id="mini-me-wake" label={tr("settings.miniMe.wake")} hint={tr("settings.miniMe.wakeHint")}>
+            <Switch labelledBy="mini-me-wake" checked={state.miniMeWakeWord} onChange={(v) => void save({ miniMeWakeWord: v })} />
+          </Row>
+          <Row id="mini-me-speak" label={tr("settings.miniMe.speak")} hint={tr("settings.miniMe.speakHint")}>
+            <Switch labelledBy="mini-me-speak" checked={state.miniMeSpeak} onChange={(v) => void save({ miniMeSpeak: v })} />
+          </Row>
         </div>
-        <Row id="mini-me-wake" label={tr("settings.miniMe.wake")} hint={tr("settings.miniMe.wakeHint")}>
-          <Switch labelledBy="mini-me-wake" checked={state.miniMeWakeWord} onChange={(v) => void save({ miniMeWakeWord: v })} />
-        </Row>
-        <Row id="mini-me-speak" label={tr("settings.miniMe.speak")} hint={tr("settings.miniMe.speakHint")}>
-          <Switch labelledBy="mini-me-speak" checked={state.miniMeSpeak} onChange={(v) => void save({ miniMeSpeak: v })} />
-        </Row>
-      </Card>
+      </Group>
 
-      <Card title={tr("settings.miniMe.cardBehaviour")} hint={tr("settings.miniMe.cardBehaviourHint")}>
-        <Row id="mini-me-activity" label={tr("settings.miniMe.activity")}>
-          <Dropdown<Activity>
-            aria-labelledby="mini-me-activity"
-            value={state.miniMeActivity}
-            onChange={(v) => void save({ miniMeActivity: v })}
-            options={ACTIVITIES.map((v) => ({
-              value: v,
-              label: tr(`settings.miniMe.${ACTIVITY_KEYS[v]}`),
-            }))}
-            className={dropdownWidth}
-          />
-        </Row>
-        <Row id="mini-me-speed" label={tr("settings.miniMe.speed")}>
-          <Dropdown<Speed>
-            aria-labelledby="mini-me-speed"
-            value={state.miniMeSpeed}
-            onChange={(v) => void save({ miniMeSpeed: v })}
-            options={[
-              { value: "slow", label: tr("settings.miniMe.speedSlow") },
-              { value: "normal", label: tr("settings.miniMe.speedNormal") },
-              { value: "fast", label: tr("settings.miniMe.speedFast") },
-            ]}
-            className={dropdownWidth}
-          />
-        </Row>
-        <Row id="mini-me-drop" label={tr("settings.miniMe.drop")} hint={tr("settings.miniMe.dropHint")}>
-          <Dropdown<DropMode>
-            aria-labelledby="mini-me-drop"
-            value={state.miniMeDrop}
-            onChange={(v) => void save({ miniMeDrop: v })}
-            options={[
-              { value: "stay", label: tr("settings.miniMe.dropStay") },
-              { value: "dock", label: tr("settings.miniMe.dropDock") },
-            ]}
-            className={dropdownWidth}
-          />
-        </Row>
-        <Row id="mini-me-size" label={tr("settings.miniMe.size")}>
-          <Dropdown
-            aria-labelledby="mini-me-size"
-            value={String(state.miniMeScale)}
-            onChange={(v) => void save({ miniMeScale: Number(v) })}
-            options={SCALES.map((s) => ({ value: String(s), label: `${s}×` }))}
-            className={dropdownWidth}
-          />
-        </Row>
-        <Row id="mini-me-sleep" label={tr("settings.miniMe.sleep")}>
-          <Dropdown
-            aria-labelledby="mini-me-sleep"
-            value={String(state.miniMeSleepMinutes)}
-            onChange={(v) => void save({ miniMeSleepMinutes: Number(v) })}
-            options={SLEEP_MINUTES.map((m) => ({ value: String(m), label: tr(`settings.miniMe.sleepOptions.m${m}`) }))}
-            className={dropdownWidth}
-          />
-        </Row>
-      </Card>
+      <Group title={tr("settings.miniMe.cardBehaviour")} hint={tr("settings.miniMe.cardBehaviourHint")}>
+        <div className={rowsClass}>
+          <Row id="mini-me-activity" label={tr("settings.miniMe.activity")}>
+            <Dropdown<Activity>
+              aria-labelledby="mini-me-activity"
+              value={state.miniMeActivity}
+              onChange={(v) => void save({ miniMeActivity: v })}
+              options={ACTIVITIES.map((v) => ({
+                value: v,
+                label: tr(`settings.miniMe.${ACTIVITY_KEYS[v]}`),
+              }))}
+              className={dropdownWidth}
+            />
+          </Row>
+          <Row id="mini-me-speed" label={tr("settings.miniMe.speed")}>
+            <Dropdown<Speed>
+              aria-labelledby="mini-me-speed"
+              value={state.miniMeSpeed}
+              onChange={(v) => void save({ miniMeSpeed: v })}
+              options={[
+                { value: "slow", label: tr("settings.miniMe.speedSlow") },
+                { value: "normal", label: tr("settings.miniMe.speedNormal") },
+                { value: "fast", label: tr("settings.miniMe.speedFast") },
+              ]}
+              className={dropdownWidth}
+            />
+          </Row>
+          <Row id="mini-me-drop" label={tr("settings.miniMe.drop")} hint={tr("settings.miniMe.dropHint")}>
+            <Dropdown<DropMode>
+              aria-labelledby="mini-me-drop"
+              value={state.miniMeDrop}
+              onChange={(v) => void save({ miniMeDrop: v })}
+              options={[
+                { value: "stay", label: tr("settings.miniMe.dropStay") },
+                { value: "dock", label: tr("settings.miniMe.dropDock") },
+              ]}
+              className={dropdownWidth}
+            />
+          </Row>
+          <Row id="mini-me-size" label={tr("settings.miniMe.size")}>
+            <Dropdown
+              aria-labelledby="mini-me-size"
+              value={String(state.miniMeScale)}
+              onChange={(v) => void save({ miniMeScale: Number(v) })}
+              options={SCALES.map((s) => ({ value: String(s), label: `${s}×` }))}
+              className={dropdownWidth}
+            />
+          </Row>
+          <Row id="mini-me-sleep" label={tr("settings.miniMe.sleep")}>
+            <Dropdown
+              aria-labelledby="mini-me-sleep"
+              value={String(state.miniMeSleepMinutes)}
+              onChange={(v) => void save({ miniMeSleepMinutes: Number(v) })}
+              options={SLEEP_MINUTES.map((m) => ({ value: String(m), label: tr(`settings.miniMe.sleepOptions.m${m}`) }))}
+              className={dropdownWidth}
+            />
+          </Row>
+        </div>
+      </Group>
 
-      <Card title={tr("settings.miniMe.cardPersonality")} hint={tr("settings.miniMe.cardPersonalityHint")}>
-        <div role="radiogroup" aria-label={tr("settings.miniMe.cardPersonality")} className="grid gap-2 sm:grid-cols-3">
+      <Group title={tr("settings.miniMe.cardPersonality")} hint={tr("settings.miniMe.cardPersonalityHint")}>
+        <div role="radiogroup" aria-label={tr("settings.miniMe.cardPersonality")} className="grid gap-3 @md:grid-cols-3">
           {PERSONALITIES.map((p) => {
             const selected = state.miniMePersonality === p;
             const key = PERSONALITY_KEYS[p];
@@ -323,27 +328,19 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
                 role="radio"
                 aria-checked={selected}
                 onClick={() => void save({ miniMePersonality: p })}
-                className={`rounded-lg border px-3 py-2.5 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)] ${
-                  selected
-                    ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/10"
-                    : "border-[var(--m-border)] hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)]"
-                }`}
+                className={`px-3.5 py-3 ${choiceClass(selected)}`}
               >
-                <span className={`block text-[12px] font-medium ${selected ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}>
-                  {tr(`settings.miniMe.${key}`)}
-                </span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-[var(--m-text-faint)]">
-                  {tr(`settings.miniMe.${key}Hint`)}
-                </span>
+                <span className="block text-row font-medium text-[var(--m-text)]">{tr(`settings.miniMe.${key}`)}</span>
+                <span className="mt-0.5 block text-caption text-[var(--m-text-muted)]">{tr(`settings.miniMe.${key}Hint`)}</span>
               </button>
             );
           })}
         </div>
-      </Card>
+      </Group>
 
-      <Card title={tr("settings.miniMe.cardProjects")} hint={tr("settings.miniMe.cardProjectsHint")}>
+      <Group title={tr("settings.miniMe.cardProjects")} hint={tr("settings.miniMe.cardProjectsHint")}>
         <div>
-          <label htmlFor="mini-me-projects-dir" className="text-[12px] text-[var(--m-text)]">
+          <label htmlFor="mini-me-projects-dir" className={labelClass}>
             {tr("settings.miniMe.projectsDir")}
           </label>
           <input
@@ -366,15 +363,15 @@ export function MiniMeSettingsPage({ electron }: { electron: Electron }) {
               if (next && next !== state.miniMeProjectsDir) void save({ miniMeProjectsDir: next });
               else setProjectsDraft(state.miniMeProjectsDir);
             }}
-            className="mt-1 w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] focus-visible:border-[var(--m-accent)]/60 focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)]"
+            className={`${inputClass} font-mono`}
           />
-          <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.miniMe.projectsDirHint")}</p>
+          <p className={fieldHint}>{tr("settings.miniMe.projectsDirHint")}</p>
         </div>
-      </Card>
+      </Group>
 
-      <Card title={tr("settings.miniMe.cardAppearance")} hint={tr("settings.miniMe.cardAppearanceHint")}>
+      <Group title={tr("settings.miniMe.cardAppearance")} hint={tr("settings.miniMe.cardAppearanceHint")}>
         <AppearanceEditor look={look} onChange={changeLook} />
-      </Card>
+      </Group>
     </div>
   );
 }

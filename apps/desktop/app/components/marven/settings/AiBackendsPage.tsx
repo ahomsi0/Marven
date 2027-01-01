@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { BoltIcon, SparkleIcon, CubeIcon, CloudIcon, HexagonIcon } from "../Icons";
+import { useEffect, useState, type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from "react";
+import { Icon, type IconName } from "../Icons";
 import { useT } from "@/lib/i18n";
+import { Group, Switch } from "./primitives";
+import { inputClass, pageClass, rowTitle, rowsClass } from "./styles";
 import type { ProviderId } from "./types";
 
 interface AiBackendsPageProps {
@@ -16,6 +18,32 @@ interface AiBackendsPageProps {
   persistedLmStudioUrlRef: MutableRefObject<string>;
   persistedLlamaServerUrlRef: MutableRefObject<string>;
   saveBackendSettings: (patch: Record<string, unknown>) => Promise<void>;
+}
+
+/** One provider: what it is, how it's doing, and whether Marven may use it. */
+function Provider({ icon, name, status, checked, onChange, children }: {
+  icon: IconName;
+  name: string;
+  status?: ReactNode;
+  checked: boolean;
+  onChange: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--m-surface-2)] text-[var(--m-text-muted)]">
+          <Icon name={icon} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className={rowTitle}>{name}</div>
+          {status && <div className="text-caption text-[var(--m-text-muted)]">{status}</div>}
+        </div>
+        <Switch label={name} checked={checked} onChange={onChange} />
+      </div>
+      {children && <div className="mt-2 ps-11">{children}</div>}
+    </div>
+  );
 }
 
 export function AiBackendsPage({
@@ -33,7 +61,8 @@ export function AiBackendsPage({
   const [backendStatus, setBackendStatus] = useState<Record<string, "live" | "down" | "checking">>({
     ollama: "checking", lmstudio: "checking", llamaserver: "checking",
   });
-  const [urlError, setUrlError] = useState<string | null>(null);
+  // The server whose URL was refused.
+  const [urlError, setUrlError] = useState<ProviderId | null>(null);
   // Claude Code: checked only while it's turned on, since the check runs `claude auth status`.
   const [claudeCodeState, setClaudeCodeState] = useState<"checking" | "ready" | "signedOut" | "missing">("checking");
   useEffect(() => {
@@ -79,142 +108,72 @@ export function AiBackendsPage({
     return () => controller.abort();
   }, []);
 
+  const toggle = (id: ProviderId) => {
+    const next = { ...enabledProviders, [id]: !enabledProviders[id] };
+    setEnabledProviders(next);
+    void saveBackendSettings({ enabledProviders: next });
+  };
+
   return (
-    <div className="flex flex-col gap-0">
-      {/* Cloud providers */}
-      <div className="mb-2 px-1 pt-1">
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--m-cloud-soft)] px-2 py-0.5 text-[12px] font-bold uppercase tracking-widest text-[var(--m-cloud)]">
-          <CloudIcon className="h-3 w-3" />
-          {tr("settings.backends.cloud")}
-        </span>
-      </div>
-      {([
-        { id: "groq",       label: "Groq",       icon: <BoltIcon className="h-4 w-4" />,    models: 5, badge: "cloud" },
-        { id: "openai",     label: "OpenAI",     icon: <span className="text-base">◈</span>, models: 4, badge: "cloud" },
-        { id: "anthropic",  label: "Anthropic",  icon: <SparkleIcon className="h-4 w-4" />, models: 3, badge: "cloud" },
-        { id: "nim",        label: "NIM",        icon: <span className="text-base">◈</span>, models: 5, badge: "cloud" },
-        { id: "openrouter", label: "OpenRouter", icon: <span className="text-base">◉</span>, models: 5, badge: "cloud" },
-      ] as const).map(({ id, label, icon, models, badge }) => (
-        <div
-          key={id}
-          className="flex items-center gap-3 border-b border-[var(--m-border-subtle)] py-2.5"
-        >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--m-surface-raised)] text-base">
-            {icon}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[12px] font-semibold text-[var(--m-text)]">{label}</span>
-              <span className="rounded px-1.5 py-px text-[12px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
-                {tr(`settings.backends.${badge}`)}
-              </span>
-            </div>
-            <div className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.backends.models", { count: models })}</div>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const next = { ...enabledProviders, [id]: !enabledProviders[id] };
-              setEnabledProviders(next);
-              await saveBackendSettings({ enabledProviders: next });
-            }}
-            className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
-              enabledProviders[id] ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-            }`}
-            role="switch"
-            aria-checked={enabledProviders[id]}
-            aria-label={label}
-          >
-            <span
-              className={`absolute top-[2px] h-[13px] w-[13px] rounded-full bg-white transition-all ${
-                enabledProviders[id] ? "start-[17px]" : "start-[2px]"
-              }`}
+    <div className={pageClass}>
+      <Group title={tr("settings.backends.cloud")}>
+        <div className={rowsClass}>
+          {([
+            { id: "groq", label: "Groq", icon: "lightning-fill", models: 5 },
+            { id: "openai", label: "OpenAI", icon: "chat-circle", models: 4 },
+            { id: "anthropic", label: "Anthropic", icon: "sparkle-fill", models: 3 },
+            { id: "nim", label: "NIM", icon: "cpu", models: 5 },
+            { id: "openrouter", label: "OpenRouter", icon: "tree-structure", models: 5 },
+          ] as const).map(({ id, label, icon, models }) => (
+            <Provider
+              key={id}
+              icon={icon}
+              name={label}
+              status={tr("settings.backends.models", { count: models })}
+              checked={enabledProviders[id]}
+              onChange={() => toggle(id)}
             />
-          </button>
-        </div>
-      ))}
+          ))}
 
-      {/* The user's own Claude Code (opt-in) */}
-      <div className="flex flex-col gap-1 border-b border-[var(--m-border-subtle)] py-2.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--m-surface-raised)] text-base">
-            <SparkleIcon className="h-4 w-4" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[12px] font-semibold text-[var(--m-text)]">{tr("settings.backends.claudeCode")}</span>
-              <span className="rounded px-1.5 py-px text-[12px] font-bold uppercase tracking-widest bg-[var(--m-cloud-soft)] text-[var(--m-cloud)]">
-                {tr("settings.backends.cloud")}
-              </span>
-            </div>
-            {enabledProviders.claudecode && (
-              <div className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-                {claudeCodeState === "checking"
-                  ? tr("settings.backends.checking")
-                  : claudeCodeState === "ready"
-                    ? tr("settings.backends.claudeCodeReady")
-                    : claudeCodeState === "missing"
-                      ? tr("settings.backends.claudeCodeMissing")
-                      : tr("settings.backends.claudeCodeSignedOut")}
-              </div>
+          {/* The user's own Claude Code (opt-in) */}
+          <Provider
+            icon="code"
+            name={tr("settings.backends.claudeCode")}
+            status={enabledProviders.claudecode && (
+              claudeCodeState === "checking"
+                ? tr("settings.backends.checking")
+                : claudeCodeState === "ready"
+                  ? tr("settings.backends.claudeCodeReady")
+                  : claudeCodeState === "missing"
+                    ? tr("settings.backends.claudeCodeMissing")
+                    : tr("settings.backends.claudeCodeSignedOut")
             )}
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const next = { ...enabledProviders, claudecode: !enabledProviders.claudecode };
-              setEnabledProviders(next);
-              await saveBackendSettings({ enabledProviders: next });
-            }}
-            className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
-              enabledProviders.claudecode ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-            }`}
-            aria-label={enabledProviders.claudecode ? "Disable Claude Code" : "Enable Claude Code"}
+            checked={enabledProviders.claudecode}
+            onChange={() => toggle("claudecode")}
           >
-            <span
-              className={`absolute top-[2px] h-[13px] w-[13px] rounded-full bg-white transition-all ${
-                enabledProviders.claudecode ? "start-[17px]" : "start-[2px]"
-              }`}
-            />
-          </button>
+            <p className="text-ui text-[var(--m-text-muted)]">{tr("settings.backends.claudeCodeHint")}</p>
+          </Provider>
         </div>
-        <p className="ps-11 text-[12px] leading-snug text-[var(--m-text-faint)]">{tr("settings.backends.claudeCodeHint")}</p>
-      </div>
+      </Group>
 
-      {/* Local backends */}
-      <div className="mb-2 mt-5 px-1">
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--m-local-soft)] px-2 py-0.5 text-[12px] font-bold uppercase tracking-widest text-[var(--m-local)]">
-          <HexagonIcon className="h-3 w-3" />
-          {tr("settings.backends.local")}
-        </span>
-      </div>
-      {([
-        { id: "ollama",      label: "Ollama",       icon: <CubeIcon className="h-4 w-4" />,    badge: "local", hasUrl: false },
-        { id: "lmstudio",    label: "LM Studio",    icon: <span className="text-base">◉</span>, badge: "local", hasUrl: true  },
-        { id: "llamaserver", label: "llama-server", icon: <span className="text-base">⬡</span>, badge: "local", hasUrl: true  },
-      ] as const).map(({ id, label, icon, badge, hasUrl }) => (
-        <div
-          key={id}
-          className="flex flex-col border-b border-[var(--m-border-subtle)] py-2.5 gap-1.5"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--m-surface-raised)] text-base">
-              {icon}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[12px] font-semibold text-[var(--m-text)]">{label}</span>
-                <span className="rounded px-1.5 py-px text-[12px] font-bold uppercase tracking-widest bg-[var(--m-local-soft)] text-[var(--m-local)]">
-                  {tr(`settings.backends.${badge}`)}
-                </span>
-              </div>
-              {backendStatus[id] && (
-                <div className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-[var(--m-text-faint)]">
+      <Group title={tr("settings.backends.local")}>
+        <div className={rowsClass}>
+          {([
+            { id: "ollama", label: "Ollama", icon: "cube", hasUrl: false },
+            { id: "lmstudio", label: "LM Studio", icon: "app-window", hasUrl: true },
+            { id: "llamaserver", label: "llama-server", icon: "hard-drives", hasUrl: true },
+          ] as const).map(({ id, label, icon, hasUrl }) => (
+            <Provider
+              key={id}
+              icon={icon}
+              name={label}
+              status={
+                <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden
                     className={`h-1.5 w-1.5 rounded-full ${
                       backendStatus[id] === "live"
-                        ? "bg-[var(--m-local)]"
+                        ? "bg-[var(--m-success)]"
                         : backendStatus[id] === "checking"
                           ? "animate-pulse bg-[var(--m-text-faint)]"
                           : "border border-[var(--m-text-faint)]"
@@ -225,66 +184,49 @@ export function AiBackendsPage({
                     : backendStatus[id] === "checking"
                       ? tr("settings.backends.checking")
                       : tr("settings.backends.notRunning")}
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                const next = { ...enabledProviders, [id]: !enabledProviders[id] };
-                setEnabledProviders(next);
-                await saveBackendSettings({ enabledProviders: next });
-              }}
-              className={`relative h-[17px] w-[32px] shrink-0 rounded-full transition-colors ${
-                enabledProviders[id] ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-              }`}
-              role="switch"
-            aria-checked={enabledProviders[id]}
-            aria-label={label}
+                </span>
+              }
+              checked={enabledProviders[id]}
+              onChange={() => toggle(id)}
             >
-              <span
-                className={`absolute top-[2px] h-[13px] w-[13px] rounded-full bg-white transition-all ${
-                  enabledProviders[id] ? "start-[17px]" : "start-[2px]"
-                }`}
-              />
-            </button>
-          </div>
-          {hasUrl && (
-            <>
-              <input
-                type="text"
-                dir="ltr"
-                aria-label={`${label} URL`}
-                value={id === "lmstudio" ? lmStudioUrl : llamaServerUrl}
-                onChange={(e) => {
-                  if (id === "lmstudio") setLmStudioUrl(e.target.value);
-                  else setLlamaServerUrl(e.target.value);
-                }}
-                onBlur={async (e) => {
-                  const val = e.target.value.trim();
-                  try {
-                    new URL(val);
-                    setUrlError(null);
-                    const key = id === "lmstudio" ? "lmStudioUrl" : "llamaServerUrl";
-                    await saveBackendSettings({ [key]: val });
-                    if (id === "lmstudio") persistedLmStudioUrlRef.current = val;
-                    else persistedLlamaServerUrlRef.current = val;
-                  } catch {
-                    setUrlError("Invalid URL — must start with http:// or https://");
-                    if (id === "lmstudio") setLmStudioUrl(persistedLmStudioUrlRef.current);
-                    else setLlamaServerUrl(persistedLlamaServerUrlRef.current);
-                  }
-                }}
-                className="ms-11 rounded border border-[var(--m-border)] bg-[var(--m-surface-raised)] px-2 py-1 font-mono text-[12px] text-[var(--m-text-muted)] focus:outline-none focus:border-[var(--m-accent)]"
-                spellCheck={false}
-              />
-              {urlError && (
-                <p className="ms-11 mt-0.5 text-[12px] text-[var(--m-danger)]">{urlError}</p>
+              {hasUrl && (
+                <>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    aria-label={`${label} URL`}
+                    value={id === "lmstudio" ? lmStudioUrl : llamaServerUrl}
+                    onChange={(e) => {
+                      if (id === "lmstudio") setLmStudioUrl(e.target.value);
+                      else setLlamaServerUrl(e.target.value);
+                    }}
+                    onBlur={async (e) => {
+                      const val = e.target.value.trim();
+                      try {
+                        new URL(val);
+                        setUrlError(null);
+                        const key = id === "lmstudio" ? "lmStudioUrl" : "llamaServerUrl";
+                        await saveBackendSettings({ [key]: val });
+                        if (id === "lmstudio") persistedLmStudioUrlRef.current = val;
+                        else persistedLlamaServerUrlRef.current = val;
+                      } catch {
+                        setUrlError(id);
+                        if (id === "lmstudio") setLmStudioUrl(persistedLmStudioUrlRef.current);
+                        else setLlamaServerUrl(persistedLlamaServerUrlRef.current);
+                      }
+                    }}
+                    className={`${inputClass} font-mono`}
+                    spellCheck={false}
+                  />
+                  {urlError === id && (
+                    <p role="alert" className="mt-1.5 text-caption text-[var(--m-danger)]">{tr("settings.backends.invalidUrl")}</p>
+                  )}
+                </>
               )}
-            </>
-          )}
+            </Provider>
+          ))}
         </div>
-      ))}
+      </Group>
     </div>
   );
 }

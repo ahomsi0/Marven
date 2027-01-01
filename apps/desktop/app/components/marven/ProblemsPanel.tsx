@@ -1,6 +1,8 @@
 "use client";
 
 import type { EditorProblem } from "@/types";
+import { useT } from "@/lib/i18n";
+import { Icon } from "./Icons";
 
 interface ProblemsPanelProps {
   problems: EditorProblem[];
@@ -8,41 +10,41 @@ interface ProblemsPanelProps {
 }
 
 export function ProblemsPanel({ problems, onSelect }: ProblemsPanelProps) {
+  const { t } = useT();
   if (problems.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center px-4 py-6 font-mono text-[12px] text-[var(--m-text-faint)]">
-        No problems — LSP diagnostics appear here when a language server is active.
+      <div className="flex h-full items-center justify-center px-4 py-6 text-center text-ui text-[var(--m-text-muted)]">
+        {t("panels.editor.noProblems")}
       </div>
     );
   }
 
   return (
     <div className="marven-scroll h-full min-h-0 overflow-y-auto">
-      <ul className="divide-y divide-[var(--m-border-subtle)] font-mono text-[12px]">
+      <ul className="p-1">
         {problems.map((p, i) => (
           <li key={`${p.path}:${p.line}:${p.column}:${i}`}>
             <button
               type="button"
               onClick={() => onSelect(p.path, p.line, p.column)}
-              className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left transition-colors hover:bg-[var(--m-surface-2)]"
+              className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-start text-ui transition-colors hover:bg-[var(--m-surface-2)]"
             >
-              <span className="flex w-full items-center gap-2">
-                <span
-                  className={
-                    p.severity === "error"
-                      ? "text-[var(--m-danger)]"
-                      : p.severity === "warning"
-                        ? "text-[var(--m-accent)]"
-                        : "text-[var(--m-text-muted)]"
-                  }
-                >
-                  {p.severity === "error" ? "●" : p.severity === "warning" ? "◆" : "○"}
-                </span>
-                <span className="truncate text-[var(--m-text-muted)]">
+              <Icon
+                name={p.severity === "error" ? "x-circle" : p.severity === "warning" ? "warning" : "info"}
+                className={`mt-px ${
+                  p.severity === "error"
+                    ? "text-[var(--m-danger)]"
+                    : p.severity === "warning"
+                      ? "text-[var(--m-warn)]"
+                      : "text-[var(--m-text-muted)]"
+                }`}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-[var(--m-text)]">{p.message}</span>
+                <span dir="ltr" className="block truncate font-mono text-caption text-[var(--m-text-faint)] rtl:text-right">
                   {p.path}:{p.line + 1}:{p.column + 1}
                 </span>
               </span>
-              <span className="pl-5 text-[var(--m-text)]">{p.message}</span>
             </button>
           </li>
         ))}

@@ -1,6 +1,7 @@
 "use client";
 
-import { GlobeIcon } from "../Icons";
+import { Icon } from "../Icons";
+import { quietButton } from "../settings/styles";
 import { useT } from "@/lib/i18n";
 import type { BrowserError } from "@/lib/inAppBrowser";
 
@@ -16,16 +17,16 @@ export function ErrorState({ error, onRetry }: { error: BrowserError; onRetry: (
 
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-      <GlobeIcon className="h-8 w-8 text-[var(--m-text-faint)]" />
-      <p className="text-[14px] font-medium text-[var(--m-text)]">{title}</p>
-      <p dir="ltr" className="max-w-[320px] break-words font-mono text-[12px] text-[var(--m-text-faint)]">
+      <Icon name={error.kind === "unreachable" ? "globe" : "warning"} className="h-7 w-7 text-[var(--m-text-faint)]" />
+      <p className="text-title font-semibold text-[var(--m-text)]">{title}</p>
+      <p dir="ltr" className="max-w-[320px] break-words font-mono text-caption text-[var(--m-text-muted)]">
         {error.description}
       </p>
       {error.kind !== "certificate" && (
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-md border border-[var(--m-border)] px-3 py-1 text-[12px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)]"
+          className={quietButton}
         >
           {error.kind === "crashed" ? t("browser.reload") : t("browser.retry")}
         </button>

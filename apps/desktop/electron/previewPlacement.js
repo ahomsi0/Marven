@@ -3,9 +3,9 @@
 // with room, and the same side as before while it still fits, so it doesn't
 // flip as he walks. Pure, so it can be unit-tested.
 
+const { BUBBLE_SPACE } = require('./companionPlacement');
+
 const PREVIEW_SIZE = { width: 420, height: 300 };
-/** Room above the sprite for the speech bubble (BUBBLE_SPACE in companionPlacement.js). */
-const BUBBLE_SPACE = 184;
 const GAP = 8;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

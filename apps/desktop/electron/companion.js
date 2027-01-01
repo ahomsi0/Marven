@@ -43,7 +43,7 @@ const os = require('os');
 const path = require('path');
 const placement = require('./companionPlacement');
 const shape = require('./companionShape');
-const { isReservedHotkey, projectFolderInside, listProjectFolders, isLoopbackHttpUrl, DEFAULT_PROJECTS_DIR } = require('./companionGuards');
+const { isReservedHotkey, sanitizeAgentWaiting, projectFolderInside, listProjectFolders, isLoopbackHttpUrl, DEFAULT_PROJECTS_DIR } = require('./companionGuards');
 const projectServer = require('./projectServer');
 const { createPreviewWindow } = require('./previewWindow');
 
@@ -79,7 +79,7 @@ const sameSize = (a, b) => a.width === b.width && a.height === b.height;
 /**
  * @param {{
  *   appPort: number,
- *   savePosition: (position: { x: number, y: number, displayId: number }) => void,
+ *   savePosition: (position: { x: number, y: number, height: number, displayId: number }) => void,
  *   isQuitting?: () => boolean,
  *   onStatusChange?: (status: { visible: boolean, hotkeyOk: boolean, hotkeyReason: 'reserved' | 'taken' | null, unavailable: boolean, wakeWord: boolean, needsRestartForLinux: boolean, xwaylandFailed: boolean }) => void,
  *   nativeWayland?: boolean,
@@ -111,14 +111,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
   let appliedShape = null;
   const url = `http://localhost:${appPort}/companion`;
   // The preview panel is attached to this window: it follows it and hides with it.
-  const preview = createPreviewWindow({
-    appPort,
-    companionWindow: () => win,
-    // So the bubble knows it may fade again.
-    onClosed: () => {
-      if (alive()) win.webContents.send('companion:preview-closed');
-    },
-  });
+  const preview = createPreviewWindow({ appPort, companionWindow: () => win });
 
   const alive = () => !!win && !win.isDestroyed();
   // Linux, native Wayland, Mini Me turned on: no window until Marven restarts under XWayland.
@@ -167,6 +160,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
       walking: !!walkTarget,
       inDock: placement.isInDockStrip({ x, y, ...size }, wa),
       strip: { minX: strip.minX, maxX: strip.maxX },
+      boxSpace: placement.boxSpace(y, wa),
       ...extra,
     };
   }
@@ -195,7 +189,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
   function recordPosition({ immediate }) {
     if (!alive()) return;
     const [x, y] = win.getPosition();
-    settings = { ...settings, miniMePosition: { x, y, displayId: currentDisplay().id } };
+    settings = { ...settings, miniMePosition: { x, y, height: size.height, displayId: currentDisplay().id } };
     savePending = true;
     if (immediate) return flushPosition();
     if (saveTimer) return;
@@ -269,7 +263,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
         x: Math.min(Math.max(walkTarget.x, strip.minX), strip.maxX),
         y: walkTarget.dock
           ? strip.y
-          : Math.min(Math.max(walkTarget.y, display.workArea.y), display.workArea.y + display.workArea.height - size.height),
+          : placement.clampToWorkArea({ x: walkTarget.x, y: walkTarget.y, ...size }, display.workArea).y,
       };
     }
     sendPosition();
@@ -292,6 +286,8 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
+      // macOS: lets the empty room for his box reach above the menu bar (OVERHANG in companionPlacement.js).
+      enableLargerThanScreen: true,
       skipTaskbar: true,
       show: false,
       focusable: ALWAYS_FOCUSABLE,
@@ -444,6 +440,7 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
 
   ipcMain.handle('companion:get-position', (event) => (fromCompanion(event) ? positionPayload() : null));
   ipcMain.handle('companion:get-settings', (event) => (fromCompanion(event) ? rendererSettings() : null));
+  ipcMain.handle('companion:get-agent-waiting', (event) => (fromCompanion(event) ? agentWaiting : null));
   ipcMain.handle('companion:read-clipboard', async (event) => {
     if (!fromCompanion(event)) return '';
     try {
@@ -654,11 +651,19 @@ function createCompanion({ appPort, savePosition, isQuitting = () => false, onSt
     if (alive()) win.webContents.send('companion:other-speaking', next);
   }
 
+  // What Marven's Agent is waiting for the user to answer, from the main window; null: nothing.
+  let agentWaiting = null;
+  function setAgentWaiting(waiting) {
+    agentWaiting = sanitizeAgentWaiting(waiting);
+    if (alive()) win.webContents.send('companion:agent-waiting', agentWaiting);
+  }
+
   return {
     applySettings,
     status,
     triggerListen,
     setOtherSpeaking,
+    setAgentWaiting,
     webContentsId: () => (alive() ? win.webContents.id : null),
   };
 }

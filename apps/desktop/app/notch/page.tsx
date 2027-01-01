@@ -6,6 +6,8 @@
 // hover while Marven speaks to stop.
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/app/components/marven/Icons";
+import { MarvenLogo } from "@/app/components/marven/MarvenLogo";
 import { useT } from "@/lib/i18n";
 import type { NotchState, NotchStatus } from "@/lib/notch/status";
 
@@ -37,16 +39,6 @@ function Wave() {
     <span className="notch-wave" aria-hidden="true">
       {[0, 1, 2, 3, 4].map((i) => (
         <span key={i} style={{ animationDelay: `${i * 0.11}s` }} />
-      ))}
-    </span>
-  );
-}
-
-function Dots() {
-  return (
-    <span className="notch-dots" aria-hidden="true">
-      {[0, 1, 2].map((i) => (
-        <span key={i} style={{ animationDelay: `${i * 0.16}s` }} />
       ))}
     </span>
   );
@@ -85,30 +77,27 @@ export default function NotchPage() {
       <style>{`
         html,body{background:transparent!important;overflow:hidden;margin:0}
         .notch-root{display:flex;justify-content:center;align-items:flex-start;height:100vh;font-family:var(--font-sans),system-ui,sans-serif}
-        .notch-pill{position:relative;background:#000;color:#f1efe8;border-radius:0 0 18px 18px;box-sizing:border-box;
+        /* Always black, so the light theme's darker blues would be lost on it. */
+        [data-theme="light"] .notch-root{--m-accent:#6aa6f8;--m-logo:#6aa6f8}
+        .notch-pill{position:relative;background:#000;color:#f2f2f2;border-radius:0 0 18px 18px;box-sizing:border-box;
           transform-origin:top center;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease,width .25s ease;cursor:pointer;user-select:none}
         .notch-pill.closed{transform:scaleY(.35) scaleX(.8);opacity:0}
         .notch-pill::before,.notch-pill::after{content:"";position:absolute;top:0;width:10px;height:10px}
         .notch-pill::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 10px,#000 10.5px)}
         .notch-pill::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 10px,#000 10.5px)}
         .notch-row{display:flex;align-items:center;gap:8px;height:28px}
-        .notch-dot{width:7px;height:7px;border-radius:50%;background:var(--m-accent,#6aa6f8);flex:none}
-        .notch-dot.pulse{animation:notch-pulse 1.2s ease-in-out infinite}
-        .notch-dot.error{background:#e24b4a}
-        .notch-label{font-size:12px;color:#b4b2a9;flex:1;white-space:nowrap}
-        .notch-line{font-size:12.5px;line-height:18px;color:#f1efe8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:10px}
-        .notch-line.quote{color:#d3d1c7}
+        .notch-error{color:#f87575}
+        .notch-label{font-size:13px;color:#b9b9b9;flex:1;white-space:nowrap}
+        .notch-line{font-size:13px;line-height:18px;color:#f2f2f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:10px}
+        .notch-line.quote{color:#b9b9b9}
         .notch-wave{display:inline-flex;align-items:center;gap:2px;height:16px}
         .notch-wave span{width:3px;height:100%;border-radius:2px;background:var(--m-accent,#6aa6f8);animation:notch-wave .9s ease-in-out infinite;transform-origin:center}
-        .notch-dots{display:inline-flex;gap:4px}
-        .notch-dots span{width:4px;height:4px;border-radius:50%;background:#b4b2a9;animation:notch-blink 1s ease-in-out infinite}
-        .notch-stop{display:none;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:0;background:#2c2c2a;color:#f1efe8;font-size:12px;line-height:1;cursor:pointer;padding:0}
+        .notch-stop{display:none;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:0;background:#323232;color:#f2f2f2;cursor:pointer;padding:0;transition:background-color .15s}
+        .notch-stop:hover{background:#444}
         .notch-pill:hover .notch-stop{display:inline-flex}
         .notch-pill:hover .notch-stop + .notch-wave{display:none}
         @keyframes notch-wave{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
-        @keyframes notch-blink{0%,100%{opacity:.25}50%{opacity:1}}
-        @keyframes notch-pulse{0%,100%{opacity:1}50%{opacity:.35}}
-        @media (prefers-reduced-motion: reduce){.notch-wave span,.notch-dots span,.notch-dot.pulse{animation:none}.notch-pill{transition:opacity .15s}}
+        @media (prefers-reduced-motion: reduce){.notch-wave span{animation:none}.notch-pill{transition:opacity .15s}}
       `}</style>
       <div
         className={`notch-pill${open ? "" : " closed"}`}
@@ -121,7 +110,9 @@ export default function NotchPage() {
         onClick={() => bridge.current?.open()}
       >
         <div className="notch-row">
-          <span className={`notch-dot${state === "error" ? " error" : state === "listening" || state === "thinking" ? " pulse" : ""}`} />
+          {state === "error"
+            ? <Icon name="warning-circle" className="notch-error" />
+            : <MarvenLogo size={18} decorative thinking={open && (state === "transcribing" || state === "thinking")} />}
           <span className="notch-label">{tr(LABEL_KEY[state])}</span>
           {canStop && (
             <button
@@ -134,11 +125,10 @@ export default function NotchPage() {
                 bridge.current?.stop();
               }}
             >
-              ✕
+              <Icon name="x" className="h-3 w-3" />
             </button>
           )}
           {(state === "listening" || state === "speaking") && <Wave />}
-          {(state === "transcribing" || state === "thinking") && <Dots />}
         </div>
         {wide && (
           <div className={`notch-line${state === "thinking" ? " quote" : ""}`} dir="auto">

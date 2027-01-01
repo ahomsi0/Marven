@@ -92,6 +92,21 @@ describe("speak", () => {
     expect(synth.speak).not.toHaveBeenCalled();
   });
 
+  it("says it's over when something else cuts the system voice off, but not when it was stopped", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+    const { speak, stopSpeaking } = await import("./speak");
+    const onEnd = vi.fn();
+    const cutOff = () => synth.speak.mock.calls.at(-1)![0].onerror({ error: "interrupted" });
+    await speak("Hello there", onEnd);
+    cutOff();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+
+    await speak("Hello again", onEnd);
+    stopSpeaking();
+    cutOff();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   it("stays quiet when stopped while waiting for the system's voices", async () => {
     let voicesReady: () => void = () => {};
     vi.stubGlobal("window", {

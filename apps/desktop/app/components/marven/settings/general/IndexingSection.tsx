@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { startIndexing } from "@/lib/workspaceFolder";
+import { Row, Switch } from "../primitives";
+import { fieldHint, hintClass, labelClass, quietButton, textareaClass } from "../styles";
 import type { SettingsElectron, StoredSettings } from "../types";
 
 interface IndexStatus {
@@ -128,58 +130,30 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
   }
 
   return (
-    <div
-      className="rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-4"
-      data-testid="setting-codebase-indexing"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h3 className="text-[13px] font-medium text-[var(--m-text)]">
-            {tr("settings.general.indexing")}
-          </h3>
-          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">
-            {tr("settings.general.indexingHint")}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-label={tr("settings.general.indexing")}
-          aria-checked={codebaseIndexEnabled}
-          onClick={async () => {
-            const next = !codebaseIndexEnabled;
+    <div data-testid="setting-codebase-indexing">
+      <Row label={tr("settings.general.indexing")} hint={tr("settings.general.indexingHint")}>
+        <Switch
+          label={tr("settings.general.indexing")}
+          checked={codebaseIndexEnabled}
+          onChange={async (next) => {
             setCodebaseIndexEnabled(next);
-            if (electron) {
-              await electron.saveSettings({
-                codebaseIndexEnabled: next,
+            if (!electron) return;
+            await electron.saveSettings({ codebaseIndexEnabled: next });
+            // Mirror the toggle into the server-side indexer state.
+            try {
+              await fetch("/api/index/set-enabled", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ enabled: next }),
               });
-              // Mirror the toggle into the server-side indexer state.
-              try {
-                await fetch("/api/index/set-enabled", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ enabled: next }),
-                });
-              } catch {
-                /* non-fatal — the route will catch up next request */
-              }
-              window.dispatchEvent(
-                new CustomEvent("marven:settings-changed"),
-              );
+            } catch {
+              /* non-fatal — the route will catch up next request */
             }
+            window.dispatchEvent(new CustomEvent("marven:settings-changed"));
           }}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-            codebaseIndexEnabled ? "bg-[var(--m-accent)]" : "bg-[var(--m-border)]"
-          }`}
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-              codebaseIndexEnabled ? "translate-x-5 rtl:-translate-x-5" : "translate-x-1 rtl:-translate-x-1"
-            }`}
-          />
-        </button>
-      </div>
-      <div className="mt-3 text-[12px] text-[var(--m-text-faint)]">
+        />
+      </Row>
+      <div className="mt-3 text-ui text-[var(--m-text-muted)]">
         {!workspaceRoot ? tr("settings.general.indexNoFolder") : (
           <>
             <span title={workspaceRoot}>{tr("settings.general.indexFolder", { name: workspaceRoot.split(/[\\/]/).filter(Boolean).pop() ?? workspaceRoot })}</span>
@@ -205,17 +179,17 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
         )}
       </div>
       {!starting && !running && modelMissing && (
-        <p className="mt-1 text-[12px] text-[var(--m-text-muted)]">
+        <p className={hintClass}>
           {tr("settings.general.indexModelMissing", { button: tr("settings.general.reindex") })}
         </p>
       )}
       {!starting && !running && !modelMissing && (notStarted || lastError) && (
-        <p role="alert" className="mt-1 text-[12px] text-[var(--m-danger)]">
+        <p role="alert" className="mt-1 text-ui text-[var(--m-danger)]">
           {lastError ? tr("settings.general.indexFailed", { reason: lastError }) : tr("settings.general.indexNotStarted")}
         </p>
       )}
-      <div className="mt-3">
-        <label className="mb-1 block text-[12px] text-[var(--m-text-muted)]" htmlFor="index-exclude-patterns">
+      <div className="mt-4">
+        <label className={labelClass} htmlFor="index-exclude-patterns">
           {tr("settings.general.exclusions")}
         </label>
         <textarea
@@ -225,14 +199,14 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
           onBlur={() => { savingExclusions.current = saveExclusions(); }}
           rows={3}
           placeholder={"coverage/\n*.generated.*\nlocal-notes/"}
-          className="w-full resize-none rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+          className={`${textareaClass} font-mono`}
         />
-        <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.exclusionsHint")}</p>
+        <p className={fieldHint}>{tr("settings.general.exclusionsHint")}</p>
       </div>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-3.5 flex flex-wrap gap-2">
         <button
           type="button"
-          className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
+          className={quietButton}
           disabled={!workspaceRoot || !codebaseIndexEnabled || starting || running}
           onClick={() => void reindex()}
         >
@@ -240,7 +214,7 @@ export function IndexingSection({ settings }: { settings: IndexingSettings }) {
         </button>
         <button
           type="button"
-          className="rounded border border-[var(--m-border-subtle)] px-2 py-1 text-[12px] text-[var(--m-text)] hover:bg-[var(--m-surface-raised)] disabled:opacity-50"
+          className={quietButton}
           disabled={!workspaceRoot}
           onClick={async () => {
             if (!workspaceRoot) return;

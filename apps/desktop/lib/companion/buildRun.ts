@@ -2,7 +2,7 @@
 // answer itself, what to show while the Agent works, and the URL it printed.
 // No Node `path` here: this runs in the renderer, on macOS and Windows alike.
 
-import { TASK_LIST_TOOL } from "@/lib/agent/taskList";
+import { parseTaskList, TASK_LIST_TOOL } from "@/lib/agent/taskList";
 import type { AgentEvent } from "@/types";
 
 const WIN_ABSOLUTE = /^[A-Za-z]:[\\/]/;
@@ -113,6 +113,24 @@ export function progressLabel(event: AgentEvent): ProgressLabel | null {
   if (tool === "remember") return { key: "companion.build.step.noting" };
   if (tool === TASK_LIST_TOOL) return { key: "companion.build.planning" };
   return { key: "companion.build.step.working" };
+}
+
+/** How far the Agent is through its own task list. */
+export interface TaskProgress {
+  /** The step it is on, counted from 1. */
+  n: number;
+  total: number;
+  done: number;
+  title: string;
+}
+
+/** The progress in a task list the Agent just sent; null for other events and empty lists. */
+export function taskProgress(event: AgentEvent): TaskProgress | null {
+  const tasks = event.type === "tool_call" && event.tool === TASK_LIST_TOOL ? parseTaskList(event.args) : null;
+  if (!tasks?.length) return null;
+  const first = (status: string) => tasks.findIndex((t) => t.status === status);
+  const at = [first("in_progress"), first("pending"), tasks.length - 1].find((i) => i >= 0)!;
+  return { n: at + 1, total: tasks.length, done: tasks.filter((t) => t.status === "done").length, title: tasks[at].title };
 }
 
 export type ApprovalKind = "command" | "fetch" | "git" | "memory" | "mcp" | "write" | "other";

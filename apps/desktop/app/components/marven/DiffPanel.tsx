@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPatch, diffLines } from "diff";
 import i18n, { useT } from "@/lib/i18n";
+import { Dropdown } from "./Dropdown";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
+import { dangerButton, quietButton, smallButton } from "./settings/styles";
 
 interface DiffPanelProps {
   /** Paths the current run reported; a change refreshes the panel. */
@@ -44,6 +48,20 @@ function lineCounts(before: string, after: string) {
 function relPath(p: string, root?: string | null) {
   if (root && p.startsWith(root)) return p.slice(root.length).replace(/^[/\\]/, "");
   return p;
+}
+
+/** One line of a patch: a light tint behind what was added or removed. `header` lines only name the files. */
+export function DiffLine({ line, header = false }: { line: string; header?: boolean }) {
+  const sign = header ? "" : line[0];
+  const tone = sign === "+" ? "--m-success" : sign === "-" ? "--m-danger" : null;
+  if (!tone) {
+    return <div className={`px-3 ${header || line.startsWith("@@") ? "text-[var(--m-text-faint)]" : "text-[var(--m-text-muted)]"}`}>{line || "\n"}</div>;
+  }
+  return (
+    <div className="px-3 text-[var(--m-text)]" style={{ background: `color-mix(in srgb, var(${tone}) 10%, transparent)` }}>
+      <span style={{ color: `var(${tone})` }}>{sign}</span>{line.slice(1)}
+    </div>
+  );
 }
 
 /** The file names a patch starts with; the panel shows its own. */
@@ -178,42 +196,34 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
   }, [turn]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--m-surface)]">
-      <header className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border)] bg-[var(--m-bg)] ps-3 pe-1.5">
+    <div className="flex h-full min-h-0 flex-col bg-[var(--m-bg)]">
+      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] ps-3 pe-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-[12px] font-medium text-[var(--m-text)]">{t("agent.changes")}</span>
+          <span className="shrink-0 text-ui font-medium text-[var(--m-text)]">{t("agent.changes")}</span>
           {turns.length > 0 && (
-            <select
+            <Dropdown
+              size="sm"
               value={selected ?? ""}
-              onChange={(e) => { setSelected(e.target.value); setChangedSince(null); setMessage(null); }}
+              onChange={(id) => { setSelected(id); setChangedSince(null); setMessage(null); }}
               aria-label={t("panels.diff.turnLabel")}
-              className="min-w-0 rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] outline-none"
-            >
-              {turns.map((item, i) => (
-                <option key={item.id} value={item.id}>
-                  {i === 0 ? t("panels.diff.lastTurn") : t("panels.diff.turnAt", { time: when(item.startedAt) })} · {t("panels.diff.files", { count: item.files.length })}
-                  {item.running ? ` ${t("panels.diff.running")}` : ""}
-                </option>
-              ))}
-            </select>
+              options={turns.map((item, i) => ({
+                value: item.id,
+                label: [
+                  i === 0 ? t("panels.diff.lastTurn") : t("panels.diff.turnAt", { time: when(item.startedAt) }),
+                  "·",
+                  t("panels.diff.files", { count: item.files.length }),
+                  item.running && t("panels.diff.running"),
+                ].filter(Boolean).join(" "),
+              }))}
+            />
           )}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          title={t("panels.diff.back")}
-          aria-label={t("panels.diff.back")}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-        >
-          <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden>
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
+        <IconButton icon="x" label={t("panels.diff.back")} onClick={onClose} />
       </header>
 
       {turn && diffs.length > 0 && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--m-border-subtle)] px-3 py-2">
-          <span className="text-[12px] text-[var(--m-text-muted)]">
+        <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3">
+          <span className="text-ui text-[var(--m-text-muted)]">
             {t("panels.diff.filesChanged", { count: diffs.length })}
             <span dir="ltr" className="ms-2 text-[var(--m-success)]">+{totals.added}</span>
             <span dir="ltr" className="ms-1 text-[var(--m-danger)]">−{totals.removed}</span>
@@ -224,76 +234,74 @@ export function DiffPanel({ checkpoints, workspaceRoot, onClose }: DiffPanelProp
               onClick={() => void undoTurn(false)}
               disabled={busy || turn.running}
               title={turn.running ? t("panels.diff.stillWorking") : t("panels.diff.undoHint")}
-              className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)] disabled:opacity-40"
+              className={smallButton}
             >
+              <Icon name="arrow-counter-clockwise" className="h-3.5 w-3.5" />
               {busy ? t("panels.diff.undoing") : t("panels.diff.undo")}
             </button>
           ) : (
-            <span className="text-[12px] text-[var(--m-text-faint)]">{t("panels.diff.undoLaterFirst")}</span>
+            <span className="text-caption text-[var(--m-text-muted)]">{t("panels.diff.undoLaterFirst")}</span>
           )}
         </div>
       )}
 
       {changedSince && (
-        <div role="alert" className="shrink-0 border-b border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-3 py-2 text-[12px] text-[var(--m-warn)]">
-          <p>{t("panels.diff.changedSince")}</p>
-          <ul className="my-1 list-disc ps-4 font-mono text-[12px]">
+        <div role="alert" className="mx-3 mt-3 shrink-0 rounded-xl bg-[var(--m-warn)]/10 p-3 text-ui text-[var(--m-text)]">
+          <p className="flex gap-2">
+            <Icon name="warning" className="mt-px text-[var(--m-warn)]" />
+            {t("panels.diff.changedSince")}
+          </p>
+          <ul className="my-2 ps-6 font-mono text-caption text-[var(--m-text-muted)]">
             {changedSince.map((p) => <li key={p}><bdi>{relPath(p, workspaceRoot)}</bdi></li>)}
           </ul>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => void undoTurn(true)} className="rounded bg-[var(--m-warn)]/30 px-2 py-0.5 text-[12px] hover:bg-[var(--m-warn)]/40">
-              {t("panels.diff.undoAnyway")}
-            </button>
-            <button type="button" onClick={() => setChangedSince(null)} className="rounded px-2 py-0.5 text-[12px] hover:bg-[var(--m-surface-2)]">
+          <div className="flex flex-wrap gap-2 ps-6">
+            <button type="button" onClick={() => setChangedSince(null)} className={quietButton}>
               {t("common.cancel")}
+            </button>
+            <button type="button" onClick={() => void undoTurn(true)} className={dangerButton}>
+              {t("panels.diff.undoAnyway")}
             </button>
           </div>
         </div>
       )}
-      {message && <p role="status" className="shrink-0 px-3 pt-2 text-[12px] text-[var(--m-text-muted)]">{message}</p>}
+      {message && <p role="status" className="shrink-0 px-3 pt-3 text-ui text-[var(--m-text-muted)]">{message}</p>}
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
-        {loading && <p className="text-[12px] text-[var(--m-text-faint)]">{t("panels.diff.loading")}</p>}
+        {loading && <p className="text-ui text-[var(--m-text-muted)]">{t("panels.diff.loading")}</p>}
         {!loading && diffs.length === 0 && (
-          <p className="text-[12px] text-[var(--m-text-faint)]">
+          <p className="text-ui text-[var(--m-text-muted)]">
             {turns.length === 0 ? t("panels.diff.none") : t("panels.diff.noneLeft")}
           </p>
         )}
         {diffs.map((d) => (
-          <div key={d.path} className="overflow-hidden rounded border border-[var(--m-border)]">
-            <div className="flex items-center justify-between gap-2 bg-[var(--m-surface)] px-2 py-1.5">
-              <span className="min-w-0 truncate font-mono text-[12px] text-[var(--m-text)]" title={d.path}>
+          <div key={d.path} className="overflow-hidden rounded-xl border border-[var(--m-border-subtle)]">
+            <div className="flex h-9 items-center justify-between gap-2 bg-[var(--m-surface)] ps-3 pe-1">
+              <span className="min-w-0 truncate font-mono text-caption text-[var(--m-text)]" title={d.path}>
                 <bdi>{relPath(d.path, workspaceRoot)}</bdi>
                 {d.status !== "modified" && (
-                  <span className="ms-2 font-sans text-[12px] text-[var(--m-text-faint)]">{d.status === "added" ? t("panels.diff.added") : t("panels.diff.deleted")}</span>
+                  <span className="ms-2 font-sans text-caption text-[var(--m-text-faint)]">{d.status === "added" ? t("panels.diff.added") : t("panels.diff.deleted")}</span>
                 )}
               </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <span dir="ltr" className="text-[12px]">
+              <span className="flex shrink-0 items-center gap-1 pe-2 has-[button]:pe-0">
+                <span dir="ltr" className="text-caption tabular-nums">
                   <span className="text-[var(--m-success)]">+{d.added}</span> <span className="text-[var(--m-danger)]">−{d.removed}</span>
                 </span>
                 {isLatest && !turn?.running && (
                   <button
                     type="button"
                     onClick={() => void revertFile(d.path)}
-                    className="rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                    className="h-7 rounded-md px-2 text-ui text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                   >
                     {t("panels.diff.revert")}
                   </button>
                 )}
               </span>
             </div>
-            <pre dir="ltr" className="overflow-x-auto bg-[var(--m-bg)] px-3 py-2 font-mono text-[12px] leading-relaxed">
-              {d.patch.split("\n").slice(PATCH_HEADER_LINES).map((line, i) => {
-                const color = line.startsWith("+")
-                  ? "text-[var(--m-success)]"
-                  : line.startsWith("-")
-                  ? "text-[var(--m-danger)]"
-                  : line.startsWith("@@")
-                  ? "text-[var(--m-cloud)]"
-                  : "text-[var(--m-text-faint)]";
-                return <div key={i} className={color}>{line}</div>;
-              })}
+            <pre dir="ltr" className="overflow-x-auto py-2 font-mono text-ui leading-5">
+              {/* As wide as the longest line, so the tints reach its end. */}
+              <div className="w-max min-w-full">
+                {d.patch.split("\n").slice(PATCH_HEADER_LINES).map((line, i) => <DiffLine key={i} line={line} />)}
+              </div>
             </pre>
           </div>
         ))}

@@ -1,5 +1,8 @@
 "use client";
 
+import { Icon } from "../Icons";
+import { pressRow } from "./styles";
+
 export function AboutLink({
   label,
   hint,
@@ -34,27 +37,13 @@ export function AboutLink({
         if (el?.openExternal) void el.openExternal(target, "default").catch(() => {});
         else window.open(target, "_blank", "noopener,noreferrer");
       }}
-      className="group flex items-start justify-between gap-3 rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-4 py-3 text-start transition-all hover:border-[var(--m-accent)]/30 hover:bg-[var(--m-surface-2)]"
+      className={pressRow}
     >
-      <div className="min-w-0">
-        <div className="text-[12px] font-medium text-[var(--m-text)] group-hover:text-[var(--m-accent)]">
-          {label}
-        </div>
-        <div className="mt-0.5 truncate text-[12px] text-[var(--m-text-muted)]">{hint}</div>
-      </div>
-      <svg
-        className="mt-0.5 h-3 w-3 shrink-0 text-[var(--m-text-faint)] transition-colors group-hover:text-[var(--m-accent)]"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M14 5l7 7m0 0l-7 7m7-7H3"
-        />
-      </svg>
+      <span className="min-w-0 flex-1">
+        <span className="block text-row text-[var(--m-text)]">{label}</span>
+        <span className="block truncate text-ui text-[var(--m-text-muted)]">{hint}</span>
+      </span>
+      <Icon name="arrow-square-out" className="text-[var(--m-text-muted)]" />
     </button>
   );
 }

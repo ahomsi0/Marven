@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { Dropdown } from "./Dropdown";
+import { Group, Row } from "./settings/primitives";
+import { choiceClass, fieldHint, inputClass, pageClass, quietButton, rowTitle, rowsClass } from "./settings/styles";
 import { useTheme } from "@/lib/theme";
 import {
   MATCH_APP,
@@ -88,7 +90,7 @@ function MiniSample({ colors }: { colors: TerminalColors }) {
     <div
       dir="ltr"
       aria-hidden
-      className="h-[58px] px-2.5 py-2 font-mono text-[12px] leading-[1.5]"
+      className="h-[58px] px-2.5 py-2 font-mono text-caption leading-[1.5]"
       style={{ background: colors.background, color: colors.foreground, whiteSpace: "pre" }}
     >
       <div><span style={{ color: colors.green }}>~</span> $ ls</div>
@@ -134,17 +136,13 @@ export function TerminalSettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Preview */}
-      <section>
-        <p className="mb-2 text-[12px] font-medium text-[var(--m-text-muted)]">{t("settings.terminal.preview")}</p>
+    <div className={pageClass}>
+      <Group title={t("settings.terminal.preview")}>
         <TerminalSample colors={colors} settings={settings} />
-      </section>
+      </Group>
 
-      {/* Theme gallery */}
-      <section>
-        <p className="mb-2 text-[12px] font-medium text-[var(--m-text-muted)]">{t("settings.terminal.theme")}</p>
-        <div role="radiogroup" aria-label={t("settings.terminal.theme")} className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2.5">
+      <Group title={t("settings.terminal.theme")}>
+        <div role="radiogroup" aria-label={t("settings.terminal.theme")} className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {cards.map((card) => {
             const selected = settings.theme === card.id;
             return (
@@ -155,54 +153,47 @@ export function TerminalSettingsPage() {
                 aria-label={card.name}
                 aria-checked={selected}
                 onClick={() => setTerminalSettings({ theme: card.id })}
-                className={`overflow-hidden rounded-lg text-start transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--m-text-muted)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--m-bg)] ${
-                  selected
-                    ? "ring-2 ring-[var(--m-accent)]"
-                    : "ring-1 ring-[var(--m-border-subtle)] hover:ring-[var(--m-border)]"
-                }`}
+                className={`overflow-hidden ${choiceClass(selected)}`}
               >
                 <MiniSample colors={card.colors} />
-                <div className="truncate border-t border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-2.5 py-1.5 text-[12px] text-[var(--m-text-muted)]">
-                  {card.name}
-                </div>
+                <div className="truncate px-2.5 py-1.5 text-ui text-[var(--m-text)]">{card.name}</div>
               </button>
             );
           })}
         </div>
-      </section>
+      </Group>
 
-      {/* Font and cursor */}
-      <section className="space-y-3">
-        <p className="text-[12px] font-medium text-[var(--m-text-muted)]">{t("settings.terminal.fontAndCursor")}</p>
-
-        <div className="flex items-start gap-3">
-          <label id="terminal-font-label" htmlFor="terminal-font" className="w-28 shrink-0 pt-1.5 text-[13px] text-[var(--m-text-muted)]">
-            {t("settings.terminal.font")}
-          </label>
-          <div className="min-w-0 flex-1 space-y-2">
-            <Dropdown
-              id="terminal-font"
-              aria-labelledby="terminal-font-label"
-              value={fontSelectValue}
-              onChange={(v) => {
-                if (v === CUSTOM) {
-                  setCustomDraft(settings.fontFamily);
-                  setCustomOpen(true);
-                  requestAnimationFrame(() => customInputRef.current?.focus());
-                  return;
-                }
-                setCustomOpen(false);
-                setTerminalSettings({ fontFamily: v });
-              }}
-              options={[
-                { value: "", label: t("settings.terminal.fontDefault") },
-                ...FONT_CHOICES.map((f) => ({ value: f, label: f })),
-                { value: CUSTOM, label: t("settings.terminal.fontCustom") },
-              ]}
-              className="w-full"
-            />
+      <Group title={t("settings.terminal.fontAndCursor")}>
+        <div className={rowsClass}>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <label id="terminal-font-label" htmlFor="terminal-font" className={rowTitle}>
+                {t("settings.terminal.font")}
+              </label>
+              <Dropdown
+                id="terminal-font"
+                aria-labelledby="terminal-font-label"
+                value={fontSelectValue}
+                onChange={(v) => {
+                  if (v === CUSTOM) {
+                    setCustomDraft(settings.fontFamily);
+                    setCustomOpen(true);
+                    requestAnimationFrame(() => customInputRef.current?.focus());
+                    return;
+                  }
+                  setCustomOpen(false);
+                  setTerminalSettings({ fontFamily: v });
+                }}
+                options={[
+                  { value: "", label: t("settings.terminal.fontDefault") },
+                  ...FONT_CHOICES.map((f) => ({ value: f, label: f })),
+                  { value: CUSTOM, label: t("settings.terminal.fontCustom") },
+                ]}
+                className="w-52"
+              />
+            </div>
             {customOpen && (
-              <div>
+              <div className="mt-2.5">
                 <input
                   ref={customInputRef}
                   dir="ltr"
@@ -214,79 +205,75 @@ export function TerminalSettingsPage() {
                     if (e.key === "Enter") commitCustomFont();
                   }}
                   placeholder={t("settings.terminal.fontCustomPlaceholder")}
-                  className="w-full rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2.5 py-1.5 font-mono text-[13px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/50"
+                  aria-labelledby="terminal-font-label"
+                  className={`${inputClass} font-mono`}
                 />
-                <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{t("settings.terminal.fontCustomHint")}</p>
+                <p className={fieldHint}>{t("settings.terminal.fontCustomHint")}</p>
               </div>
             )}
           </div>
-        </div>
 
-        <div className="flex items-center gap-3">
-          <label htmlFor="terminal-size" className="w-28 shrink-0 text-[13px] text-[var(--m-text-muted)]">
-            {t("settings.terminal.size")}
-          </label>
-          <input
-            id="terminal-size"
-            type="range"
-            min={FONT_SIZE_MIN}
-            max={FONT_SIZE_MAX}
-            step={1}
-            value={settings.fontSize}
-            onChange={(e) => setTerminalSettings({ fontSize: Number(e.target.value) })}
-            className="flex-1 accent-[var(--m-accent)]"
-          />
-          <span className="w-12 text-end font-mono text-[12px] text-[var(--m-text)]">{settings.fontSize}px</span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <label htmlFor="terminal-line-height" className="w-28 shrink-0 text-[13px] text-[var(--m-text-muted)]">
-            {t("settings.terminal.lineHeight")}
-          </label>
-          <input
-            id="terminal-line-height"
-            type="range"
-            min={LINE_HEIGHT_MIN}
-            max={LINE_HEIGHT_MAX}
-            step={0.1}
-            value={settings.lineHeight}
-            onChange={(e) => setTerminalSettings({ lineHeight: Number(e.target.value) })}
-            className="flex-1 accent-[var(--m-accent)]"
-          />
-          <span className="w-12 text-end font-mono text-[12px] text-[var(--m-text)]">{settings.lineHeight.toFixed(1)}</span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="w-28 shrink-0 text-[13px] text-[var(--m-text-muted)]">{t("settings.terminal.cursor")}</span>
-          <div role="radiogroup" aria-label={t("settings.terminal.cursor")} className="flex rounded-md border border-[var(--m-border)] p-0.5">
-            {CURSOR_STYLES.map((style) => (
-              <button
-                key={style}
-                type="button"
-                role="radio"
-                aria-checked={settings.cursorStyle === style}
-                onClick={() => setTerminalSettings({ cursorStyle: style })}
-                className={`rounded px-3 py-1 text-[12px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--m-accent)] ${
-                  settings.cursorStyle === style
-                    ? "bg-[var(--m-surface-3)] text-[var(--m-text)]"
-                    : "text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
-                }`}
-              >
-                {t(CURSOR_LABEL_KEY[style])}
-              </button>
-            ))}
-          </div>
-          <label className="ms-2 flex items-center gap-2 text-[13px] text-[var(--m-text-muted)]">
+          <div className="flex items-center gap-4">
+            <label htmlFor="terminal-size" className={`w-28 shrink-0 ${rowTitle}`}>{t("settings.terminal.size")}</label>
             <input
-              type="checkbox"
-              checked={settings.cursorBlink}
-              onChange={(e) => setTerminalSettings({ cursorBlink: e.target.checked })}
-              className="accent-[var(--m-accent)]"
+              id="terminal-size"
+              type="range"
+              min={FONT_SIZE_MIN}
+              max={FONT_SIZE_MAX}
+              step={1}
+              value={settings.fontSize}
+              onChange={(e) => setTerminalSettings({ fontSize: Number(e.target.value) })}
+              className="min-w-0 flex-1 accent-[var(--m-accent)]"
             />
-            {t("settings.terminal.blink")}
-          </label>
+            <span dir="ltr" className="w-10 text-end text-ui tabular-nums text-[var(--m-text-muted)]">{settings.fontSize}px</span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <label htmlFor="terminal-line-height" className={`w-28 shrink-0 ${rowTitle}`}>{t("settings.terminal.lineHeight")}</label>
+            <input
+              id="terminal-line-height"
+              type="range"
+              min={LINE_HEIGHT_MIN}
+              max={LINE_HEIGHT_MAX}
+              step={0.1}
+              value={settings.lineHeight}
+              onChange={(e) => setTerminalSettings({ lineHeight: Number(e.target.value) })}
+              className="min-w-0 flex-1 accent-[var(--m-accent)]"
+            />
+            <span dir="ltr" className="w-10 text-end text-ui tabular-nums text-[var(--m-text-muted)]">{settings.lineHeight.toFixed(1)}</span>
+          </div>
+
+          <Row label={t("settings.terminal.cursor")}>
+            <div role="radiogroup" aria-label={t("settings.terminal.cursor")} className="flex rounded-md bg-[var(--m-surface-2)] p-0.5">
+              {CURSOR_STYLES.map((style) => (
+                <button
+                  key={style}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.cursorStyle === style}
+                  onClick={() => setTerminalSettings({ cursorStyle: style })}
+                  className={`rounded-sm px-3 py-[5px] text-ui transition-colors ${
+                    settings.cursorStyle === style
+                      ? "bg-[var(--m-surface-3)] font-medium text-[var(--m-text)]"
+                      : "text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+                  }`}
+                >
+                  {t(CURSOR_LABEL_KEY[style])}
+                </button>
+              ))}
+            </div>
+            <label className="ms-2 flex cursor-pointer items-center gap-2 text-ui text-[var(--m-text)]">
+              <input
+                type="checkbox"
+                checked={settings.cursorBlink}
+                onChange={(e) => setTerminalSettings({ cursorBlink: e.target.checked })}
+                className="h-4 w-4 accent-[var(--m-accent)]"
+              />
+              {t("settings.terminal.blink")}
+            </label>
+          </Row>
         </div>
-      </section>
+      </Group>
 
       <div className="flex justify-end">
         <button
@@ -296,7 +283,7 @@ export function TerminalSettingsPage() {
             setCustomOpen(false);
             setCustomDraft("");
           }}
-          className="rounded-md border border-[var(--m-border)] px-3 py-1.5 text-[12px] text-[var(--m-text-muted)] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--m-accent)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+          className={quietButton}
         >
           {t("settings.terminal.reset")}
         </button>

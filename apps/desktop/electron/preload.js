@@ -87,6 +87,9 @@ contextBridge.exposeInMainWorld('marvenElectron', {
   // The answer to a companion-open-thread hand-off: { id, ok, reason? }.
   ackCompanionOpenThread: (ack) => ipcRenderer.send('companion-open-thread:ack', ack),
   onCompanionOpenSettings: subscribe('companion-open-settings'),
+  // What the agent is waiting for ({ kind, detail }, or null), and Mini Me's Review button.
+  companionAgentWaiting: (waiting) => ipcRenderer.send('companion-agent-waiting', waiting),
+  onCompanionReviewAgent: subscribe('companion-review-agent'),
 
   // ── Interactive terminal (node-pty) ────────────────────────────────────────
   // Renderer: TerminalView calls these to drive a real shell PTY. The id is a

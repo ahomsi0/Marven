@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "@/types";
-import { approvalSummary, extractLiveUrl, isInsideRoot, packageScripts, plainSummary, progressLabel, runsProjectCode, shouldAutoApprove } from "./buildRun";
+import { approvalSummary, extractLiveUrl, isInsideRoot, packageScripts, plainSummary, progressLabel, runsProjectCode, shouldAutoApprove, taskProgress } from "./buildRun";
 
 const ROOT = "/Users/me/Marven Projects/cafe-menu";
 const WIN_ROOT = "C:\\Users\\me\\Marven Projects\\cafe-menu";
@@ -232,5 +232,20 @@ describe("packageScripts", () => {
     const out = packageScripts(JSON.stringify({ scripts }))!;
     expect(out.split("\n").length).toBe(31);
     expect(out.endsWith("…")).toBe(true);
+  });
+});
+
+describe("taskProgress", () => {
+  const list = (...statuses: string[]): AgentEvent => ({
+    type: "tool_call", callId: "t", tool: "update_tasks", args: { tasks: statuses.map((status, i) => ({ title: `Task ${i + 1}`, status })) },
+  });
+  it("says which step the Agent is on, out of how many", () => {
+    expect(taskProgress(list("done", "done", "in_progress", "pending", "pending"))).toEqual({ n: 3, total: 5, done: 2, title: "Task 3" });
+    expect(taskProgress(list("done", "pending"))).toMatchObject({ n: 2, done: 1 });
+    expect(taskProgress(list("done", "done"))).toMatchObject({ n: 2, total: 2, done: 2 });
+  });
+  it("knows no total without a list", () => {
+    expect(taskProgress(list())).toBeNull();
+    expect(taskProgress({ type: "tool_call", callId: "w", tool: "write_file", args: { path: "a" } })).toBeNull();
   });
 });

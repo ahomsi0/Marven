@@ -9,6 +9,10 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 import type { Conversation } from "@/types";
+import { DIALOG_BOX, DIALOG_SHADE } from "./AlertDialog";
+import { PALETTE_BAR, PALETTE_EMPTY, PALETTE_FOOT, PALETTE_INPUT, PALETTE_ROW } from "./CommandPalette";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
 
 interface ConversationSearchPaletteProps {
   conversations: Conversation[];
@@ -126,22 +130,23 @@ export function ConversationSearchPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="absolute inset-0 bg-black/60" />
+      <div className={`pointer-events-none ${DIALOG_SHADE}`} />
 
-      <div className="relative z-10 w-full max-w-2xl rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] shadow-2xl overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("panels.conversations.placeholder").replace(/…$/, "")}
+        tabIndex={-1}
+        className={`${DIALOG_BOX} max-w-2xl overflow-hidden outline-none`}
+      >
         {/* Search input */}
-        <div className="flex items-center border-b border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-2">
-          <svg
-            className="mr-2 h-4 w-4 shrink-0 text-[var(--m-text-faint)]"
-            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607z" />
-          </svg>
+        <div className={PALETTE_BAR}>
+          <Icon name="magnifying-glass" className="text-[var(--m-text-faint)]" />
           <input
             ref={inputRef}
             autoFocus
@@ -150,25 +155,27 @@ export function ConversationSearchPalette({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t("panels.conversations.placeholder")}
-            className="flex-1 bg-transparent font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)]"
+            dir="auto"
+            className={PALETTE_INPUT}
           />
-          <span className="ml-2 text-[12px] text-[var(--m-text-faint)]">
+          <span className="shrink-0 text-caption text-[var(--m-text-faint)]">
             {query.trim().length < 2
               ? ""
               : results.length >= MAX_RESULTS
               ? t("panels.conversations.resultsCapped", { n: results.length })
               : t("panels.conversations.results", { count: results.length })}
           </span>
+          <IconButton icon="x" label={t("palette.close")} onClick={onClose} />
         </div>
 
         {/* Results list */}
-        <div ref={listRef} className="max-h-[440px] overflow-y-auto">
+        <div ref={listRef} className="max-h-[min(440px,60vh)] overflow-y-auto p-1.5">
           {query.trim().length < 2 ? (
-            <div className="px-4 py-8 text-center font-mono text-[12px] text-[var(--m-text-faint)]">
+            <div className={PALETTE_EMPTY}>
               {t("panels.conversations.tooShort")}
             </div>
           ) : results.length === 0 ? (
-            <div className="px-4 py-8 text-center font-mono text-[12px] text-[var(--m-text-faint)]">
+            <div className={PALETTE_EMPTY}>
               {t("panels.conversations.none", { query })}
             </div>
           ) : (
@@ -180,30 +187,20 @@ export function ConversationSearchPalette({
                   type="button"
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => { onJump(hit.convId, hit.messageId); onClose(); }}
-                  className={`flex w-full items-start gap-3 px-4 py-2 text-left transition-colors ${
-                    isSelected
-                      ? "bg-[var(--m-accent)]/15"
-                      : "hover:bg-[var(--m-surface-2)]"
-                  }`}
+                  className={`${PALETTE_ROW} items-start gap-2.5 ${isSelected ? "bg-[var(--m-surface-2)]" : ""}`}
                 >
-                  <span className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[12px] uppercase tracking-[0.15em] ${
-                    hit.convMode === "agent"
-                      ? "border border-[var(--m-accent)]/30 text-[var(--m-accent)]"
-                      : "border border-[var(--m-border)] text-[var(--m-text-faint)]"
-                  }`}>
-                    {t(`panels.conversations.mode.${hit.convMode}`)}
+                  <span title={t(`panels.conversations.mode.${hit.convMode}`)} className="mt-0.5 shrink-0 text-[var(--m-text-muted)]">
+                    <Icon name={hit.convMode === "agent" ? "code" : "chat-circle"} />
+                    <span className="sr-only">{t(`panels.conversations.mode.${hit.convMode}`)}</span>
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className={`flex items-center gap-2 truncate font-mono text-[12px] ${
-                      isSelected ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"
-                    }`}>
-                      <span className="truncate">{hit.convName || t("sidebar.untitled")}</span>
-                      <span className="shrink-0 text-[var(--m-text-faint)]">•</span>
-                      <span className="shrink-0 text-[12px] text-[var(--m-text-faint)]">{t(`panels.conversations.role.${hit.role}`)}</span>
+                    <div className="flex items-baseline gap-2">
+                      <span dir="auto" className="truncate text-row text-[var(--m-text)]">{hit.convName || t("sidebar.untitled")}</span>
+                      <span className="shrink-0 text-caption text-[var(--m-text-faint)]">{t(`panels.conversations.role.${hit.role}`)}</span>
                     </div>
-                    <div className="mt-0.5 truncate font-mono text-[12px] text-[var(--m-text-muted)]">
+                    <div className="mt-0.5 truncate text-ui text-[var(--m-text-muted)]">
                       {hit.snippet.slice(0, hit.match.start)}
-                      <mark className="rounded-sm bg-[var(--m-accent)]/30 px-0.5 text-[var(--m-text)]">
+                      <mark className="rounded-xs bg-[var(--m-accent)]/30 text-[var(--m-text)]">
                         {hit.snippet.slice(hit.match.start, hit.match.end)}
                       </mark>
                       {hit.snippet.slice(hit.match.end)}
@@ -216,10 +213,10 @@ export function ConversationSearchPalette({
         </div>
 
         {/* Footer hint */}
-        <div className="border-t border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-3 py-1 text-[12px] text-[var(--m-text-faint)] flex items-center gap-3">
-          <span><kbd className="font-mono">↑↓</kbd> {t("palette.navigate")}</span>
-          <span><kbd className="font-mono">↵</kbd> {t("panels.conversations.jump")}</span>
-          <span><kbd className="font-mono">esc</kbd> {t("palette.dismiss")}</span>
+        <div className={PALETTE_FOOT}>
+          <span><kbd className="font-sans text-[var(--m-text-muted)]">↑↓</kbd> {t("palette.navigate")}</span>
+          <span><kbd className="font-sans text-[var(--m-text-muted)]">↵</kbd> {t("panels.conversations.jump")}</span>
+          <span><kbd className="font-sans text-[var(--m-text-muted)]">esc</kbd> {t("palette.dismiss")}</span>
         </div>
       </div>
     </div>

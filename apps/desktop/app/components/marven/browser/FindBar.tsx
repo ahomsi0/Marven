@@ -3,10 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
 import type { BrowserBridge, BrowserTab } from "@/lib/inAppBrowser";
-import { ChevronDownIcon, CloseIcon } from "../Icons";
-
-const iconButton =
-  "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-40 disabled:hover:bg-transparent";
+import { IconButton } from "../IconButton";
 
 /**
  * Find in page (⌘F), in a row above the page. Mount it per tab (key by tab
@@ -43,7 +40,7 @@ export function FindBar({
   const count = !text || !tab.find ? "" : total === 0 ? t("browser.findNone") : t("browser.findCount", { active: tab.find.active, total });
 
   return (
-    <div role="search" className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--m-border-subtle)] px-2">
+    <div role="search" className="flex h-10 shrink-0 items-center gap-0.5 border-b border-[var(--m-border-subtle)] px-2">
       <input
         ref={inputRef}
         dir="auto"
@@ -63,20 +60,14 @@ export function FindBar({
         }}
         placeholder={t("browser.findPlaceholder")}
         aria-label={t("browser.findPlaceholder")}
-        className="h-7 min-w-0 flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2 text-[12px] text-[var(--m-text)] outline-none focus:border-[var(--m-accent)]/60"
+        className="h-7 min-w-0 flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2.5 text-ui text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]"
       />
-      <span aria-live="polite" className="shrink-0 px-1 text-[12px] tabular-nums text-[var(--m-text-faint)]">
+      <span aria-live="polite" className="shrink-0 px-1.5 text-caption tabular-nums text-[var(--m-text-muted)]">
         {count}
       </span>
-      <button type="button" onClick={() => step(false)} disabled={total === 0} aria-label={t("browser.findPrevious")} title={t("browser.findPrevious")} className={iconButton}>
-        <ChevronDownIcon className="h-3.5 w-3.5 rotate-180" />
-      </button>
-      <button type="button" onClick={() => step(true)} disabled={total === 0} aria-label={t("browser.findNext")} title={t("browser.findNext")} className={iconButton}>
-        <ChevronDownIcon className="h-3.5 w-3.5" />
-      </button>
-      <button type="button" onClick={onClose} aria-label={t("browser.findClose")} title={t("browser.findClose")} className={iconButton}>
-        <CloseIcon className="h-3.5 w-3.5" />
-      </button>
+      <IconButton icon="caret-up" label={t("browser.findPrevious")} onClick={() => step(false)} disabled={total === 0} />
+      <IconButton icon="caret-down" label={t("browser.findNext")} onClick={() => step(true)} disabled={total === 0} />
+      <IconButton icon="x" label={t("browser.findClose")} onClick={onClose} />
     </div>
   );
 }

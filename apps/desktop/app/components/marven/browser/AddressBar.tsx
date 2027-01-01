@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
+import { IconButton } from "../IconButton";
+import { Icon } from "../Icons";
 import {
   hostOf, isWebUrl, normalizeBrowserInput, type BrowserBridge, type BrowserSnapshot, type BrowserTab, type Suggestion,
 } from "@/lib/inAppBrowser";
@@ -123,18 +125,17 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
 
   return (
     <form
-      className="relative min-w-0 flex-1"
+      className="relative mx-1 min-w-0 flex-1"
       onSubmit={(e) => {
         e.preventDefault();
         go(highlight >= 0 && highlight < rows.length ? rows[highlight].url : null);
       }}
     >
-      <div className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] ps-2.5 pe-1 focus-within:border-[var(--m-accent)]/60">
+      <div className="@container on-raised flex h-8 items-center gap-0.5 rounded-md border border-transparent bg-[var(--m-surface-2)] ps-2.5 pe-px transition-colors focus-within:border-[var(--m-accent)]">
         {url.startsWith("https://") && !editing && (
-          <svg className="h-3 w-3 shrink-0 text-[var(--m-text-faint)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" role="img" aria-label={t("browser.secure")}>
-            <rect x="5" y="11" width="14" height="10" rx="2" />
-            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-          </svg>
+          <span role="img" aria-label={t("browser.secure")} className="me-1 hidden shrink-0 text-[var(--m-text-faint)] @[12rem]:block">
+            <Icon name="lock" className="h-3.5 w-3.5" />
+          </span>
         )}
         <input
           ref={inputRef}
@@ -164,7 +165,7 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
           aria-activedescendant={open && highlight >= 0 && highlight < rows.length ? `${listId}-${highlight}` : undefined}
           aria-autocomplete="list"
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)]"
+          className="min-w-0 flex-1 bg-transparent text-ui text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)]"
         />
         {tab && web && !editing && (
           <>
@@ -174,20 +175,17 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
               title={tab.blockingEnabled ? `${blockedLabel}. ${t("browser.blockedHint")}` : blockedLabel}
               aria-label={blockedLabel}
               aria-pressed={tab.blockingEnabled}
-              className={`flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] tabular-nums transition-colors ${
-                tab.blockingEnabled
-                  ? "text-[var(--m-local)] hover:bg-[var(--m-surface-2)]"
-                  : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)]"
+              className={`flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-md px-1 text-caption tabular-nums transition-colors hover:bg-[var(--m-surface-3)] ${
+                tab.blockingEnabled ? "text-[var(--m-success)]" : "text-[var(--m-text-faint)]"
               }`}
             >
-              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z" />
-                {!tab.blockingEnabled && <path d="M4 4l16 16" strokeLinecap="round" />}
-              </svg>
+              <Icon name="shield-check" />
               {tab.blockingEnabled && tab.blocked > 0 && <span>{tab.blocked}</span>}
             </button>
-            <button
-              type="button"
+            <IconButton
+              icon={bookmarked ? "star-fill" : "star"}
+              label={bookmarked ? t("browser.removeBookmark") : t("browser.bookmarkPage")}
+              aria-pressed={bookmarked}
               onClick={() => {
                 if (!bridge) return;
                 const target = url;
@@ -195,15 +193,7 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
                   if (urlRef.current === target) setBookmarked(value);
                 });
               }}
-              title={bookmarked ? t("browser.removeBookmark") : t("browser.bookmarkPage")}
-              aria-label={bookmarked ? t("browser.removeBookmark") : t("browser.bookmarkPage")}
-              aria-pressed={bookmarked}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-            >
-              <svg className="h-3.5 w-3.5" fill={bookmarked ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-                <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5z" />
-              </svg>
-            </button>
+            />
           </>
         )}
       </div>
@@ -212,7 +202,7 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
         <ul
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] py-1 shadow-lg"
+          className="pop-in absolute start-0 top-full z-30 mt-1.5 w-full min-w-60 overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-1 shadow-2xl"
         >
           {rows.map((row, i) => (
             <li
@@ -225,16 +215,14 @@ export function AddressBar({ bridge, tab, searchEngine, bookmarkVersion, onSugge
                 go(row.url);
               }}
               onMouseEnter={() => setHighlight(i)}
-              className={`flex cursor-default items-center gap-2 px-2.5 py-1.5 text-[12px] ${
-                i === highlight ? "bg-[var(--m-surface-2)]" : ""
+              className={`flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 text-ui ${
+                i === highlight ? "bg-[var(--m-surface-3)]" : ""
               }`}
             >
-              <span className="w-3.5 shrink-0 text-center text-[var(--m-text-faint)]" aria-hidden>
-                {row.kind === "bookmark" ? "★" : row.kind === "history" ? "↺" : "⌕"}
-              </span>
+              <Icon name={row.kind === "bookmark" ? "star" : row.kind === "history" ? "clock" : "magnifying-glass"} className="h-3.5 w-3.5 text-[var(--m-text-faint)]" />
               <span className="min-w-0 truncate text-[var(--m-text)]">{row.title || row.url}</span>
               {row.kind !== "search" && (
-                <span dir="ltr" className="min-w-0 shrink truncate text-[var(--m-text-faint)]">
+                <span dir="ltr" className="min-w-0 shrink truncate text-caption text-[var(--m-text-faint)]">
                   {hostOf(row.url)}
                 </span>
               )}

@@ -23,12 +23,14 @@ import type {
 } from "@/types";
 import type { VoiceState } from "@/hooks/useVoice";
 import { Message } from "@/app/components/marven/Message";
-import { InputBar } from "@/app/components/marven/InputBar";
+import { InputBar, type InputBarHandle } from "@/app/components/marven/InputBar";
+import { StartScreen } from "@/app/components/marven/StartScreen";
 import { ApprovalBar } from "./ApprovalBar";
 import { ReplyAnnouncer } from "./ReplyAnnouncer";
 import { Sidebar } from "@/app/components/marven/Sidebar";
 import { PROVIDER_LABELS, shortModelName } from "@/app/components/marven/ModelSelector";
-import { GlobeIcon, SidebarIcon } from "@/app/components/marven/Icons";
+import { IconButton } from "@/app/components/marven/IconButton";
+import { MarvenLogo } from "@/app/components/marven/MarvenLogo";
 import { BrowserSplit } from "@/app/components/marven/browser/BrowserSplit";
 import { useT } from "@/lib/i18n";
 import { SettingsModal } from "@/app/components/marven/SettingsModal";
@@ -72,6 +74,10 @@ interface ChatLayoutProps {
   sttProvider: "local" | "groq" | null;
   ttsProvider: "system" | "elevenlabs";
   isSpeakingNow: boolean;
+  /** The message being read aloud, if one is. */
+  readingId: string | null;
+  /** Reads a message aloud; for the one being read, stops. */
+  onReadAloud: (id: string, text: string) => void;
   tokenUsage: TokenUsage;
   customShortcuts: CustomShortcut[];
   agentFiles: WorkspaceFile[];
@@ -182,24 +188,6 @@ interface ChatLayoutProps {
 
 const THEMES: Theme[] = ["dark", "light", "midnight", "aurora"];
 
-function TypingRow() {
-  const { t } = useT();
-  return (
-    <div className="message-in flex justify-start">
-      <div className="border-s border-[var(--m-border)] ps-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[12px] text-[var(--m-text-muted)]">
-            {t("chat.thinking")}
-          </span>
-          <span className="dot-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-text-faint)]" />
-          <span className="dot-2 inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-text-faint)]" />
-          <span className="dot-3 inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-text-faint)]" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function ChatLayout({
   mode,
   messages,
@@ -221,6 +209,8 @@ export function ChatLayout({
   sttProvider,
   ttsProvider,
   isSpeakingNow,
+  readingId,
+  onReadAloud,
   tokenUsage,
   customShortcuts,
   agentFiles,
@@ -626,6 +616,21 @@ export function ChatLayout({
   const versionSwitchers = versionControls(messages);
   const agentHasOwnHeader =
     mode === "agent" && (!!workspaceRoot || openTabs.some((tab) => tab.kind === "settings"));
+  const inputBar = useRef<InputBarHandle>(null);
+  // Conversations are read from storage after the first render: until then an
+  // empty list says nothing, so the start screen waits instead of flashing by.
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(true), []);
+  const empty = messages.length === 0 && !isLoading;
+  const lastChat = empty
+    ? conversations
+        .filter((c) => c.mode !== "agent" && c.id !== activeConversationId && c.messages.some((m) => m.role === "user"))
+        .reduce<Conversation | null>((latest, c) => (latest && latest.updatedAt >= c.updatedAt ? latest : c), null)
+    : null;
+  const newest = messages[messages.length - 1];
+  // A reply was asked for and none of its text is here yet.
+  const waiting = isLoading && (newest?.role !== "assistant" || (!!newest.isStreaming && !newest.content.trim()));
+  const latestIds = (["user", "assistant"] as const).map((role) => messages.findLast((m) => m.role === role)?.id);
   const chatTitle = activeConversation?.name?.trim() || t("sidebar.newChat");
 
   return (
@@ -671,71 +676,36 @@ export function ChatLayout({
             {/* The toggle lives in the sidebar; this copy only appears while
                 the sidebar is hidden, so it can be reopened. */}
             {!sidebarOpen && (
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="shrink-0 rounded-md p-1.5 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-                aria-label={t("sidebar.openSidebar")}
-                title={t("sidebar.openSidebar")}
-              >
-                <SidebarIcon className="h-[18px] w-[18px] rtl:-scale-x-100" />
-              </button>
+              <IconButton icon="sidebar-simple" label={t("sidebar.openSidebar")} onClick={() => setSidebarOpen(true)} iconClassName="rtl:-scale-x-100" />
             )}
             {/* Full width: the chat name sits at the far left, actions at the far right. */}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h1 className="truncate text-[14px] font-medium text-[var(--m-text)]">
-                        {mode === "agent" ? t("header.marvenAgent") : chatTitle}
-                      </h1>
-                      <SpeakingWave active={isSpeakingNow} />
-                    </div>
-                    {mode === "agent" && (
-                      <span className="block text-[12px] leading-tight text-[var(--m-text-faint)]">{t("header.fileAwareWorkspace")}</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {/* Export button — only in chat mode, only when there are messages */}
-                  {mode === "chat" && messages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleExport}
-                      title={t("header.exportMarkdown")}
-                      aria-label={t("header.exportConversation")}
-                      className="rounded-md p-1.5 text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text-muted)]"
-                    >
-                      <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
-                      </svg>
-                    </button>
-                  )}
-                  {mode === "chat" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBrowserOpen((v) => !v);
-                        setBrowserExpanded(false);
-                      }}
-                      aria-pressed={browserOpen}
-                      title={t("browser.open")}
-                      aria-label={t("browser.open")}
-                      className={`rounded-md p-1.5 transition-colors ${
-                        browserOpen
-                          ? "bg-[var(--m-surface-3)] text-[var(--m-text)]"
-                          : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-                      }`}
-                    >
-                      <GlobeIcon className="h-[18px] w-[18px]" />
-                    </button>
-                  )}
-                </div>
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-title font-semibold text-[var(--m-text)]">
+                  <bdi>{mode === "agent" ? t("header.marvenAgent") : chatTitle}</bdi>
+                </h1>
+                <SpeakingWave active={isSpeakingNow} />
               </div>
-
+              {mode === "agent" && (
+                <span className="block truncate text-caption text-[var(--m-text-faint)]">{t("header.fileAwareWorkspace")}</span>
+              )}
             </div>
+            {mode === "chat" && (
+              <div className="flex shrink-0 items-center gap-1">
+                {messages.length > 0 && (
+                  <IconButton icon="download-simple" label={t("header.exportConversation")} title={t("header.exportMarkdown")} onClick={handleExport} />
+                )}
+                <IconButton
+                  icon="globe"
+                  label={t("browser.open")}
+                  pressed={browserOpen}
+                  onClick={() => {
+                    setBrowserOpen((v) => !v);
+                    setBrowserExpanded(false);
+                  }}
+                />
+              </div>
+            )}
           </header>
           )}
 
@@ -773,6 +743,8 @@ export function ChatLayout({
                   sttProvider={sttProvider ?? "local"}
                   ttsProvider={ttsProvider}
                   isSpeakingNow={isSpeakingNow}
+                  readingId={readingId}
+                  onReadAloud={onReadAloud}
                   lastHeard={lastHeard}
                   workspaceRoot={workspaceRoot}
                   files={agentFiles}
@@ -790,7 +762,6 @@ export function ChatLayout({
                   // Agent mode now opens Settings as a full-page overlay (same as chat),
                   // not as an editor tab. Override the page.tsx-supplied handler.
                   onOpenSettings={() => setSettingsOpen(true)}
-                  appVersion={appVersion}
                   onModelSelect={onModelSelect}
                   onToggleSpeech={onToggleSpeech}
                   onToggleWakeWord={onToggleWakeWord}
@@ -854,24 +825,33 @@ export function ChatLayout({
                   ref={scroll.ref}
                   aria-label={t("access.conversation")}
                   tabIndex={0}
-                  className="min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none sm:px-6"
+                  className={`min-h-0 flex-1 overflow-y-auto px-4 py-5 outline-none sm:px-6 ${empty ? "flex flex-col" : ""}`}
                 >
-                  <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
-                    {messages.length === 0 && !isLoading && (
-                      <div className="message-in py-12 text-center">
-                        <div className="text-[13px] text-[var(--m-text-muted)]">{t("chat.emptyTitle")}</div>
-                        <div className="mt-1 text-[12px] text-[var(--m-text-faint)]">{t("chat.emptyHint")}</div>
-                      </div>
+                  <div className={`mx-auto flex w-full max-w-[760px] flex-col gap-4 ${empty ? "my-auto shrink-0" : ""}`}>
+                    {empty && loaded && (
+                      <StartScreen
+                        userName={userName}
+                        lastChat={lastChat ? { id: lastChat.id, name: lastChat.name || t("sidebar.untitled") } : undefined}
+                        onOpenChat={onSelectConversation}
+                        onExplainFile={() => inputBar.current?.pickDocument()}
+                        onOpenProject={onNewAgent}
+                        onPlan={() => {
+                          // What is already typed stays.
+                          if (!input.trim()) onInputChange(t("start.planText"));
+                          inputBar.current?.focus();
+                        }}
+                      />
                     )}
                     {messages.map((message) => {
+                      if (waiting && message === newest && message.role === "assistant") return null;
                       const switcher = versionSwitchers.get(message.id);
                       return (
                         <Fragment key={message.id}>
                         {message.id === firstSentId && (
-                          <div role="separator" className="flex items-center gap-3 text-[12px] text-[var(--m-text-faint)]">
-                            <span className="h-px flex-1 bg-[var(--m-border)]" />
+                          <div role="separator" className="flex items-center gap-3 text-caption text-[var(--m-text-faint)]">
+                            <span className="h-px flex-1 bg-[var(--m-border-subtle)]" />
                             {t("chat.notSentAbove")}
-                            <span className="h-px flex-1 bg-[var(--m-border)]" />
+                            <span className="h-px flex-1 bg-[var(--m-border-subtle)]" />
                           </div>
                         )}
                         <ErrorBoundary resetKey={message.content}>
@@ -894,6 +874,9 @@ export function ChatLayout({
                             currentProvider={provider}
                             currentModel={selectedModel}
                             onBranch={onBranchFromMessage && !message.isStreaming ? () => onBranchFromMessage(message.id) : undefined}
+                            onReadAloud={message.role === "assistant" ? () => onReadAloud(message.id, message.content) : undefined}
+                            reading={readingId === message.id}
+                            pinned={latestIds.includes(message.id)}
                             version={
                               switcher && onSwitchVersion
                                 ? {
@@ -908,8 +891,14 @@ export function ChatLayout({
                         </Fragment>
                       );
                     })}
-                    {isLoading && messages[messages.length - 1]?.role !== "assistant" && (
-                      <TypingRow />
+                    {/* Marven's mark ends the conversation: still when he's done, moving while he works.
+                        The space under "Thinking" is what a reply's first line and its row of
+                        buttons take, so the conversation doesn't jump when the text arrives. */}
+                    {!empty && (
+                      <div className={`flex h-6 items-center gap-2.5 ${waiting ? "mb-[73px]" : ""}`}>
+                        <MarvenLogo size={22} decorative thinking={isLoading} />
+                        {waiting && <span className="text-ui text-[var(--m-text-muted)]">{t("chat.thinking")}</span>}
+                      </div>
                     )}
                   </div>
                 </main>
@@ -920,6 +909,7 @@ export function ChatLayout({
                 <footer className="mt-auto bg-[var(--m-bg)] px-4 pb-4 pt-2 sm:px-6">
                   <div className="mx-auto w-full max-w-[760px]">
                     <InputBar
+                      ref={inputBar}
                       value={input}
                       isLoading={isLoading}
                       isVoiceSupported={isVoiceSupported}

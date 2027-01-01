@@ -4,6 +4,10 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import type { WorkspaceFile } from "@/types";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
+import { DIALOG_BOX, DIALOG_SHADE } from "./AlertDialog";
+import { PALETTE_BAR, PALETTE_EMPTY, PALETTE_FOOT, PALETTE_INPUT, PALETTE_ROW } from "./CommandPalette";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
 
 interface QuickOpenModalProps {
   files: WorkspaceFile[];
@@ -33,7 +37,7 @@ function FileTypeBadge({ name }: { name: string }) {
   const entry = map[ext];
   return (
     <span
-      className="shrink-0 font-mono text-[12px] font-bold"
+      className="w-7 shrink-0 font-mono text-caption font-semibold"
       style={{ color: entry ? `color-mix(in srgb, ${entry.color} 60%, var(--m-text))` : "var(--m-text-faint)" }}
     >
       {entry?.label ?? (ext ? ext.toUpperCase().slice(0, 3) : "·")}
@@ -104,28 +108,19 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[15vh]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60" />
+      <div className={`pointer-events-none ${DIALOG_SHADE}`} />
 
       {/* Modal */}
-      <div role="dialog" aria-modal="true" aria-label={t("panels.quickOpen.title")} className="relative z-10 w-full max-w-xl rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] shadow-2xl overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label={t("panels.quickOpen.title")} className={`${DIALOG_BOX} max-w-xl overflow-hidden`}>
         {/* Search input */}
-        <div className="flex items-center border-b border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2">
-          <svg
-            className="mr-2 h-4 w-4 shrink-0 text-[var(--m-text-faint)]"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <circle cx="11" cy="11" r="8" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35" />
-          </svg>
+        <div className={PALETTE_BAR}>
+          <Icon name="magnifying-glass" className="text-[var(--m-text-faint)]" />
           <input
             ref={inputRef}
             autoFocus
@@ -134,26 +129,18 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t("panels.quickOpen.placeholder")}
-            className="flex-1 bg-transparent font-mono text-[12px] text-[var(--m-text)] outline-none placeholder-[var(--m-text-faint)]"
+            className={PALETTE_INPUT}
           />
-          <button
-            type="button"
-            onClick={onClose}
-            className="ml-2 text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-          >
-            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <IconButton icon="x" label={t("palette.close")} onClick={onClose} />
         </div>
 
         {/* File list */}
         <div
           ref={listRef}
-          className="max-h-[400px] overflow-y-auto py-1"
+          className="max-h-[min(400px,60vh)] overflow-y-auto p-1.5"
         >
           {filtered.length === 0 ? (
-            <div className="px-4 py-6 text-center font-mono text-[12px] text-[var(--m-text-faint)]">
+            <div className={PALETTE_EMPTY}>
               {t("panels.quickOpen.none", { query })}
             </div>
           ) : (
@@ -165,21 +152,22 @@ export function QuickOpenModal({ files, onOpen, onClose }: QuickOpenModalProps) 
                   type="button"
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => { onOpen(f.path); onClose(); }}
-                  className={`flex w-full items-center gap-3 px-4 py-1.5 text-left transition-colors ${
-                    isSelected ? "bg-[var(--m-accent)]/20" : "hover:bg-[var(--m-surface-2)]"
-                  }`}
+                  className={`${PALETTE_ROW} items-center gap-2.5 ${isSelected ? "bg-[var(--m-surface-2)]" : ""}`}
                 >
                   <FileTypeBadge name={f.name} />
-                  <span
-                    className={`font-mono text-[12px] ${isSelected ? "text-[var(--m-accent)]" : "text-[var(--m-text)]"}`}
-                  >
-                    {f.name}
-                  </span>
-                  <span className="truncate font-mono text-[12px] text-[var(--m-text-faint)]"><bdi>{f.path}</bdi></span>
+                  <span className="max-w-[60%] shrink-0 truncate text-row text-[var(--m-text)]">{f.name}</span>
+                  <span className="truncate text-caption text-[var(--m-text-faint)]"><bdi>{f.path}</bdi></span>
                 </button>
               );
             })
           )}
+        </div>
+
+        {/* Footer hint */}
+        <div className={PALETTE_FOOT}>
+          <span><kbd className="font-sans text-[var(--m-text-muted)]">↑↓</kbd> {t("palette.navigate")}</span>
+          <span><kbd className="font-sans text-[var(--m-text-muted)]">↵</kbd> {t("panels.quickOpen.open")}</span>
+          <span><kbd className="font-sans text-[var(--m-text-muted)]">esc</kbd> {t("palette.dismiss")}</span>
         </div>
       </div>
     </div>

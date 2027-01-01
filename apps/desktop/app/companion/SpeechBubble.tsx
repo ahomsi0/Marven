@@ -1,16 +1,35 @@
 "use client";
 
+// Mini Me's box: what needs the user, what he can do, and a field. It shows one
+// thing at a time (a build, an answer, or the quick jobs), with a timer that
+// has ended always on top.
+
 import type { RefObject } from "react";
-import type { BrainReply, BubbleAction } from "@/hooks/useCompanionBrain";
+import { Icon } from "@/app/components/marven/Icons";
+import { IconButton } from "@/app/components/marven/IconButton";
+import type { BrainReply } from "@/hooks/useCompanionBrain";
 import type { BuildView } from "@/hooks/useCompanionBuild";
-import { useT } from "@/lib/i18n";
 import { BUBBLE_HIT_OUTSET } from "@/lib/companion/hitRects";
-import { BuildCard, buildCardTakesInput, type BuildCardHandlers } from "./BuildCard";
+import type { AgentWaiting } from "@/lib/companion/bridge";
+import type { CompanionTimer } from "@/lib/companion/timers";
+import { useT } from "@/lib/i18n";
+import { AnswerButtons, QuestionHeader, type AnswerHandlers } from "./AnswerView";
+import { BuildBody, BuildButtons, useBuildTitle, type BuildCardHandlers } from "./BuildCard";
+import { BoxCard, BoxHeader, cardButton } from "./boxParts";
+import { IdleView, type IdleHandlers } from "./IdleView";
+import { TimerCard } from "./TimerCard";
 
 interface Props {
+  /** The tallest the box may be: what fits on the screen above him. */
+  maxHeight: number;
+  question: string | null;
   reply: BrainReply | null;
   busy: boolean;
+  /** He is reading aloud. */
+  speaking: boolean;
+  answerHandlers: AnswerHandlers;
   listening: boolean;
+  onTalk: () => void;
   /** A voice problem (e.g. mic permission denied); typing still works. */
   notice: string | null;
   draft: string;
@@ -19,90 +38,117 @@ interface Props {
   inputRef: RefObject<HTMLInputElement | null>;
   onDraftChange: (text: string) => void;
   onSubmit: () => void;
+  /** Stop the answer under way. */
+  onStop: () => void;
   onClose: () => void;
-  /** The user pressed inside the bubble: make the window focusable so they can type. */
+  onOpenSettings: () => void;
+  /** The user pressed inside the box: make the window focusable so they can type. */
   onEngage: () => void;
-  onAction: (action: Exclude<BubbleAction, null>) => void;
-  /** A build to show in place of the reply (the host decides when), with its buttons. */
   build: BuildView | null;
+  /** The build has the box (the host decides when); otherwise it is a line above the answer. */
+  showBuild: boolean;
+  /** Put the answer away and show the build behind it. */
+  onShowBuild: () => void;
   buildHandlers: BuildCardHandlers;
+  agentWaiting: AgentWaiting | null;
+  timers: { running: CompanionTimer[]; ended: CompanionTimer[]; now: number };
+  onTimerDone: (timer: CompanionTimer) => void;
+  onTimerMore: (timer: CompanionTimer) => void;
+  canPreview: boolean;
+  idleHandlers: IdleHandlers;
 }
 
-const ACTION_LABEL_KEYS: Record<Exclude<BubbleAction, null>, string> = {
-  retry: "companion.retry",
-  "open-in-marven": "companion.openInMarven",
-  "open-in-agent": "companion.openInAgent",
-  "open-settings": "companion.openSettings",
-  "retry-or-settings": "companion.retry",
-};
+export function SpeechBubble(props: Props) {
+  const { question, reply, busy, draft, listening, notice, showBuild, onClose, timers } = props;
+  const { t } = useT();
+  const buildTitle = useBuildTitle();
+  const build = showBuild ? props.build : null;
+  const behind = showBuild ? null : props.build;
+  const answering = !build && (busy || !!reply);
+  const idle = !build && !answering;
+  // A timer that has ended, and nothing else: just the card. The field stays while
+  // the user is typing or talking, so a timer can't take their words away.
+  const onlyTimer = idle && timers.ended.length > 0 && !draft && !listening;
+  const running = build?.phase === "preparing" || build?.phase === "running";
 
-export function SpeechBubble({ reply, busy, listening, notice, draft, interim, inputRef, onDraftChange, onSubmit, onClose, onEngage, onAction, build, buildHandlers }: Props) {
-  const { t: typedT } = useT();
-  // Keys here are looked up dynamically, which the typed translator rejects.
-  const t = typedT as unknown as (key: string) => string;
-  const label = (action: Exclude<BubbleAction, null>) => t(ACTION_LABEL_KEYS[action]);
-  const text = build ? "" : reply?.text || (busy ? "…" : "");
   return (
     <div
       data-hit
       // Linux window shape: keep room for the shadow-lg below (see BUBBLE_HIT_OUTSET).
       data-hit-outset={BUBBLE_HIT_OUTSET}
-      onPointerDown={onEngage}
-      className="relative w-[320px] rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)] p-3 text-[13px] text-[var(--m-text)] shadow-lg"
+      onPointerDown={props.onEngage}
+      style={{ maxHeight: props.maxHeight }}
+      className="pop-in relative flex w-[330px] flex-col rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-bg)] p-3 text-row text-[var(--m-text)] shadow-lg"
     >
-      {build && <BuildCard view={build} handlers={buildHandlers} />}
-      {text && (
-        <p className="mb-2 max-h-[84px] overflow-y-auto whitespace-pre-wrap leading-snug">{text}</p>
+      {answering && question ? (
+        <QuestionHeader question={question} onClose={onClose} />
+      ) : (
+        !onlyTimer && (
+          <BoxHeader
+            label={t(!running ? "companion.box.ready" : build.edit ? "companion.box.changing" : "companion.box.building")}
+            working={running}
+            onSettings={props.onOpenSettings}
+            onClose={onClose}
+          />
+        )
       )}
-      {!build && reply?.done && reply.action && (
-        <div className="mb-2 flex gap-2">
-          <button
-            type="button"
-            onClick={() => onAction(reply.action === "retry-or-settings" ? "retry" : (reply.action as Exclude<BubbleAction, null>))}
-            className="rounded-md bg-[var(--m-accent)] px-2 py-1 text-[12px] font-medium text-white"
-          >
-            {label(reply.action)}
-          </button>
-          {reply.action === "retry-or-settings" && (
-            <button
-              type="button"
-              onClick={() => onAction("open-settings")}
-              className="rounded-md bg-[var(--m-accent)] px-2 py-1 text-[12px] font-medium text-white"
-            >
-              {label("open-settings")}
-            </button>
-          )}
-          {(reply.action === "open-in-marven" || reply.action === "open-in-agent") && (
-            <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-[12px] text-[var(--m-text-faint)]">
-              {t("companion.notNow")}
-            </button>
-          )}
-        </div>
-      )}
-      {(!build || buildCardTakesInput(build)) && (
+      {/* Wider than its text, so a focus ring or a shifted button isn't cut off. */}
+      <div className="marven-scroll -mx-3 -my-1 min-h-0 space-y-2.5 overflow-y-auto px-3 py-1">
+        {timers.ended.map((timer) => (
+          <TimerCard key={timer.id} timer={timer} onDone={() => props.onTimerDone(timer)} onMore={() => props.onTimerMore(timer)} />
+        ))}
+        {build && <BuildBody view={build} />}
+        {answering && behind && (
+          <BoxCard title={buildTitle(behind)} action={<button type="button" onClick={props.onShowBuild} className={cardButton}>{t("companion.box.show")}</button>} />
+        )}
+        {answering && reply?.text && (
+          <p dir="auto" aria-live="polite" aria-busy={busy} className="whitespace-pre-wrap break-words">{reply.text}</p>
+        )}
+        {idle && !onlyTimer && (
+          <IdleView agentWaiting={props.agentWaiting} timers={timers.running} now={timers.now} canPreview={props.canPreview} handlers={props.idleHandlers} />
+        )}
+      </div>
+      {build && <BuildButtons view={build} handlers={props.buildHandlers} />}
+      {answering && <AnswerButtons reply={reply} busy={busy} speaking={props.speaking} handlers={props.answerHandlers} onClose={onClose} />}
+      {!onlyTimer && !build?.approval && (
         <form
+          className="on-raised mt-2.5 flex shrink-0 items-center gap-1 rounded-xl border border-transparent bg-[var(--m-surface-2)] p-1 ps-3 transition-colors focus-within:border-[var(--m-accent)]"
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit();
+            if (draft.trim()) props.onSubmit();
           }}
         >
           <input
-            ref={inputRef}
+            ref={props.inputRef}
             value={draft}
-            onChange={(e) => onDraftChange(e.target.value)}
-            placeholder={listening ? interim || t("companion.listening") : t("companion.placeholder")}
-            className="w-full rounded-md border border-[var(--m-border-subtle)] bg-transparent px-2 py-1.5 outline-none focus:border-[var(--m-accent)]"
+            onChange={(e) => props.onDraftChange(e.target.value)}
+            placeholder={listening ? props.interim || t("companion.listening") : t(answering ? "companion.box.askMore" : "companion.placeholder")}
+            className="min-w-0 flex-1 bg-transparent text-row outline-none placeholder:text-[var(--m-text-faint)]"
             aria-label={t("companion.inputLabel")}
           />
+          <IconButton
+            icon={listening ? "microphone-fill" : "microphone"}
+            label={t(listening ? "companion.box.stopListening" : "companion.box.talk")}
+            pressed={listening}
+            onClick={props.onTalk}
+          />
+          {busy ? (
+            <button type="button" onClick={props.onStop} aria-label={t("companion.box.stop")} title={t("companion.box.stop")} className={roundButton}>
+              <Icon name="stop-fill" />
+            </button>
+          ) : (
+            <button type="submit" disabled={!draft.trim()} aria-label={t("companion.box.send")} title={t("companion.box.send")} className={roundButton}>
+              <Icon name="arrow-up" />
+            </button>
+          )}
         </form>
       )}
-      {notice && (
-        <p className="mt-1.5 text-[11px] text-[var(--m-text-faint)]">
-          {notice}
-        </p>
-      )}
+      {notice && <p role="status" className="mt-1.5 max-h-12 shrink-0 overflow-y-auto text-caption text-[var(--m-text-muted)]">{notice}</p>}
       {/* tail pointing down at the character */}
-      <div className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-[var(--m-border)] bg-[var(--m-surface)]" />
+      <div aria-hidden className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 rounded-br-[3px] border-b border-r border-[var(--m-border-subtle)] bg-[var(--m-bg)]" />
     </div>
   );
 }
+
+const roundButton =
+  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--m-accent)] text-[var(--m-bg)] transition hover:opacity-90 active:scale-95 disabled:bg-[var(--m-surface-3)] disabled:text-[var(--m-text-faint)]";

@@ -21,6 +21,11 @@ import type { AgentSafetyProfile, ApprovalScope, AgentMessage, AIProvider, Token
 import { getActiveTrigger } from "@/lib/mentions/parser";
 import { MentionPopup, type MentionPopupHandle } from "./MentionPopup";
 import { MentionChip } from "./MentionChip";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
+import { MarvenLogo } from "./MarvenLogo";
+import { MessageActions } from "./MessageActions";
+import { mainButton, quietButton } from "./settings/styles";
 
 interface AgentPanelProps {
   conversationId?: string | null;
@@ -48,6 +53,10 @@ interface AgentPanelProps {
   onApproveToolCall?: (callId: string, accept: boolean, scope?: ApprovalScope) => void;
   /** Edit a past user line: truncates thread from that turn and resends the revised text. */
   onEditUserMessage?: (messageId: string, newContent: string) => void | Promise<void>;
+  /** The message being read aloud, if any. */
+  readingId: string | null;
+  /** Reads a message aloud; called for the one being read, it stops. */
+  onReadAloud: (id: string, text: string) => void;
   attachments?: ImageAttachment[];
   onAttachmentsChange?: (attachments: ImageAttachment[]) => void;
   isVoiceSupported?: boolean;
@@ -63,6 +72,10 @@ interface AgentPanelProps {
   /** When true, render a small "Lite" pill in the status line. */
   liteAgentMode?: boolean;
 }
+
+const ROUND_BUTTON = "ms-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition duration-150 hover:opacity-90 active:scale-[0.92] disabled:cursor-not-allowed disabled:opacity-35";
+/** In the narrowest chat column the buttons give the model's name some room. */
+const TIGHT = "@max-xs:w-7";
 
 function fileToAttachment(file: File): Promise<ImageAttachment> {
   return new Promise((resolve, reject) => {
@@ -99,6 +112,8 @@ export function AgentPanel({
   onSlashCommand,
   onApproveToolCall,
   onEditUserMessage,
+  readingId,
+  onReadAloud,
   attachments,
   onAttachmentsChange,
   isVoiceSupported,
@@ -114,9 +129,16 @@ export function AgentPanel({
   liteAgentMode,
 }: AgentPanelProps) {
   const lastMessage = messages[messages.length - 1];
+  // The card that asks already says so; nothing runs until the answer.
+  const waiting = !!lastMessage?.toolCalls?.some((c) => c.status === "awaiting_approval");
   const stoppedByReadOnly = !isRunning && !!onAllowEdits && !!lastMessage?.toolCalls?.some((c) => c.blocked);
+  // The reply being written isn't finished yet, so its row of buttons waits.
+  const newestReplyId = messages.findLast((m) => m.role === "assistant" && !m.isSummary && !!m.content && !(isRunning && m === lastMessage))?.id;
+  const newestAskId = messages.findLast((m) => m.role === "user")?.id;
+  const finished = !isRunning && !error && lastMessage?.role === "assistant" && !!(lastMessage.content || lastMessage.toolCalls?.length);
   const tasks = useMemo(() => visibleTaskList(messages, isRunning), [messages, isRunning]);
   const voiceHandlers = useHoldToTalk(onVoiceClick);
+  const listening = voiceState === "command-listening";
   const { t } = useT();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -201,6 +223,14 @@ export function AgentPanel({
     }
   }, [messages, editingUserId]);
 
+  function saveEdit(msg: AgentMessage) {
+    const text = editDraft.trim();
+    if (!text || !onEditUserMessage || isRunning) return;
+    // Closed first: the call below lasts as long as the agent works.
+    setEditingUserId(null);
+    if (text !== msg.content.trim()) void onEditUserMessage(msg.id, text);
+  }
+
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     const newAttachments = await Promise.all(files.filter((f) => f.type.startsWith("image/")).map(fileToAttachment));
@@ -237,36 +267,42 @@ export function AgentPanel({
     }
   }
 
-  const suggestions = [t("agent.suggestionFix"), t("agent.suggestionExplain"), t("agent.suggestionTests")];
+  const suggestions = [
+    { icon: "bug", text: t("agent.suggestionFix") },
+    { icon: "tree-structure", text: t("agent.suggestionExplain") },
+    { icon: "check-circle", text: t("agent.suggestionTests") },
+  ] as const;
 
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       <ReplyAnnouncer messages={messages} busy={isRunning} />
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroll.ref} role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-6 py-6 outline-none">
+      <div ref={scroll.ref} role="region" aria-label={t("access.conversation")} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-5 py-6 outline-none">
         {/* Centred column, like the chat view: the conversation is the page. */}
         <div className="mx-auto w-full max-w-[760px]">
         {messages.length === 0 && !isRunning && (
-          <div className="flex min-h-[50vh] flex-col items-center justify-center text-center">
-            <h2 className="text-[20px] font-semibold text-[var(--m-text)]">{t("agent.emptyTitle")}</h2>
-            <p className="mt-2 max-w-[460px] text-[13px] leading-relaxed text-[var(--m-text-muted)]">{t("agent.emptyHint")}</p>
+          <div className="flex min-h-[50vh] flex-col justify-center">
+            <MarvenLogo size={40} decorative />
+            <h2 className="mt-4 text-page font-semibold text-[var(--m-text)]">{t("agent.emptyTitle")}</h2>
+            <p className="mt-1.5 max-w-[520px] text-body text-[var(--m-text-muted)]">{t("agent.emptyHint")}</p>
             {access === "read-only" && (
-              <p className="mt-3 max-w-[460px] text-[13px] leading-relaxed text-[var(--m-warn)]">
+              <p className="mt-3 max-w-[520px] text-ui text-[var(--m-warn)]">
                 {t("agent.access.emptyReadOnly", { folder: folderName })}{" "}
-                <button type="button" onClick={() => onAccessChange?.("ask-before-write")} className="underline underline-offset-2 hover:text-[var(--m-text)]">
+                <button type="button" onClick={() => onAccessChange?.("ask-before-write")} className="rounded-sm font-medium underline underline-offset-2 transition-colors hover:text-[var(--m-text)]">
                   {t("agent.access.allow")}
                 </button>
               </p>
             )}
-            <div className="mt-6 flex flex-wrap justify-center gap-2">
-              {suggestions.map((s) => (
+            <div className="mt-6 flex flex-col items-start gap-1.5">
+              {suggestions.map(({ icon, text }) => (
                 <button
-                  key={s}
+                  key={text}
                   type="button"
-                  onClick={() => onInputChange(s)}
-                  className="rounded-md border border-[var(--m-border)] px-3.5 py-1.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                  onClick={() => onInputChange(text)}
+                  className="flex max-w-full items-center gap-2.5 rounded-xl bg-[var(--m-surface-2)] px-3.5 py-2.5 text-start text-ui text-[var(--m-text)] transition-colors duration-150 hover:bg-[var(--m-surface-3)] active:bg-[var(--m-surface-2)]"
                 >
-                  {s}
+                  <Icon name={icon} className="text-[var(--m-text-muted)]" />
+                  {text}
                 </button>
               ))}
             </div>
@@ -274,157 +310,143 @@ export function AgentPanel({
         )}
 
         <div className="flex flex-col gap-4">
-          {messages.map((msg) => (
-            <div key={msg.id}>
-              <ErrorBoundary resetKey={msg}>
-              {msg.isSummary ? (
-                <div className="flex items-center gap-3 py-1">
-                  <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
-                  <div className="flex items-center gap-1.5 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-1">
-                    <svg className="h-3 w-3 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
-                    </svg>
-                    <span className="text-[12px] text-[var(--m-text-faint)]">{t("panels.agent.summarized")}</span>
+          {messages.map((msg) => {
+            // The task list has its own place above the message box.
+            const steps = (msg.toolCalls ?? []).filter((tc) => tc.tool !== TASK_LIST_TOOL || !parseTaskList(tc.args));
+            // A turn that has only just started: the mark below stands for it.
+            if (msg.role === "assistant" && !msg.content && steps.length === 0) return null;
+            return (
+              <ErrorBoundary key={msg.id} resetKey={msg}>
+                {msg.isSummary ? (
+                  <div className="flex items-center gap-3 py-1 text-caption text-[var(--m-text-faint)]">
+                    <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
+                    <Icon name="list-bullets" className="h-3.5 w-3.5" />
+                    <span>{t("panels.agent.summarized")}</span>
+                    <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
                   </div>
-                  <div className="h-px flex-1 bg-[var(--m-border-subtle)]" />
-                </div>
-              ) : (
-                <div>
-                  {msg.role === "user" ? (
-                    <div className="flex justify-end">
-                      <div className={`relative group ${editingUserId === msg.id ? "w-full" : "max-w-[min(100%,520px)]"}`}>
-                        {editingUserId === msg.id ? (
-                          <div className="flex flex-col gap-2">
-                            <textarea
-                              autoFocus
-                              value={editDraft}
-                              onChange={(e) => setEditDraft(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && !e.shiftKey) {
-                                  e.preventDefault();
-                                  void (async () => {
-                                    const t = editDraft.trim();
-                                    if (!t || !onEditUserMessage || isRunning) return;
-                                    await Promise.resolve(onEditUserMessage(msg.id, t));
-                                    setEditingUserId(null);
-                                  })();
-                                }
-                                if (e.key === "Escape") {
-                                  setEditingUserId(null);
-                                  setEditDraft("");
-                                }
-                              }}
-                              rows={4}
-                              disabled={isRunning}
-                              className="field-sizing-content max-h-[50vh] min-h-[5.5rem] w-full resize-none rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-surface-2)] px-3 py-2 text-[13px] text-[var(--m-text)] leading-relaxed outline-none focus:border-[var(--m-accent)]/60 disabled:opacity-50"
-                            />
-                            <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => { setEditingUserId(null); setEditDraft(""); }}
-                                className="rounded-md border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
-                              >
-                                {t("common.cancel")}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isRunning || !editDraft.trim()}
-                                onClick={() => {
-                                  void (async () => {
-                                    const t = editDraft.trim();
-                                    if (!t || !onEditUserMessage || isRunning) return;
-                                    await Promise.resolve(onEditUserMessage(msg.id, t));
-                                    setEditingUserId(null);
-                                  })();
-                                }}
-                                className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-1 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 disabled:opacity-40"
-                              >
-                                {t("panels.agent.saveResend")}
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3.5 py-2 text-[13px] text-[var(--m-text)]">
-                              {msg.attachments && msg.attachments.length > 0 && (
-                                <div className="mb-2 flex flex-wrap gap-1.5">
-                                  {msg.attachments.map((att, i) => (
-                                    <img key={i} src={att.base64} alt={att.name} className="max-h-32 max-w-[200px] rounded border border-[var(--m-border)] object-cover" />
-                                  ))}
-                                </div>
-                              )}
-                              <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                            </div>
-                            {onEditUserMessage && (
-                              <div className="absolute end-full top-1 me-1.5 z-10 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-                                <button
-                                  type="button"
-                                  disabled={isRunning}
-                                  title={t("versions.edit")}
-                                  aria-label={t("versions.edit")}
-                                  onClick={() => {
-                                    setEditingUserId(msg.id);
-                                    setEditDraft(msg.content);
-                                  }}
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] shadow hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:cursor-not-allowed"
-                                >
-                                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden>
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487z" />
-                                  </svg>
-                                </button>
-                              </div>
-                            )}
-                          </>
-                        )}
+                ) : msg.role === "user" ? (
+                  editingUserId === msg.id ? (
+                    <div className="flex flex-col gap-2">
+                      <textarea
+                        autoFocus
+                        aria-label={t("versions.edit")}
+                        dir="auto"
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            saveEdit(msg);
+                          }
+                          if (e.key === "Escape") {
+                            setEditingUserId(null);
+                            setEditDraft("");
+                          }
+                        }}
+                        rows={3}
+                        disabled={isRunning}
+                        className="field-sizing-content max-h-[50vh] min-h-[5.5rem] w-full resize-none rounded-2xl border border-[var(--m-accent)]/50 bg-[var(--m-surface-2)] px-4 py-3 text-body text-[var(--m-text)] outline-none focus:border-[var(--m-accent)] disabled:opacity-50"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setEditingUserId(null); setEditDraft(""); }}
+                          className={quietButton}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRunning || !editDraft.trim()}
+                          onClick={() => saveEdit(msg)}
+                          className={mainButton}
+                        >
+                          {t("panels.agent.saveResend")}
+                        </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="group flex min-w-0 flex-col gap-2">
-                      {/* The task list has its own place above the message box. */}
-                      {(msg.toolCalls ?? []).filter((tc) => tc.tool !== TASK_LIST_TOOL || !parseTaskList(tc.args)).map((tc) => (
-                        <ToolCallCard key={tc.callId} toolCall={tc} onApprove={onApproveToolCall} />
-                      ))}
-                      {msg.content && (
-                        <div className="min-w-0">
-                          <div dir="auto" className="prose prose-sm min-w-0 max-w-none text-[13px] leading-relaxed text-[var(--m-text)] [&_code]:bg-[var(--m-surface-2)] [&_code]:text-[var(--m-accent)] [&_pre]:bg-[var(--m-surface)] [&_pre]:border [&_pre]:border-[var(--m-border)]">
-                          <ReplyMarkdown preferredBrowser={preferredBrowser}>{msg.content}</ReplyMarkdown>
+                    <div className="group flex flex-col items-end gap-1">
+                      <div className="max-w-[82%] rounded-2xl bg-[var(--m-surface-2)] px-4 py-2.5 text-body text-[var(--m-text)]">
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <div className="mb-2 flex flex-wrap gap-1.5">
+                            {msg.attachments.map((att, i) => (
+                              <img key={i} src={att.base64} alt={att.name} className="max-h-32 max-w-[200px] rounded-lg object-cover" />
+                            ))}
                           </div>
-                        </div>
-                      )}
+                        )}
+                        <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>
+                      </div>
+                      <MessageActions
+                        side="user"
+                        pinned={msg.id === newestAskId}
+                        text={msg.content}
+                        disabled={isRunning}
+                        onEdit={onEditUserMessage && (() => {
+                          setEditingUserId(msg.id);
+                          setEditDraft(msg.content);
+                        })}
+                      />
                     </div>
-                  )}
-                </div>
-              )}
+                  )
+                ) : (
+                  <div className="group flex min-w-0 flex-col">
+                    {steps.length > 0 && (
+                      <div className="-mx-2 flex flex-col gap-0.5">
+                        {steps.map((tc) => (
+                          <ToolCallCard key={tc.callId} toolCall={tc} onApprove={onApproveToolCall} />
+                        ))}
+                      </div>
+                    )}
+                    {msg.content && (
+                      <div dir="auto" className={`prose min-w-0 max-w-none text-body text-[var(--m-text)] ${steps.length > 0 ? "mt-3" : ""}`}>
+                        <ReplyMarkdown preferredBrowser={preferredBrowser}>{msg.content}</ReplyMarkdown>
+                      </div>
+                    )}
+                    {/* The row's place is kept while the reply is written, so nothing moves when it ends. */}
+                    {msg.content && (
+                      <div className="mt-1 h-7">
+                        {!(isRunning && msg === lastMessage) && (
+                          <MessageActions
+                            side="reply"
+                            pinned={msg.id === newestReplyId}
+                            text={msg.content}
+                            reading={readingId === msg.id}
+                            onReadAloud={() => onReadAloud(msg.id, msg.content)}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </ErrorBoundary>
-            </div>
-          ))}
+            );
+          })}
 
-          {isRunning && messages[messages.length - 1]?.role !== "assistant" && (
-            <div className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
-              <span>{t("panels.agent.running")}</span>
-              {[0, 1, 2].map((i) => (
-                <span key={i} className="inline-block h-1 w-1 rounded-full bg-[var(--m-text-faint)]" />
-              ))}
+          {(isRunning || finished) && (
+            <div className="flex h-6 items-center gap-2.5 text-ui text-[var(--m-text-muted)]">
+              <MarvenLogo size={22} thinking={isRunning && !waiting} decorative />
+              {isRunning && !waiting && t("panels.agent.running")}
             </div>
           )}
 
           {stoppedByReadOnly && (
-            <div className="rounded-md border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-3 py-2.5 text-[12px] text-[var(--m-text)]">
-              <p className="font-medium">{t(access === "read-only" ? "agent.access.blockedTitle" : "agent.access.allowedTitle", { folder: folderName })}</p>
-              <p className="mt-0.5 text-[var(--m-text-muted)]">{t(access === "read-only" ? "agent.access.blockedBody" : "agent.access.allowedBody")}</p>
-              <button
-                type="button"
-                onClick={onAllowEdits}
-                className="mt-2 rounded-md bg-[var(--m-accent)] px-2.5 py-1 font-medium text-[var(--m-bg)] hover:opacity-90"
-              >
-                {t(access === "read-only" ? "agent.access.allowAndContinue" : "agent.access.continue")}
-              </button>
+            <div className="flex items-start gap-3 rounded-xl bg-[var(--m-warn)]/10 px-4 py-3 text-ui text-[var(--m-text)]">
+              <Icon name={access === "read-only" ? "lock" : "lock-open"} className="mt-px text-[var(--m-warn)]" />
+              <div className="min-w-0">
+                <p className="font-medium">{t(access === "read-only" ? "agent.access.blockedTitle" : "agent.access.allowedTitle", { folder: folderName })}</p>
+                <p className="mt-0.5 text-[var(--m-text-muted)]">{t(access === "read-only" ? "agent.access.blockedBody" : "agent.access.allowedBody")}</p>
+                <button type="button" onClick={onAllowEdits} className={`mt-2.5 ${mainButton}`}>
+                  {t(access === "read-only" ? "agent.access.allowAndContinue" : "agent.access.continue")}
+                </button>
+              </div>
             </div>
           )}
 
           {error && (
-            <div className="min-w-0 overflow-auto rounded-md border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-3 py-2 text-[12px] text-[var(--m-danger)]">
-              {error}
+            <div className="flex min-w-0 items-start gap-3 rounded-xl bg-[var(--m-danger)]/10 px-4 py-3 text-ui text-[var(--m-text)]">
+              <Icon name="warning-circle" className="mt-px text-[var(--m-danger)]" />
+              <p dir="auto" className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{error}</p>
             </div>
           )}
         </div>
@@ -434,11 +456,11 @@ export function AgentPanel({
       <JumpToLatest show={scroll.away} onClick={scroll.toLatest} />
       </div>
 
-      <div className="bg-[var(--m-bg)] px-6 pt-2 pb-4">
+      <div className="bg-[var(--m-bg)] px-5 pt-2 pb-4">
         <div className="mx-auto w-full max-w-[760px]">
         {tasks && <AgentTaskList key={conversationId ?? ""} tasks={tasks} running={isRunning} />}
         <div
-          className="@container relative flex flex-col rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-sm transition-colors focus-within:border-[var(--m-border)]"
+          className="on-raised @container relative flex flex-col rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface-2)] transition-colors focus-within:border-[var(--m-text-faint)]"
           onDrop={async (e) => {
             e.preventDefault();
             const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
@@ -454,23 +476,25 @@ export function AgentPanel({
             onRemove={onRemoveQueued}
           />
           {attachments && attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 border-b border-[var(--m-border-subtle)] px-2.5 py-2">
+            <div className="flex flex-wrap gap-2.5 px-4 pt-3">
               {attachments.map((att, i) => (
-                <div key={i} className="group relative h-14 w-14 overflow-hidden rounded-md border border-[var(--m-border)]">
-                  <img src={att.base64} alt={att.name} className="h-full w-full object-cover" />
+                <div key={i} className="relative">
+                  <img src={att.base64} alt={att.name} className="h-14 w-14 rounded-lg object-cover" />
                   <button
                     type="button"
                     onClick={() => onAttachmentsChange?.(attachments.filter((_, j) => j !== i))}
-                    className="absolute inset-0 flex items-center justify-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                    aria-label={t("input.removeFile", { name: att.name })}
+                    title={t("input.removeFile", { name: att.name })}
+                    className="absolute -end-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--m-text)] text-[var(--m-bg)] transition-opacity after:absolute after:-inset-1 hover:opacity-85"
                   >
-                    ×
+                    <Icon name="x" className="h-3 w-3" />
                   </button>
                 </div>
               ))}
             </div>
           )}
           {mentions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 px-2.5 pt-2 pb-1">
+            <div className="flex flex-wrap gap-1.5 px-4 pt-3">
               {mentions.map((m, i) => (
                 <MentionChip
                   key={`${m.kind}-${i}`}
@@ -492,7 +516,7 @@ export function AgentPanel({
               onClose={dismissMention}
             />
           )}
-            <div className="relative">
+          <div className="relative">
             {menuOpen && (
               <SlashMenu
                 query={query}
@@ -502,7 +526,7 @@ export function AgentPanel({
                 onSetActive={setMenuActiveIdx}
               />
             )}
-              <textarea
+            <textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => { onInputChange(e.target.value); setTimeout(updateMentionTrigger, 0); }}
@@ -523,91 +547,66 @@ export function AgentPanel({
               }}
               rows={1}
               placeholder={t("agent.placeholder")}
-              className="block min-h-[44px] w-full resize-none border-0 bg-transparent px-4 pt-3 pb-1 text-[13px] leading-5 text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none disabled:opacity-40"
-              style={{ maxHeight: 160, overflowY: "auto" }}
+              className="field-sizing-content block max-h-40 w-full resize-none overflow-y-auto border-0 bg-transparent px-4 pt-3 text-body text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none disabled:opacity-40"
             />
-            </div>
+          </div>
 
-            {/* Footer — model, mode and usage on the start side; actions on the end side */}
-            <div className="flex min-w-0 items-center gap-1 px-2 pb-2">
-              <ModelSelector
-                provider={provider}
-                selectedModel={selectedModel}
-                onSelect={onModelSelect}
-              />
-              {access && onAccessChange && <AgentAccessMenu access={access} folder={folderName} onChange={onAccessChange} />}
-              {liteAgentMode === true && (
-                <span
-                  className="shrink-0 rounded-sm border border-[var(--m-warn)]/40 bg-[var(--m-warn)]/10 px-1.5 py-[1px] text-[12px] font-medium uppercase tracking-wide text-[var(--m-warn)]"
-                  title={t("panels.agent.liteHint")}
-                >
-                  {t("panels.agent.lite")}
-                </span>
-              )}
-              <UsageIndicator usage={tokenUsage} provider={provider} model={selectedModel} align="left" />
-            <div className="ms-auto flex shrink-0 items-center gap-0.5">
-              <>
-                <button
-                  type="button"
-                  onClick={() => onPlanModeChange?.(!planMode)}
-                  aria-pressed={planMode}
-                  title={planMode ? t("panels.agent.planOn") : t("panels.agent.planOff")}
-                  aria-label={t("approval.plan")}
-                  className={`flex h-7 w-7 items-center justify-center rounded-md text-[12px] transition-colors ${
-                    planMode
-                      ? "border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/12 text-[var(--m-accent)]"
-                      : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
-                  }`}
-                >
-                    <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" />
-                  </svg>
-                </button>
-                {isVoiceSupported && (
-                  <button
-                    type="button"
-                    {...voiceHandlers}
-                    title={voiceState === "command-listening" ? t("companion.listening") : t("panels.agent.voice")}
-                    className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-                      voiceState === "command-listening"
-                        ? "text-[var(--m-danger)] animate-pulse"
-                        : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
-                    }`}
-                  >
-                    <svg className="h-3.5 w-3.5" fill={voiceState === "command-listening" ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z" />
-                    </svg>
-                  </button>
-                )}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="hidden"
-                  onChange={handleFileChange}
+          <div className="flex min-w-0 items-center gap-0.5 px-2 pt-1.5 pb-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={handleFileChange}
+            />
+            <IconButton icon="image" size="md" label={t("input.attachImage")} onClick={() => fileInputRef.current?.click()} className={TIGHT} />
+            <ModelSelector
+              provider={provider}
+              selectedModel={selectedModel}
+              onSelect={onModelSelect}
+            />
+            {access && onAccessChange && <AgentAccessMenu access={access} folder={folderName} onChange={onAccessChange} />}
+            <IconButton
+              icon="list-checks"
+              size="md"
+              label={t("approval.plan")}
+              title={planMode ? t("panels.agent.planOn") : t("panels.agent.planOff")}
+              pressed={!!planMode}
+              onClick={() => onPlanModeChange?.(!planMode)}
+              className={TIGHT}
+              iconClassName={planMode ? "text-[var(--m-accent)]" : ""}
+            />
+            {liteAgentMode === true && (
+              <span
+                className="shrink-0 rounded-md bg-[var(--m-warn)]/10 px-1.5 py-0.5 text-caption font-medium text-[var(--m-warn)] @max-xs:hidden"
+                title={t("panels.agent.liteHint")}
+              >
+                {t("panels.agent.lite")}
+              </span>
+            )}
+            <UsageIndicator usage={tokenUsage} provider={provider} model={selectedModel} align="left" />
+            <div className="ms-auto flex shrink-0 items-center gap-0.5 ps-1">
+              {isVoiceSupported && (
+                <IconButton
+                  {...voiceHandlers}
+                  icon={listening ? "stop-fill" : "microphone"}
+                  size="md"
+                  label={listening ? t("companion.listening") : t("panels.agent.voice")}
+                  className={`${TIGHT} ${listening ? "bg-[var(--m-danger)]/15" : ""}`}
+                  iconClassName={listening ? "text-[var(--m-danger)]" : ""}
                 />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  title={t("input.attachImage")}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
-                >
-                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-                  </svg>
-                </button>
-              </>
+              )}
               {isRunning && (
+                // The one solid button, unless there is something to send for after.
                 <button
                   type="button"
                   onClick={onStop}
-                  className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 text-[var(--m-danger)] transition-colors hover:border-[var(--m-danger)]/40 hover:bg-[var(--m-danger)]/10"
+                  aria-label={t("panels.agent.stop")}
                   title={t("panels.agent.stop")}
+                  className={`${ROUND_BUTTON} ${canSend ? "bg-[var(--m-surface-3)] text-[var(--m-text)]" : "bg-[var(--m-accent)] text-[var(--m-bg)]"}`}
                 >
-                  <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-                    <rect x="5" y="5" width="14" height="14" rx="2" />
-                  </svg>
+                  <Icon name="stop-fill" className="h-3.5 w-3.5" />
                 </button>
               )}
               {(!isRunning || canSend) && (
@@ -617,11 +616,9 @@ export function AgentPanel({
                   disabled={!canSend}
                   aria-label={t(isRunning ? "agent.sendNext" : "input.send")}
                   title={t(isRunning ? "agent.sendNext" : "input.send")}
-                  className="ms-1 flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--m-accent)] text-[var(--m-bg)] transition-opacity hover:opacity-90 disabled:bg-[var(--m-surface-3)] disabled:text-[var(--m-text-faint)]"
+                  className={`${ROUND_BUTTON} bg-[var(--m-accent)] text-[var(--m-bg)]`}
                 >
-                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
-                  </svg>
+                  <Icon name="arrow-up" />
                 </button>
               )}
             </div>

@@ -120,6 +120,7 @@ const panelsAr = {
     showCommands: "إظهار كل الأوامر",
     problems: "المشكلات",
     toggleProblems: "إظهار المشكلات أو إخفاؤها",
+    noProblems: "لا توجد مشكلات. تظهر هنا عندما يفحص خادم اللغة شيفرتك.",
     toggleTerminal: "إظهار الطرفية أو إخفاؤها ({{keys}})",
     noTerminal: "افتح مساحة عمل لاستخدام الطرفية.",
     plainText: "نص عادي",
@@ -268,6 +269,7 @@ const panelsAr = {
     title: "الانتقال إلى ملف",
     placeholder: "انتقل إلى ملف…",
     none: "لا توجد ملفات تطابق «{{query}}»",
+    open: "فتح",
   },
   rest: {
     method: "طريقة HTTP",
@@ -284,6 +286,7 @@ const panelsAr = {
     value: "القيمة",
     valuePlaceholder: "القيمة",
     addHeader: "إضافة ترويسة",
+    removeHeader: "إزالة الترويسة",
     type: "النوع",
     bodyPlaceholder: "محتوى الطلب...",
     selectType: "اختر نوع المحتوى لإضافة محتوى إلى الطلب.",

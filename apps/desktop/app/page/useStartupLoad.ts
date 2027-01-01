@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Conversation, ConversationFolder, CustomShortcut } from "@/types";
 import {
   loadConversations,
-  createConversation,
   loadCustomShortcuts,
   loadConversationFolders,
 } from "@/lib/storage";
@@ -24,7 +23,8 @@ interface StartupLoadArgs {
 /**
  * Everything loaded once when the page mounts: conversations (local, then
  * merged with the server copy), folders, shortcuts, profile, memories,
- * weather and battery, and the once-per-session greeting.
+ * weather and battery, and the once-per-session greeting in the last chat (an
+ * empty chat's start screen greets by itself).
  */
 export function useStartupLoad({
   conversationsRef,
@@ -95,16 +95,14 @@ export function useStartupLoad({
       const greetingText = greetingLine(tod, profile.name);
       setTimeout(() => {
         setConversations((prev) => {
-          const convs2 = prev.length > 0 ? prev : [createConversation("New chat")];
-          const targetId = prev.length > 0 ? prev[prev.length - 1].id : convs2[0].id;
-          if (prev.length === 0) setActiveConversationId(convs2[0].id);
-          const target = convs2.find((c) => c.id === targetId);
-          if (target?.messages.some((message) => message.role === "assistant" && message.content === greetingText)) {
+          const target = prev[prev.length - 1];
+          if (!target?.messages.length) return prev;
+          if (target.messages.some((message) => message.role === "assistant" && message.content === greetingText)) {
             return prev;
           }
           const greeting = createMessage("assistant", greetingText);
-          return convs2.map((c) =>
-            c.id === targetId ? { ...c, messages: [...c.messages, greeting], updatedAt: new Date().toISOString() } : c
+          return prev.map((c) =>
+            c.id === target.id ? { ...c, messages: [...c.messages, greeting], updatedAt: new Date().toISOString() } : c
           );
         });
       }, 300);

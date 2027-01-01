@@ -25,6 +25,7 @@ let notices: Notice[];
 let page: ReturnType<typeof usePage>;
 let folders: ConversationFolder[];
 const stop = vi.fn();
+const agentRunning = { current: false };
 const onNotice = (e: Event) => notices.push((e as CustomEvent<Notice>).detail);
 
 function usePage(start: Conversation[], open: string) {
@@ -42,7 +43,7 @@ function usePage(start: Conversation[], open: string) {
   const remove = useDeleteConversation({
     conversations, setConversations, foldersRef, activeConversationId: active, activeConversationIdRef: activeRef, setActiveConversationId: setActive,
     chatSendsRef, queues: queue.queues, removeQueued: queue.removeQueued, drafts: drafts.drafts, dropDraft: drafts.dropDraft, updateDraft: drafts.updateDraft,
-    cache, agentStreamMessages: running, agentStreamStop: stop, openTabs: [{ kind: "file", path: "a.ts" }] as never, activeTabIndex: 0, fileBuffers: dirty,
+    cache, agentRunningRef: agentRunning, agentStreamMessages: running, agentStreamStop: stop, openTabs: [{ kind: "file", path: "a.ts" }] as never, activeTabIndex: 0, fileBuffers: dirty,
   });
   return { conversations, active, setActive, cache, drafts, queue, chatSendsRef, remove };
 }
@@ -60,6 +61,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({}) })));
   notices = [];
   folders = [];
+  agentRunning.current = false;
   window.addEventListener(NOTICE_EVENT, onNotice);
   root = createRoot(document.createElement("div"));
 });
@@ -119,4 +121,22 @@ it("brings back an agent that wasn't shown", () => {
   undo();
   expect(loadAgentSessionsFile().bb.messages.map((m) => m.id)).toEqual(["x"]);
   expect([ids(), page.active]).toEqual([["a", "bb"], "a"]);
+});
+
+it("never stops an agent at work elsewhere, neither when deleting nor when undoing", () => {
+  // Without other chats the latest agent would open, which isn't the one at work.
+  show([conv("a"), conv("bb", { mode: "agent" }), conv("ccc", { mode: "agent" })], "a");
+  page.cache.lastAgentConvIdRef.current = "bb";
+  agentRunning.current = true;
+  act(() => page.remove("a"));
+  expect(page.active).toBe("bb");
+
+  // Deleted while it was shown; the other one has started to work before Undo.
+  agentRunning.current = false;
+  act(() => page.remove("bb"));
+  expect(page.active).toBe("ccc");
+  page.cache.lastAgentConvIdRef.current = "ccc";
+  agentRunning.current = true;
+  undo();
+  expect([ids(), page.active]).toEqual([["bb", "ccc"], "ccc"]);
 });

@@ -17,6 +17,10 @@ import { useBindingLabels } from "@/hooks/useBindingLabels";
 import { decodePreviewRoot, workspacePreviewUrl } from "@/lib/previewUrl";
 import { RestClientPanel } from "./RestClientPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
+import { FileTypeIcon } from "./FileExplorer";
+import { Icon } from "./Icons";
+import { IconButton } from "./IconButton";
+import { mainButton, smallButton } from "./settings/styles";
 import type { VoiceState } from "@/hooks/useVoice";
 
 interface EditorPanelProps {
@@ -171,25 +175,17 @@ function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; w
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       {/* URL bar */}
-      <div className="flex items-center gap-1.5 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-2 py-1.5">
-        <button type="button" onClick={refresh} title={t("panels.shared.refresh")} className="rounded p-1 text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]">
-          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
-          </svg>
-        </button>
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--m-border-subtle)] px-1.5">
+        <IconButton icon="arrow-clockwise" turns label={t("panels.shared.refresh")} onClick={refresh} />
         <input
           type="text"
           value={inputUrl}
           onChange={(e) => setInputUrl(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") navigate(inputUrl); }}
           onFocus={(e) => e.target.select()}
-          className="flex-1 rounded border border-[var(--m-border-subtle)] bg-[var(--m-bg)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] outline-none focus:border-[var(--m-text-faint)]"
+          className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-[var(--m-surface-2)] px-2.5 text-ui text-[var(--m-text)] outline-none transition-colors focus:border-[var(--m-accent)]"
         />
-        <button type="button" onClick={() => void openInBrowser()} title={t("companion.preview.openInBrowser")} className="rounded p-1 text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]">
-          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-          </svg>
-        </button>
+        <IconButton icon="arrow-square-out" label={t("companion.preview.openInBrowser")} onClick={() => void openInBrowser()} />
       </div>
       {/* iframe */}
       <iframe
@@ -205,36 +201,7 @@ function PreviewPane({ url, workspaceRoot, onClose: _onClose }: { url: string; w
   );
 }
 
-// ── Tab type icon ──────────────────────────────────────────────────────────────
-
-// File-type tint for the tab icon — a plain document glyph, coloured by language.
-const TAB_ICON_COLORS: Record<string, string> = {
-  ts: "#3b82f6", tsx: "#3b82f6", js: "#d6b13c", jsx: "#d6b13c", mjs: "#d6b13c", cjs: "#d6b13c",
-  json: "#d6b13c", md: "#6b9bd8", mdx: "#6b9bd8", py: "#4b8bbe", html: "#e07b39", css: "#c86fc9",
-  scss: "#c86fc9", rs: "#d0855f", go: "#4fb3c8", sh: "#8fbf6a", yml: "#c25b5b", yaml: "#c25b5b",
-  png: "#a07bd6", jpg: "#a07bd6", jpeg: "#a07bd6", gif: "#a07bd6", svg: "#a07bd6", webp: "#a07bd6",
-};
-
-function TabFileIcon({ name }: { name: string }) {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  const color = TAB_ICON_COLORS[ext];
-  return (
-    <svg
-      className="h-3.5 w-3.5 shrink-0"
-      style={{ color: color ? `color-mix(in srgb, ${color} 60%, var(--m-text))` : "var(--m-text-faint)" }}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
-      aria-hidden
-    >
-      <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" />
-      <path d="M14 3v5h5" />
-    </svg>
-  );
-}
+const FIELD = "h-7 w-48 min-w-0 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2 font-mono text-caption text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]";
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -527,7 +494,7 @@ export function EditorPanel({
   const isRestTabActive = activeTab?.kind === "rest";
 
   return (
-    <div className="flex h-full min-w-0 flex-col bg-[var(--m-surface)]">
+    <div className="flex h-full min-w-0 flex-col bg-[var(--m-bg)]">
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {mainContent ? (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">{mainContent}</div>
@@ -539,7 +506,7 @@ export function EditorPanel({
             <div
               role="tablist"
               aria-label={t("access.openFiles")}
-              className="flex shrink-0 items-stretch overflow-x-auto overflow-y-hidden bg-[var(--m-bg)] shadow-[inset_0_-1px_0_var(--m-border)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex shrink-0 items-stretch overflow-x-auto overflow-y-hidden bg-[var(--m-sidebar)] shadow-[inset_0_-1px_0_var(--m-border-subtle)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               onDragLeave={(e) => {
                 // Only clear if leaving the tab strip entirely (not entering a child)
                 if (!e.currentTarget.contains(e.relatedTarget as Node)) {
@@ -602,55 +569,46 @@ export function EditorPanel({
                     }}
                     onDragEnd={() => setDragOverIndex(null)}
                     onClick={() => onSelectTab(i)}
-                    className={`group relative flex shrink-0 cursor-pointer items-center gap-2 border-b border-r border-r-[var(--m-border-subtle)] px-3 py-2 transition-colors ${
+                    className={`group relative flex h-9 shrink-0 cursor-pointer items-center gap-2 border-b border-e border-e-[var(--m-border-subtle)] ps-3 pe-1.5 text-ui transition-colors ${
                       isActive
-                        ? "border-b-transparent bg-[var(--m-surface)]"
-                        : "border-b-[var(--m-border)] bg-[var(--m-bg)] hover:bg-[var(--m-surface)]/50"
+                        ? "border-b-transparent bg-[var(--m-bg)] text-[var(--m-text)]"
+                        : "border-b-[var(--m-border-subtle)] text-[var(--m-text-muted)] hover:bg-[var(--m-surface)] hover:text-[var(--m-text)]"
                     }`}
                     title={tab.kind === "file" ? tab.path : tab.kind === "preview" ? tab.url : tab.kind === "rest" ? t("panels.editor.restClient") : t("common.settings")}
                   >
-                    {/* Drop indicator — vertical gold line on left edge */}
+                    {/* Drop indicator: a line on the edge the tab will land at */}
                     {dragOverIndex === i && (
-                      <span className="pointer-events-none absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--m-accent)]" />
+                      <span className="pointer-events-none absolute inset-y-0 start-0 w-0.5 bg-[var(--m-accent)]" />
                     )}
                     {tab.kind === "file" ? (
-                      <TabFileIcon name={label} />
-                    ) : tab.kind === "preview" ? (
-                      <svg className="h-3 w-3 shrink-0 text-[var(--m-text-faint)]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253M3.284 14.253A8.959 8.959 0 0 1 3 12c0-1.512.372-2.935 1.034-4.189" />
-                      </svg>
-                    ) : tab.kind === "rest" ? (
-                      <svg className="h-3.5 w-3.5 shrink-0 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                      </svg>
+                      <FileTypeIcon name={label} />
                     ) : (
-                      <svg className="h-3.5 w-3.5 text-[var(--m-accent)]" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a6.759 6.759 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
+                      <Icon name={tab.kind === "preview" ? "app-window" : tab.kind === "rest" ? "lightning" : "gear-six"} className="h-3.5 w-3.5" />
                     )}
-                    <span className={`text-[12px] ${isActive ? "text-[var(--m-text)]" : "text-[var(--m-text-muted)]"}`}>{label}</span>
-                    {isDirty && <span className="text-[var(--m-accent)] text-[12px]">●</span>}
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); onCloseTab(i); }}
-                      aria-label={t("panels.editor.closeTab", { name: label })}
-                      className="ml-1 flex h-4 w-4 items-center justify-center rounded text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-border)] hover:text-[var(--m-text)]"
-                    >
-                      <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
+                    <span>{label}</span>
+                    {/* The unsaved dot sits where Close appears. */}
+                    <span className="relative flex">
+                      <IconButton
+                        icon="x"
+                        label={t("panels.editor.closeTab", { name: label })}
+                        onClick={(e) => { e.stopPropagation(); onCloseTab(i); }}
+                        iconClassName="h-3 w-3"
+                        className={`peer !h-6 !w-6 focus-visible:opacity-100 group-hover:opacity-100 ${isActive && !isDirty ? "" : "opacity-0"}`}
+                      />
+                      {isDirty && (
+                        <span className="pointer-events-none absolute inset-0 m-auto h-2 w-2 rounded-full bg-[var(--m-accent)] group-hover:opacity-0 peer-focus-visible:opacity-0" />
+                      )}
+                    </span>
                   </div>
                 );
               })}
               {/* Save button lives in tab bar header area — shown when active file is dirty */}
               {isFileDirty && !isSettingsTabActive && !isPreviewTabActive && !isRestTabActive && (
-                <div className="ml-auto flex items-center gap-2 px-3">
+                <div className="ms-auto flex items-center px-1">
                   <button
                     type="button"
                     onClick={onSaveFile}
-                    className="rounded border border-[var(--m-border)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
+                    className={smallButton}
                   >
                     {t("common.save")}
                   </button>
@@ -661,26 +619,16 @@ export function EditorPanel({
 
           {/* Breadcrumbs — between tab strip and find bar, when a file is open. */}
           {selectedFilePath && !isSettingsTabActive && !isPreviewTabActive && !isRestTabActive && breadcrumbSegments.length > 0 && (
-            <div className="flex h-7 shrink-0 items-center gap-1 overflow-x-auto bg-[var(--m-surface)] px-4 text-[12px] text-[var(--m-text-muted)]">
+            <div className="flex h-7 shrink-0 items-center gap-1 overflow-x-auto ps-3 pe-1 text-caption text-[var(--m-text-faint)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {breadcrumbSegments.map((seg, i) => {
                 const isLast = i === breadcrumbSegments.length - 1;
                 return (
                   <span key={`${i}-${seg}`} className="flex items-center gap-1 whitespace-nowrap">
-                    <span className={isLast ? "text-[var(--m-text)]" : "text-[var(--m-text-muted)]"}>
+                    <span className={isLast ? "text-[var(--m-text-muted)]" : ""}>
                       {seg}
                     </span>
                     {!isLast && (
-                      <svg
-                        className="h-3 w-3 text-[var(--m-text-faint)]"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <polyline points="6 4 10 8 6 12" />
-                      </svg>
+                      <Icon name="caret-right" className="h-3 w-3 rtl:-scale-x-100" />
                     )}
                   </span>
                 );
@@ -707,11 +655,9 @@ export function EditorPanel({
                   }}
                   title={t("agent.previewTabTitle")}
                   aria-label={t("agent.previewTabTitle")}
-                  className="ml-auto flex items-center gap-1 rounded px-1.5 py-1 text-[12px] text-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text-muted)]"
+                  className="ms-auto flex h-full shrink-0 items-center gap-1.5 rounded-md px-2 text-ui text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                 >
-                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253M3.284 14.253A8.959 8.959 0 0 1 3 12c0-1.512.372-2.935 1.034-4.189" />
-                  </svg>
+                  <Icon name="app-window" className="h-3.5 w-3.5" />
                   {t("agent.previewTab")}
                 </button>
               )}
@@ -720,20 +666,17 @@ export function EditorPanel({
 
           {/* Find / Replace bar — slides in above the editor when active */}
           {findOpen && selectedFilePath && !isSettingsTabActive && !isRestTabActive && (
-            <div className="flex flex-col gap-1.5 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-2">
+            <div className="flex flex-col gap-1.5 border-b border-[var(--m-border-subtle)] px-2 py-1.5">
               {/* Find row */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 {/* Toggle for replace row — chevron */}
-                <button
-                  type="button"
+                <IconButton
+                  icon={replaceVisible ? "caret-down" : "caret-right"}
+                  iconClassName={`h-3 w-3 ${replaceVisible ? "" : "rtl:-scale-x-100"}`}
+                  label={replaceVisible ? t("panels.shared.hideReplace") : t("panels.shared.showReplace")}
+                  aria-expanded={replaceVisible}
                   onClick={onToggleReplace}
-                  title={replaceVisible ? t("panels.shared.hideReplace") : t("panels.shared.showReplace")}
-                  className="rounded p-0.5 text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text-muted)]"
-                >
-                  <svg className="h-3 w-3 transition-transform" style={{ transform: replaceVisible ? "rotate(90deg)" : "rotate(0deg)" }} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="6 4 10 8 6 12" />
-                  </svg>
-                </button>
+                />
 
                 <input
                   ref={findInputRef}
@@ -751,31 +694,11 @@ export function EditorPanel({
                   }}
                   placeholder={t("palette.agent.find")}
                   spellCheck={false}
-                  className="w-48 rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+                  className={FIELD}
                 />
-                <button
-                  type="button"
-                  onClick={goToPrev}
-                  disabled={totalMatches === 0}
-                  title={t("panels.editor.previousMatch", { keys: keys("prev-match") })}
-                  className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:bg-transparent"
-                >
-                  <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="4 10 8 6 12 10" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={goToNext}
-                  disabled={totalMatches === 0}
-                  title={t("panels.editor.nextMatch", { keys: keys("next-match") })}
-                  className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:bg-transparent"
-                >
-                  <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="4 6 8 10 12 6" />
-                  </svg>
-                </button>
-                <span className="min-w-[64px] font-mono text-[12px] text-[var(--m-text-muted)] tabular-nums">
+                <IconButton icon="caret-up" label={t("panels.editor.previousMatch", { keys: keys("prev-match") })} onClick={goToPrev} disabled={totalMatches === 0} />
+                <IconButton icon="caret-down" label={t("panels.editor.nextMatch", { keys: keys("next-match") })} onClick={goToNext} disabled={totalMatches === 0} />
+                <span className="min-w-16 truncate text-caption text-[var(--m-text-muted)] tabular-nums">
                   {totalMatches > 0
                     ? t("browser.findCount", { active: activeMatch + 1, total: totalMatches })
                     : findQuery
@@ -783,22 +706,13 @@ export function EditorPanel({
                     : ""}
                 </span>
 
-                <button
-                  type="button"
-                  onClick={closeFindAndReturnFocus}
-                  title={t("panels.shared.closeEsc")}
-                  className="ml-auto rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-                >
-                  <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
+                <IconButton icon="x" label={t("panels.shared.closeEsc")} onClick={closeFindAndReturnFocus} className="ms-auto" />
               </div>
 
               {/* Replace row */}
               {replaceVisible && (
-                <div className="flex items-center gap-1.5">
-                  <div className="w-[18px]" />{/* spacer to align with chevron above */}
+                <div className="flex items-center gap-1">
+                  <div className="w-7 shrink-0" />{/* spacer to align with chevron above */}
                   <input
                     value={replaceQuery}
                     onChange={(e) => setReplaceQuery(e.target.value)}
@@ -813,14 +727,14 @@ export function EditorPanel({
                     }}
                     placeholder={t("replace.confirm")}
                     spellCheck={false}
-                    className="w-48 rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 font-mono text-[12px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+                    className={FIELD}
                   />
                   <button
                     type="button"
                     onClick={replaceOne}
                     disabled={totalMatches === 0}
                     title={t("panels.editor.replaceCurrent")}
-                    className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
+                    className={smallButton}
                   >
                     {t("replace.confirm")}
                   </button>
@@ -829,7 +743,7 @@ export function EditorPanel({
                     onClick={replaceAll}
                     disabled={totalMatches === 0}
                     title={t("panels.editor.replaceAll")}
-                    className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-30 disabled:hover:border-[var(--m-border)] disabled:hover:text-[var(--m-text-muted)]"
+                    className={smallButton}
                   >
                     {t("panels.editor.all")}
                   </button>
@@ -880,13 +794,13 @@ export function EditorPanel({
             /* File editor */
             <>
               {fileError && (
-                <div className="border-b border-[var(--m-danger)]/40 bg-[var(--m-danger)]/10 px-4 py-2 font-mono text-[12px] text-[var(--m-danger)]">
+                <div className="bg-[var(--m-danger)]/10 px-3 py-2 text-ui text-[var(--m-danger)]">
                   {t("panels.editor.fileError", { error: fileError })}
                 </div>
               )}
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
                 {isFileLoading ? (
-                  <div className="flex h-full w-full items-center justify-center font-mono text-[12px] text-[var(--m-text-faint)]">
+                  <div className="flex h-full w-full items-center justify-center text-ui text-[var(--m-text-muted)]">
                     {t("palette.loading")}
                   </div>
                 ) : isImage ? (
@@ -940,11 +854,11 @@ export function EditorPanel({
                 {/* "Select code first" hint — floating chip top-right of the
                     editor area, dismisses after 3s. */}
                 {noSelectionHint && (
-                  <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] px-2.5 py-1 text-[12px] text-[var(--m-text-muted)] shadow-lg">
+                  <div className="pop-in pointer-events-none absolute end-3 top-3 z-10 rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] px-2.5 py-1.5 text-ui text-[var(--m-text)] shadow-2xl">
                     <Trans
                       t={t}
                       i18nKey="panels.editor.selectFirst"
-                      components={{ kbd: <kbd dir="ltr" className="font-mono">{keys("inline-ai-edit")}</kbd> }}
+                      components={{ kbd: <kbd dir="ltr" className="font-sans">{keys("inline-ai-edit")}</kbd> }}
                     />
                   </div>
                 )}
@@ -965,23 +879,21 @@ export function EditorPanel({
             </>
           ) : (
             /* Empty editor state — what to do next, with real shortcuts */
-            <div className="flex flex-1 flex-col items-center justify-center bg-[var(--m-surface)]">
-              <div className="w-64">
-                <p className="text-[13px] font-medium text-[var(--m-text-muted)]">{t("agent.noFileOpen")}</p>
-                <p className="mt-1 text-[12px] text-[var(--m-text-faint)]">{t("agent.noFileHint")}</p>
+            <div className="flex flex-1 flex-col items-center justify-center px-4">
+              <div className="w-72 max-w-full">
+                <p className="text-title font-semibold text-[var(--m-text)]">{t("agent.noFileOpen")}</p>
+                <p className="mt-1 text-row text-[var(--m-text-muted)]">{t("agent.noFileHint")}</p>
                 {siteEntry && onPreviewSite && (
                   <button
                     type="button"
                     onClick={onPreviewSite}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--m-text)] px-3 py-2 text-[12px] font-medium text-[var(--m-bg)] transition-opacity hover:opacity-90"
+                    className={`mt-3 w-full ${mainButton}`}
                   >
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3 7.5 7.03 7.5 12s2.015 9 4.5 9ZM3.6 9h16.8M3.6 15h16.8" />
-                    </svg>
+                    <Icon name="app-window" />
                     {t("agent.previewSite")}
                   </button>
                 )}
-                <div className="mt-2 space-y-0.5 text-[12px] text-[var(--m-text-muted)]">
+                <div className="-mx-2 mt-3 space-y-0.5 text-ui text-[var(--m-text)]">
                   {([
                     onToggleChat ? { label: t("panels.editor.showChat"), keys: keys("toggle-chat"), onClick: onToggleChat } : null,
                     { label: t("panels.editor.showCommands"), keys: keys("command-palette"), onClick: onCommandPalette },
@@ -991,10 +903,10 @@ export function EditorPanel({
                       key={row.label}
                       type="button"
                       onClick={row.onClick}
-                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                      className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-[var(--m-surface-2)] active:bg-[var(--m-surface-3)]"
                     >
                       <span>{row.label}</span>
-                      <kbd dir="ltr" className="font-mono text-[12px] text-[var(--m-text-faint)]">{row.keys}</kbd>
+                      <kbd dir="ltr" className="shrink-0 font-sans text-caption text-[var(--m-text-faint)]">{row.keys}</kbd>
                     </button>
                   ))}
                 </div>
@@ -1008,15 +920,15 @@ export function EditorPanel({
       {/* Bottom panel — Terminal + Problems (LSP diagnostics). Closing it removes
           it entirely; ⌃` / "Toggle Terminal" / the Problems command bring it back. */}
       {showTerminal && (
-        <div className="flex h-[260px] shrink-0 flex-col border-t border-[var(--m-border)] bg-[var(--m-bg)]">
-          <div className="flex h-8 shrink-0 cursor-default items-stretch gap-1 border-b border-[var(--m-border-subtle)] px-2">
+        <div className="flex h-[260px] shrink-0 flex-col border-t border-[var(--m-border-subtle)]">
+          <div className="flex h-9 shrink-0 cursor-default items-center gap-1 px-1.5">
             <button
               type="button"
               onClick={() => onBottomTabChange?.("terminal")}
-              className={`flex h-full items-center border-b-2 px-2 text-[12px] font-medium transition-colors ${
+              className={`flex h-7 items-center rounded-md px-2.5 text-ui transition-colors ${
                 bottomTab === "terminal"
-                  ? "border-[var(--m-accent)] text-[var(--m-text)]"
-                  : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+                  ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
+                  : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
               }`}
               title={t("agent.terminal")}
             >
@@ -1025,26 +937,16 @@ export function EditorPanel({
             <button
               type="button"
               onClick={() => onBottomTabChange?.("problems")}
-              className={`flex h-full items-center border-b-2 px-2 text-[12px] font-medium transition-colors ${
+              className={`flex h-7 items-center rounded-md px-2.5 text-ui transition-colors ${
                 bottomTab === "problems"
-                  ? "border-[var(--m-accent)] text-[var(--m-text)]"
-                  : "border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
+                  ? "bg-[var(--m-surface-2)] text-[var(--m-text)]"
+                  : "text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
               }`}
               title={t("panels.editor.problems")}
             >
               {t("panels.editor.problems")}{problems.length > 0 ? ` (${problems.length})` : ""}
             </button>
-            <button
-              type="button"
-              onClick={onToggleTerminal}
-              aria-label={t("agent.closePanel")}
-              title={t("agent.closePanel")}
-              className="ms-auto flex h-5 w-5 self-center items-center justify-center rounded text-[var(--m-text-faint)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text-muted)]"
-            >
-              <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden>
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
+            <IconButton icon="x" label={t("agent.closePanel")} onClick={onToggleTerminal} className="ms-auto" />
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">
             {bottomTab === "terminal" ? (
@@ -1055,7 +957,7 @@ export function EditorPanel({
                   theme={theme}
                 />
               ) : (
-                <div className="flex h-full items-center justify-center px-3 py-2 font-mono text-[12px] text-[var(--m-text-faint)]">
+                <div className="flex h-full items-center justify-center px-3 py-2 text-ui text-[var(--m-text-muted)]">
                   {t("panels.editor.noTerminal")}
                 </div>
               )
@@ -1070,11 +972,11 @@ export function EditorPanel({
       )}
 
       {/* Status bar — the bottom panel's toggles live here so it can always be reopened */}
-      <div className="flex h-6 shrink-0 items-center gap-1 border-t border-[var(--m-border)] bg-[var(--m-bg)] px-1.5 text-[12px] text-[var(--m-text-muted)]">
+      <div className="flex h-7 shrink-0 items-center gap-0.5 border-t border-[var(--m-border-subtle)] px-1 text-caption text-[var(--m-text-muted)]">
         {([
-          { id: "terminal", label: t("agent.terminal"), d: "m5 8 4 4-4 4M12 16h7" },
-          { id: "problems", label: t("panels.editor.problems") + (problems.length > 0 ? ` ${problems.length}` : ""), d: "M12 8v5M12 16.5v.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z" },
-        ] as const).map(({ id, label, d }) => {
+          { id: "terminal", label: t("agent.terminal"), icon: "terminal-window" },
+          { id: "problems", label: t("panels.editor.problems") + (problems.length > 0 ? ` ${problems.length}` : ""), icon: "warning" },
+        ] as const).map(({ id, label, icon }) => {
           const active = showTerminal && bottomTab === id;
           return (
             <button
@@ -1089,20 +991,18 @@ export function EditorPanel({
                 }
               }}
               title={id === "terminal" ? t("panels.editor.toggleTerminal", { keys: keys("toggle-terminal") }) : t("panels.editor.toggleProblems")}
-              className={`flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] ${
-                active ? "text-[var(--m-text)]" : ""
+              className={`flex h-full shrink-0 items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] ${
+                active ? "bg-[var(--m-surface-2)] text-[var(--m-text)]" : ""
               } ${id === "problems" && problems.length > 0 && !active ? "text-[var(--m-warn)]" : ""}`}
             >
-              <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden>
-                <path d={d} />
-              </svg>
+              <Icon name={icon} className="h-3.5 w-3.5" />
               {label}
             </button>
           );
         })}
-        <div className="ms-auto flex items-center gap-3 px-1.5 text-[var(--m-text-faint)]">
+        <div className="ms-auto flex min-w-0 items-center gap-3 px-2 text-[var(--m-text-faint)]">
           {activeFileName && <span className="truncate">{activeFileName}</span>}
-          {selectedFilePath && <span>{langLabel}</span>}
+          {selectedFilePath && <span className="shrink-0">{langLabel}</span>}
         </div>
       </div>
     </div>

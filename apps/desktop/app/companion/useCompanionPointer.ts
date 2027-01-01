@@ -4,7 +4,7 @@
 // double-click, and click-through hit-testing (the window only takes the mouse
 // while the pointer is over something marked `data-hit`).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { PointerEvent } from "react";
 import type { BehaviourEvent } from "@/lib/companion/behaviour";
 import type { CompanionBridge } from "@/lib/companion/bridge";
@@ -23,7 +23,6 @@ interface Options {
 }
 
 export function useCompanionPointer({ bridge, dispatch, onClick, onDoubleClick, shapeWindow = false }: Options) {
-  const [hovered, setHovered] = useState(false);
   const hoveredRef = useRef(false);
   const interactiveRef = useRef(false);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -47,14 +46,12 @@ export function useCompanionPointer({ bridge, dispatch, onClick, onDoubleClick, 
       setInteractive(hit || !!dragRef.current);
       if (hit !== hoveredRef.current) {
         hoveredRef.current = hit;
-        setHovered(hit);
         if (hit) dispatch({ type: "interact", now: Date.now() });
       }
     };
     const onLeave = () => {
       if (!dragRef.current) setInteractive(false);
       hoveredRef.current = false;
-      setHovered(false);
     };
     document.addEventListener("mousemove", onMove);
     document.documentElement.addEventListener("mouseleave", onLeave);
@@ -118,5 +115,5 @@ export function useCompanionPointer({ bridge, dispatch, onClick, onDoubleClick, 
     },
   };
 
-  return { hovered, handlers };
+  return handlers;
 }

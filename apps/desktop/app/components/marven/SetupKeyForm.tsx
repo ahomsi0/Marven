@@ -3,8 +3,8 @@
 import { useId, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { KEY_PROVIDERS, type KeyCheck, type KeyProvider } from "@/lib/providerKeys";
-import { CheckIcon } from "./Icons";
-import { inputClass } from "./settings/styles";
+import { Icon } from "./Icons";
+import { inputClass, labelClass, mainButton } from "./settings/styles";
 
 interface SetupKeyFormProps {
   provider: KeyProvider;
@@ -51,7 +51,7 @@ export function SetupKeyForm({ provider, canSave, saved, onSave }: SetupKeyFormP
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); void add(); }}>
-      <label htmlFor={id} className="mb-1 block text-[12px] text-[var(--m-text)]">{t("setup.keyLabel", { name })}</label>
+      <label htmlFor={id} className={labelClass}>{t("setup.keyLabel", { name })}</label>
       <div className="flex gap-2">
         <input
           id={id}
@@ -70,18 +70,18 @@ export function SetupKeyForm({ provider, canSave, saved, onSave }: SetupKeyFormP
         <button
           type="submit"
           disabled={!canSave || !key.trim() || busy}
-          className="shrink-0 rounded-lg border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-3 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 disabled:cursor-not-allowed disabled:opacity-40"
+          className={mainButton}
         >
           {busy ? t("setup.keyChecking") : t("setup.keyAdd")}
         </button>
       </div>
-      <p id={`${id}-note`} aria-live="polite" className="mt-1.5 text-[12px]">
+      <p id={`${id}-note`} aria-live="polite" className="mt-1.5 text-caption text-[var(--m-text-muted)]">
         {!canSave ? t("settings.keys.desktopOnly")
           : note === "wrong" ? <span className="text-[var(--m-danger)]">{t("setup.keyWrong", { name })}</span>
           : note === "failed" ? <span className="text-[var(--m-danger)]">{t("setup.keyNotSaved")}</span>
           : note === "unknown" ? <span className="text-[var(--m-warn)]">{t("setup.keyUnknown", { name })}</span>
-          : saved ? <span className="inline-flex items-center gap-1 text-[var(--m-text)]"><CheckIcon className="h-3.5 w-3.5 text-[var(--m-accent)]" /> {t("setup.keySaved", { name })}</span>
-          : <a className="text-[var(--m-accent)] hover:underline" href={page} target="_blank" rel="noreferrer">{t("setup.keyGet", { name })}</a>}
+          : saved ? <span className="inline-flex items-center gap-1 text-[var(--m-text)]"><Icon name="check" className="h-3.5 w-3.5 text-[var(--m-success)]" /> {t("setup.keySaved", { name })}</span>
+          : <a className="text-[var(--m-link)] hover:underline" href={page} target="_blank" rel="noreferrer">{t("setup.keyGet", { name })}</a>}
       </p>
     </form>
   );

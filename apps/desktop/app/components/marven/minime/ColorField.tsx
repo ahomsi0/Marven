@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { useTr } from "./primitives";
+import { useTr } from "../settings/primitives";
 
 interface Props {
   label: string;
@@ -20,7 +20,7 @@ export function ColorField({ label, value, presets, onChange }: Props) {
 
   return (
     <div className="flex items-center gap-3">
-      <span id={labelId} className="w-20 shrink-0 text-[12px] text-[var(--m-text-muted)]">
+      <span id={labelId} className="w-20 shrink-0 text-ui text-[var(--m-text-muted)]">
         {label}
       </span>
       <div role="group" aria-labelledby={labelId} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -35,16 +35,16 @@ export function ColorField({ label, value, presets, onChange }: Props) {
               aria-pressed={selected}
               onClick={() => onChange(color)}
               style={{ backgroundColor: color }}
-              className={`h-5 w-5 rounded-full border border-black/15 outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-[var(--m-accent)] dark:border-white/20 ${
-                selected ? "ring-2 ring-[var(--m-accent)] ring-offset-2 ring-offset-[var(--m-surface)]" : ""
+              className={`h-6 w-6 rounded-full border border-black/15 transition-transform hover:scale-110 dark:border-white/20 ${
+                selected ? "ring-2 ring-[var(--m-accent)] ring-offset-2 ring-offset-[var(--m-bg)]" : ""
               }`}
             />
           );
         })}
         <label
           title={tr("settings.miniMe.customColor")}
-          className={`relative block h-5 w-5 cursor-pointer overflow-hidden rounded-full border border-black/15 transition-transform focus-within:ring-2 focus-within:ring-[var(--m-accent)] hover:scale-110 dark:border-white/20 ${
-            custom ? "ring-2 ring-[var(--m-accent)] ring-offset-2 ring-offset-[var(--m-surface)]" : ""
+          className={`relative block h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-black/15 transition-transform focus-within:ring-2 focus-within:ring-[var(--m-accent)] hover:scale-110 dark:border-white/20 ${
+            custom ? "ring-2 ring-[var(--m-accent)] ring-offset-2 ring-offset-[var(--m-bg)]" : ""
           }`}
           style={{
             background: custom

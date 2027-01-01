@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 import { NOTICE_EVENT, type Notice } from "@/lib/notices";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
 
 const VISIBLE_MS = 10_000;
 /** More than this at once and the oldest goes, one without an action first. */
@@ -112,13 +114,13 @@ function NoticeCard({ notice, onClose }: { notice: Shown; onClose: (key: number)
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
-      className="pointer-events-auto flex items-start gap-3 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2.5 shadow-2xl"
-      style={{ animation: "whatsNewIn 0.2s ease-out" }}
+      className="pop-in on-raised pointer-events-auto flex items-start gap-2 rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] py-1.5 pe-1.5 ps-3.5 shadow-2xl"
     >
-      <p dir="auto" className="min-w-0 flex-1 break-words text-start text-[12px] text-[var(--m-text)]">
+      {notice.tone === "error" && <Icon name="warning-circle" className="mt-1.5 text-[var(--m-danger)]" />}
+      <p dir="auto" className="min-w-0 flex-1 break-words py-[5px] text-start text-ui text-[var(--m-text)]">
         {notice.text}
       </p>
-      <div className="flex shrink-0 items-center gap-2 pt-px">
+      <div className="flex shrink-0 items-center gap-0.5">
         {action && (
           <button
             type="button"
@@ -126,19 +128,12 @@ function NoticeCard({ notice, onClose }: { notice: Shown; onClose: (key: number)
               onClose(key);
               action.run();
             }}
-            className="text-[12px] font-medium text-[var(--m-accent)] hover:underline"
+            className="h-7 rounded-md px-2 text-ui font-medium text-[var(--m-accent)] transition-colors duration-150 hover:bg-[var(--m-surface-3)] active:bg-[var(--m-border)]"
           >
             {action.label}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => onClose(key)}
-          aria-label={t("common.dismiss")}
-          className="text-base leading-none text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-        >
-          ×
-        </button>
+        <IconButton icon="x" label={t("common.dismiss")} onClick={() => onClose(key)} />
       </div>
     </div>
   );

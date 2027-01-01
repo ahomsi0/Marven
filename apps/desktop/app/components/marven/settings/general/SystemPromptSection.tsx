@@ -5,6 +5,8 @@ import { getSystemPrompt, setSystemPrompt } from "@/lib/systemPrompt";
 import { useT } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keybindings";
 import { useSavedFields } from "@/hooks/useSavedFields";
+import { Group } from "../primitives";
+import { mainButton, quietButton, textareaClass } from "../styles";
 
 // Called by SettingsModal so an unsaved draft survives switching pages.
 export function useSystemPromptSettings() {
@@ -25,11 +27,7 @@ export function SystemPromptSection({ settings }: { settings: SystemPromptSettin
   const { systemPromptDraft, setSystemPromptDraft, systemPromptDirty, saveSystemPrompt } = settings;
 
   return (
-    <div>
-      <h3 className="mb-1 text-[13px] font-medium text-[var(--m-text)]">{tr("settings.general.systemPrompt")}</h3>
-      <p className="mb-3 text-[12px] text-[var(--m-text-faint)]">
-        {tr("settings.general.systemPromptHint")}
-      </p>
+    <Group title={tr("settings.general.systemPrompt")} hint={tr("settings.general.systemPromptHint")}>
       <textarea
         rows={4}
         value={systemPromptDraft}
@@ -42,23 +40,15 @@ export function SystemPromptSection({ settings }: { settings: SystemPromptSettin
           }
         }}
         placeholder={tr("settings.general.systemPromptPlaceholder")}
-        className="w-full resize-y rounded-lg border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-2 text-[12px] leading-5 text-[var(--m-text)] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+        aria-label={tr("settings.general.systemPrompt")}
+        className={textareaClass}
       />
-      <div className="mt-2 flex items-center justify-end gap-2">
-        <span className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.general.saveShortcut", { shortcut: isMacPlatform() ? "⌘↵" : "Ctrl+Enter" })}</span>
-        <button
-          type="button"
-          onClick={saveSystemPrompt}
-          disabled={!systemPromptDirty}
-          className={`rounded-md px-3 py-1 text-[12px] transition-colors ${
-            systemPromptDirty
-              ? "bg-[var(--m-accent)] text-[var(--m-bg)] hover:opacity-90"
-              : "border border-[var(--m-border-subtle)] text-[var(--m-text-faint)]"
-          }`}
-        >
+      <div className="mt-2.5 flex items-center justify-end gap-3">
+        <span className="text-caption text-[var(--m-text-faint)]">{tr("settings.general.saveShortcut", { shortcut: isMacPlatform() ? "⌘↵" : "Ctrl+Enter" })}</span>
+        <button type="button" onClick={saveSystemPrompt} disabled={!systemPromptDirty} className={systemPromptDirty ? mainButton : quietButton}>
           {systemPromptDirty ? tr("settings.save") : tr("settings.saved")}
         </button>
       </div>
-    </div>
+    </Group>
   );
 }

@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from "react";
 import type { Mention } from "@/types";
 import { useT } from "@/lib/i18n";
-import { FileIcon, FolderIcon, SearchIcon, GlobeIcon } from "./Icons";
+import { Icon, type IconName } from "./Icons";
+import { inputClass } from "./settings/styles";
 
 type Category = "file" | "folder" | "codebase" | "web";
 type Mode = "all" | Category;
 
-const CATEGORIES: { id: Category; Icon: ComponentType<{ className?: string }> }[] = [
-  { id: "file", Icon: FileIcon },
-  { id: "folder", Icon: FolderIcon },
-  { id: "codebase", Icon: SearchIcon },
-  { id: "web", Icon: GlobeIcon },
+const CATEGORIES: { id: Category; icon: IconName }[] = [
+  { id: "file", icon: "file-text" },
+  { id: "folder", icon: "folder" },
+  { id: "codebase", icon: "magnifying-glass" },
+  { id: "web", icon: "globe" },
 ];
 
 type Row = { kind: "category"; id: Category } | { kind: "file" | "folder"; path: string };
@@ -142,11 +143,11 @@ export function MentionPopup({ ref, anchor, query, workspaceFiles, boxRef, onPic
         top: Math.max(8, anchor.y - 8),
         maxHeight: Math.max(80, Math.min(320, anchor.y - 16)),
       }}
-      className="fixed z-[1000] w-80 -translate-y-full overflow-y-auto rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] p-1.5 text-[13px] text-[var(--m-text)] shadow-lg"
+      className="fixed z-[1000] w-80 -translate-y-full pop-in overflow-y-auto rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-1 text-ui text-[var(--m-text)] shadow-2xl"
     >
       {asksForText ? (
         <div className="p-2">
-          <label htmlFor="mention-text" className="mb-1.5 block text-[12px] text-[var(--m-text-muted)]">
+          <label htmlFor="mention-text" className="mb-1.5 block text-ui font-medium text-[var(--m-text)]">
             {t(`agent.mention.${mode}Label`)}
           </label>
           <input
@@ -161,18 +162,18 @@ export function MentionPopup({ ref, anchor, query, workspaceFiles, boxRef, onPic
               else if (e.key === "Escape") { e.preventDefault(); back(); }
             }}
             placeholder={mode === "codebase" ? t("agent.mention.codebasePlaceholder") : "https://…"}
-            className="w-full rounded border border-[var(--m-border)] bg-[var(--m-bg)] px-2 py-1.5 outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]/60"
+            className={inputClass}
           />
-          {error && <p role="alert" className="mt-1.5 text-[12px] text-[var(--m-danger)]">{error}</p>}
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">{t("agent.mention.textHint")}</p>
+          {error && <p role="alert" className="mt-1.5 text-ui text-[var(--m-danger)]">{error}</p>}
+          <p className="mt-1.5 text-caption text-[var(--m-text-muted)]">{t("agent.mention.textHint")}</p>
         </div>
       ) : (
         <>
-          <p className="px-2 py-1 text-[12px] text-[var(--m-text-muted)]">{heading}</p>
-          {rows.length === 0 && <p className="p-2 text-[var(--m-text-muted)]">{t(`agent.mention.${mode as "file" | "folder"}None`)}</p>}
+          <p className="px-2.5 pb-1 pt-1.5 text-caption font-medium text-[var(--m-text-faint)]">{heading}</p>
+          {rows.length === 0 && <p className="px-2.5 py-2 text-[var(--m-text-muted)]">{t(`agent.mention.${mode as "file" | "folder"}None`)}</p>}
           <div ref={listRef} role="listbox" aria-label={heading}>
             {rows.map((row, i) => {
-              const Icon = row.kind === "category" ? CATEGORIES.find((c) => c.id === row.id)!.Icon : row.kind === "file" ? FileIcon : FolderIcon;
+              const category = row.kind === "category" ? row.id : row.kind;
               return (
                 <div
                   key={row.kind === "category" ? row.id : `${row.kind}:${row.path}`}
@@ -181,9 +182,9 @@ export function MentionPopup({ ref, anchor, query, workspaceFiles, boxRef, onPic
                   // Move, not enter: scrolling the list under a still pointer must not change the choice.
                   onMouseMove={() => setHighlighted(i)}
                   onClick={() => choose(row)}
-                  className={`flex cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 ${i === highlighted ? "bg-[var(--m-surface-3)]" : ""}`}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 ${i === highlighted ? "bg-[var(--m-surface-3)]" : ""}`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--m-text-muted)]" />
+                  <Icon name={CATEGORIES.find((c) => c.id === category)!.icon} className="text-[var(--m-text-muted)]" />
                   {row.kind === "category" ? (
                     <>
                       <span className="min-w-[70px] font-medium">{t(`agent.mention.${row.id}`)}</span>

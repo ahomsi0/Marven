@@ -7,6 +7,8 @@ import { hostOf } from "@/lib/inAppBrowser";
 import { BrowserApprovalCard } from "./browser/BrowserApprovalCard";
 import { actionKey } from "./browser/actionText";
 import { isolate, marked } from "./browser/isolate";
+import { Icon, type IconName } from "./Icons";
+import { mainButton, quietButton } from "./settings/styles";
 
 /** A file diff, or with `text` what a call without one would do: wrapped and never cut, so all of it can be read. */
 function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
@@ -29,7 +31,7 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
   return (
     <div className="border-t border-[var(--m-border-subtle)]">
       <div className={`overflow-y-auto bg-[var(--m-bg)] ${text ? "max-h-[60vh]" : "max-h-[300px]"}`}>
-        <pre dir="ltr" className={`px-3 py-2 text-[12px] font-mono leading-relaxed select-text ${text ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : ""}`}>
+        <pre dir="ltr" className={`px-3.5 py-2.5 text-caption leading-5 font-mono select-text ${text ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : ""}`}>
           {visible.map((line, i) => (
             <span key={i} className={lineColor(line)}>
               {line}
@@ -42,7 +44,7 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="w-full py-1 text-center text-[12px] text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] border-t border-[var(--m-border-subtle)]"
+          className="h-8 w-full border-t border-[var(--m-border-subtle)] text-center text-ui text-[var(--m-text-muted)] transition-colors duration-150 hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
         >
           {t("approval.showMore", { n: lines.length - COLLAPSE })}
         </button>
@@ -51,35 +53,28 @@ function DiffBlock({ diff, text = false }: { diff: string; text?: boolean }) {
   );
 }
 
-// Subtle gold-tinted SVG glyphs that match the rest of the workspace look
-function ToolGlyph({ tool }: { tool: string }) {
-  const cls = "h-3 w-3 shrink-0 text-[var(--m-accent)]";
-  const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  switch (tool) {
-    case "list_files":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><path d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v8.25" /></svg>;
-    case "read_file":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><path d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5A3.375 3.375 0 0010.125 2.25H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg>;
-    case "write_file":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>;
-    case "run_command":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><path d="M6.75 7.5l3 2.25-3 2.25M12.75 12.75h4.5" /><rect x="2.5" y="3" width="19" height="18" rx="2" /></svg>;
-    case "search_files":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4-4" /></svg>;
-    case "web_search":
-    case "fetch_url":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" /></svg>;
-    case "remember":
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><path d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" /></svg>;
-    default:
-      if (tool.startsWith("browser_")) {
-        return <svg className={cls} viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" /></svg>;
-      }
-      if (tool.startsWith("git_")) {
-        return <svg className={cls} viewBox="0 0 24 24" {...stroke}><circle cx="6" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><circle cx="6" cy="18" r="2" /><path d="M6 8v8M8 18h8M18 16V8a2 2 0 00-2-2H8" /></svg>;
-      }
-      return <svg className={cls} viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" /></svg>;
-  }
+const TOOL_ICONS: Record<string, IconName> = {
+  __plan__: "list-checks",
+  update_tasks: "list-checks",
+  list_files: "folder",
+  read_file: "file-text",
+  write_file: "pencil-simple",
+  apply_patch: "pencil-simple",
+  run_command: "terminal-window",
+  search_files: "magnifying-glass",
+  search_codebase: "magnifying-glass",
+  web_search: "globe",
+  fetch_url: "globe",
+  remember: "bookmark-simple",
+  git_diff: "git-diff",
+  git_commit: "git-commit",
+};
+
+function toolIcon(tool: string): IconName {
+  if (Object.hasOwn(TOOL_ICONS, tool)) return TOOL_ICONS[tool];
+  if (tool.startsWith("browser_")) return "globe";
+  if (tool.startsWith("git_")) return "git-branch";
+  return "wrench";
 }
 
 interface ToolCallCardProps {
@@ -91,34 +86,22 @@ function basename(p: string): string {
   return p.split("/").filter(Boolean).pop() ?? p;
 }
 
-function ArgSummary({ tool, args }: { tool: string; args: Record<string, unknown> | null }) {
+/** What a call works on, in a few words; `full` is its tooltip. */
+function callTarget(tool: string, args: Record<string, unknown> | null): { shown: string; full: string } | null {
   if (!args) return null;
+  const text = (v: unknown) => String(v ?? "");
   if (tool === "read_file" || tool === "write_file" || tool === "list_files") {
-    const raw = String(args.path ?? "");
-    if (!raw) return null;
-    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]" title={raw}>{basename(raw) || raw}</span>;
+    return { shown: basename(text(args.path)), full: text(args.path) };
   }
-  if (tool === "run_command") {
-    const cmd = String(args.command ?? "");
-    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]" title={cmd}>{cmd}</span>;
-  }
-  if (tool === "search_files") {
-    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]">&quot;{String(args.query ?? "")}&quot;</span>;
-  }
-  if (tool === "web_search") {
-    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]">&quot;{String(args.query ?? "")}&quot;</span>;
-  }
-  if (tool === "fetch_url") {
-    const url = String(args.url ?? "");
-    return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]" title={url}>{url.replace(/^https?:\/\//, "").split("/")[0]}</span>;
-  }
+  if (tool === "run_command") return { shown: text(args.command), full: text(args.command) };
+  if (tool === "search_files" || tool === "web_search") return { shown: `"${text(args.query)}"`, full: text(args.query) };
+  if (tool === "fetch_url") return { shown: text(args.url).replace(/^https?:\/\//, "").split("/")[0], full: text(args.url) };
   if (tool.startsWith("git_")) {
-    const message = String(args.message ?? args.target ?? args.name ?? args.path ?? "");
-    if (message) return <span className="truncate font-mono text-[12px] text-[var(--m-text-muted)]">{message}</span>;
+    const about = text(args.message ?? args.target ?? args.name ?? args.path);
+    return { shown: about, full: about };
   }
   return null;
 }
-
 
 const BROWSER_KINDS: readonly BrowserActionKind[] = [
   "open", "history", "read", "screenshot", "tabs", "wait", "scroll", "click", "type", "press", "select",
@@ -149,193 +132,128 @@ function BrowserCallLabel({ kind, args }: { kind: BrowserActionKind; args: Recor
   return <>{isolate(t(actionKey(kind, target), marked({ target })), { target })}</>;
 }
 
+const STATUS: Partial<Record<ToolCallState["status"], { icon: IconName; label: "approval.done" | "approval.failed" | "approval.rejected" | "approval.waiting" | "panels.agent.taskNow"; className: string }>> = {
+  running: { icon: "circle-notch", label: "panels.agent.taskNow", className: "animate-spin text-[var(--m-accent)] [animation-duration:1.6s]" },
+  done: { icon: "check", label: "approval.done", className: "text-[var(--m-text-faint)]" },
+  error: { icon: "warning-circle", label: "approval.failed", className: "text-[var(--m-danger)]" },
+  rejected: { icon: "prohibit", label: "approval.rejected", className: "text-[var(--m-text-faint)]" },
+  awaiting_approval: { icon: "hourglass", label: "approval.waiting", className: "text-[var(--m-warn)]" },
+};
+
+/** One step of the agent: a quiet line, or a card while it waits for your answer. */
 export function ToolCallCard({ toolCall, onApprove }: ToolCallCardProps) {
   const { t } = useT();
-  const { tool, args, status, output } = toolCall;
+  const { callId, tool, args, status, output, liveOutput } = toolCall;
   const browserCallKind = browserKind(tool);
-
-  const isActive = status === "running";
-  const isDone = status === "done";
+  const isPlan = tool === "__plan__";
+  const isWaiting = status === "awaiting_approval";
   const isError = status === "error";
+  const target = browserCallKind || isPlan ? null : callTarget(tool, args);
+  const mark = STATUS[status];
 
   const [expanded, setExpanded] = useState(false);
-  const canExpand = output !== undefined || toolCall.liveOutput !== undefined;
+  const canExpand = !isPlan && (output !== undefined || liveOutput !== undefined);
+  const answer = (accept: boolean, scope?: ApprovalScope) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onApprove?.(callId, accept, scope);
+  };
 
   return (
-    <div
-      className={`overflow-hidden rounded-md border-l-2 transition-colors ${
-        isActive
-          ? "border-l-[var(--m-accent)] bg-[var(--m-accent-soft)]"
-          : isError
-          ? "border-l-[var(--m-danger)]/60 bg-[var(--m-surface)]"
-          : "border-l-[var(--m-accent)]/35 bg-[var(--m-surface)] hover:bg-[var(--m-surface)]"
-      }`}
-    >
+    <div className={isWaiting ? "my-1.5 overflow-hidden rounded-xl border border-[var(--m-border)] bg-[var(--m-surface)]" : ""}>
       <button
         type="button"
         aria-expanded={canExpand ? expanded : undefined}
         disabled={!canExpand}
-        className={`flex w-full items-center gap-2 px-2.5 py-1 text-left bg-transparent border-0 ${canExpand ? "cursor-pointer" : "cursor-default"}`}
+        className={`group/step flex min-h-8 w-full items-center gap-2.5 text-start text-ui transition-colors duration-150 ${
+          isWaiting ? "px-3.5 py-2" : "rounded-md px-2 py-1"
+        } ${canExpand ? "hover:bg-[var(--m-surface-2)]" : "cursor-default"}`}
         onClick={() => setExpanded((v) => !v)}
       >
-        <ToolGlyph tool={tool} />
+        <Icon name={toolIcon(tool)} className={isError ? "text-[var(--m-danger)]" : "text-[var(--m-text-muted)]"} />
         <span
-          className={`text-[12px] tracking-tight ${browserCallKind ? "min-w-0 truncate first-letter:uppercase" : "shrink-0"} ${
-            isActive ? "text-[var(--m-accent)]" : isDone ? "text-[var(--m-text-muted)]" : isError ? "text-[var(--m-danger)]" : "text-[var(--m-text-muted)]"
+          className={`${browserCallKind ? "min-w-0 flex-1 truncate first-letter:uppercase" : "max-w-[60%] shrink-0 truncate"} ${isWaiting ? "font-medium" : ""} ${
+            isError ? "text-[var(--m-danger)]" : "text-[var(--m-text)]"
           }`}
           title={browserCallKind ? tool : undefined}
         >
-          {browserCallKind ? <BrowserCallLabel kind={browserCallKind} args={args} /> : tool === "__plan__" ? t("approval.plan") : tool}
+          {browserCallKind ? <BrowserCallLabel kind={browserCallKind} args={args} /> : isPlan ? t("approval.agentPlan") : tool}
         </span>
-        <span className="min-w-0 flex-1 truncate">
-          {!browserCallKind && <ArgSummary tool={tool} args={args} />}
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {isActive && (
-            <span className="flex gap-1">
-              {[0, 1, 2].map((i) => (
-                <span
-                  key={`dot-${i}`}
-                  className="inline-block h-1 w-1 rounded-full bg-[var(--m-accent)]"
-                  style={{ opacity: 1 - i * 0.3 }}
-                />
-              ))}
-            </span>
-          )}
-          {isDone && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-accent)]/70" role="img" aria-label={t("approval.done")} />
-          )}
-          {isError && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-danger)]" role="img" aria-label={t("approval.failed")} />
-          )}
-          {toolCall.status === "awaiting_approval" && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-accent)] animate-pulse" role="img" aria-label={t("approval.waiting")} />
-          )}
-          {toolCall.blocked && <span className="text-[12px] text-[var(--m-warn)]">{t("agent.access.readOnly")}</span>}
-          {toolCall.status === "rejected" && (
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--m-danger)]/70" role="img" aria-label={t("approval.rejected")} />
-          )}
-          {canExpand && (
-            <svg
-              className="h-3 w-3 text-[var(--m-text-faint)] transition-transform duration-150"
-              style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)" }}
-              fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-            </svg>
-          )}
-        </div>
+        {!browserCallKind && (
+          <span className={`min-w-0 flex-1 truncate text-caption text-[var(--m-text-muted)] ${isPlan ? "" : "font-mono"}`} title={target?.full || undefined}>
+            {isPlan
+              ? status === "done" ? t("approval.planApproved") : status === "rejected" ? t("approval.planCancelled") : null
+              : target && <bdi>{target.shown}</bdi>}
+          </span>
+        )}
+        {toolCall.blocked && <span className="shrink-0 text-caption text-[var(--m-warn)]">{t("agent.access.readOnly")}</span>}
+        {mark && (
+          <span role="img" aria-label={t(mark.label)} title={t(mark.label)} className="shrink-0">
+            <Icon name={mark.icon} className={mark.className} />
+          </span>
+        )}
+        {canExpand && (
+          <Icon
+            name="caret-down"
+            className={`h-3.5 w-3.5 text-[var(--m-text-faint)] transition duration-150 group-hover/step:text-[var(--m-text)] ${expanded ? "rotate-180" : ""}`}
+          />
+        )}
       </button>
 
-      {toolCall.status === "awaiting_approval" && toolCall.preview && (
+      {isWaiting && toolCall.preview && (
         <DiffBlock diff={toolCall.preview.diff} text={tool !== "write_file" && tool !== "apply_patch"} />
       )}
 
-      {toolCall.tool === "__plan__" && toolCall.status === "awaiting_approval" && (
-        <div className="border-t border-[var(--m-border-subtle)] px-3 py-3 space-y-3">
-          <p className="text-[12px] font-medium text-[var(--m-text-muted)] uppercase tracking-wider">{t("approval.agentPlan")}</p>
-          <pre dir="auto" className="whitespace-pre-wrap rounded border border-[var(--m-border)] bg-[var(--m-surface)] px-3 py-2 text-[12px] text-[var(--m-text-muted)] font-sans leading-relaxed">
-            {String(toolCall.args?.plan ?? "")}
-          </pre>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, true); }}
-              className="rounded-md border border-[var(--m-success)]/40 bg-[var(--m-success)]/10 px-4 py-1.5 text-[12px] text-[var(--m-success)] transition-colors hover:border-[var(--m-success)]/40 hover:bg-[var(--m-success)]/10"
-            >
-              {t("approval.execute")}
-            </button>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, false); }}
-              className="rounded-md border border-[var(--m-border)] px-4 py-1.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-danger)]/40 hover:text-[var(--m-danger)]"
-            >
-              {t("common.cancel")}
-            </button>
-          </div>
-        </div>
+      {isWaiting && isPlan && (
+        <pre dir="auto" className="max-h-[60vh] overflow-y-auto border-t border-[var(--m-border-subtle)] px-3.5 py-3 font-sans text-body whitespace-pre-wrap text-[var(--m-text)] [overflow-wrap:anywhere]">
+          {String(args?.plan ?? "")}
+        </pre>
       )}
 
-      {toolCall.tool === "__plan__" && (toolCall.status === "done" || toolCall.status === "rejected") && (
-        <div className="border-t border-[var(--m-border-subtle)] px-3 py-2">
-          <p className="text-[12px] text-[var(--m-text-faint)]">
-            {toolCall.status === "done" ? t("approval.planApproved") : t("approval.planCancelled")}
-          </p>
-        </div>
-      )}
-
-      {toolCall.status === "awaiting_approval" && toolCall.browserApproval && (
+      {isWaiting && toolCall.browserApproval && (
         <BrowserApprovalCard
-          callId={toolCall.callId}
+          callId={callId}
           approval={toolCall.browserApproval}
           onApprove={onApprove}
         />
       )}
 
-      {toolCall.tool !== "__plan__" && toolCall.status === "awaiting_approval" && !toolCall.browserApproval && (
-        <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12px] text-[var(--m-accent)]">
-            {t("approval.waiting")}
-          </span>
-          <div className="ms-auto flex flex-wrap justify-end gap-1.5 whitespace-nowrap">
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, false); }}
-              className="rounded-md border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] hover:text-[var(--m-danger)] hover:border-[var(--m-danger)]/40"
-            >
-              {t("approval.reject")}
-            </button>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, true); }}
-              className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-            >
-              {t("approval.approve")}
+      {isWaiting && !toolCall.browserApproval && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--m-border-subtle)] px-3.5 py-2.5">
+          <span className="text-ui text-[var(--m-text-muted)]">{t("approval.waiting")}</span>
+          <div className="ms-auto flex flex-wrap justify-end gap-2 whitespace-nowrap">
+            <button type="button" onClick={answer(false)} className={quietButton}>
+              {t(isPlan ? "common.cancel" : "approval.reject")}
             </button>
             {tool === "run_command" && (
-              <button
-                type="button"
-                title={t("approval.approveRunHint")}
-                onClick={(e) => { e.stopPropagation(); onApprove?.(toolCall.callId, true, "run"); }}
-                className="rounded-md border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-              >
+              <button type="button" title={t("approval.approveRunHint")} onClick={answer(true, "run")} className={quietButton}>
                 {t("approval.approveRun")}
               </button>
             )}
+            <button type="button" onClick={answer(true)} className={mainButton}>
+              {t(isPlan ? "approval.execute" : "approval.approve")}
+            </button>
           </div>
         </div>
       )}
 
-      {expanded && canExpand && toolCall.tool !== "__plan__" && (
-        <div className="border-t border-[var(--m-border-subtle)] px-3 py-2 space-y-2">
-          <div className="min-w-0">
-            <p className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)] mb-1">{t("approval.input")}</p>
-            <div className="max-h-[200px] overflow-auto">
-              <pre dir="ltr" className="font-mono text-[12px] text-[var(--m-text-muted)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
-                {JSON.stringify(args, null, 2)}
-              </pre>
-            </div>
-          </div>
-          {toolCall.liveOutput && toolCall.status === "running" && (
-            <div className="min-w-0">
-              <p className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)] mb-1">{t("approval.output")}</p>
-              <div className="max-h-[200px] overflow-auto">
-                <pre dir="ltr" className="font-mono text-[12px] text-[var(--m-accent)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
-                  {toolCall.liveOutput}
-                </pre>
-              </div>
-            </div>
-          )}
-          <div className="min-w-0">
-            <p className="text-[12px] uppercase tracking-widest text-[var(--m-text-faint)] mb-1">{t("approval.output")}</p>
-            <div className="max-h-[300px] overflow-auto">
-              <pre dir="ltr" className="font-mono text-[12px] text-[var(--m-text-muted)] whitespace-pre-wrap break-all bg-[var(--m-bg)] rounded p-2">
-                {output}
-              </pre>
-            </div>
-          </div>
+      {expanded && canExpand && (
+        <div className={`space-y-3 pt-1 pb-3 pe-2 ${isWaiting ? "ps-3.5" : "ps-[34px]"}`}>
+          <Details label={t("approval.input")} text={JSON.stringify(args, null, 2)} />
+          {liveOutput && status === "running" && <Details label={t("approval.output")} text={liveOutput} />}
+          {output !== undefined && <Details label={t("approval.output")} text={output} />}
         </div>
       )}
+    </div>
+  );
+}
+
+function Details({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-1 text-caption font-medium text-[var(--m-text-faint)]">{label}</p>
+      <pre dir="ltr" className="max-h-[300px] overflow-auto rounded-lg bg-[var(--m-surface)] px-3 py-2.5 font-mono text-caption break-all whitespace-pre-wrap text-[var(--m-text-muted)] select-text">
+        {text}
+      </pre>
     </div>
   );
 }

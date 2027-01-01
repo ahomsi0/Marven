@@ -8,6 +8,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useT } from "@/lib/i18n";
 import { CodeBlock } from "./CodeBlock";
+import { Icon } from "./Icons";
 import { CodeEditor, type CodeEditorActions } from "@/app/components/marven/CodeEditor";
 
 const PREVIEW_COMPONENTS = { pre: CodeBlock };
@@ -35,27 +36,25 @@ export function MarkdownView({
   return (
     <div className="flex h-full w-full flex-col">
       {/* Mode toggle strip */}
-      <div className="flex shrink-0 items-center justify-end gap-1 border-b border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-3 py-1">
-        <span className="mr-auto text-[12px] uppercase tracking-[0.15em] text-[var(--m-text-faint)]">
+      <div className="flex shrink-0 items-center justify-end gap-1 border-b border-[var(--m-border-subtle)] ps-3 pe-1">
+        <span className="me-auto text-caption text-[var(--m-text-faint)]">
           Markdown
         </span>
         <button
           type="button"
           onClick={onTogglePreview}
-          className={`rounded px-2 py-0.5 text-[12px] transition-colors ${
-            preview
-              ? "bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
-              : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
-          }`}
+          aria-pressed={preview}
+          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] aria-pressed:text-[var(--m-text)]"
           title={t("panels.markdown.toggle")}
         >
+          <Icon name={preview ? "eye" : "eye-slash"} className="h-3.5 w-3.5" />
           {preview ? t("panels.markdown.previewOn") : t("panels.markdown.previewOff")}
         </button>
       </div>
 
       <div className="flex min-h-0 flex-1">
         {/* Editor */}
-        <div className={preview ? "min-w-0 flex-1 border-r border-[var(--m-border-subtle)]" : "min-w-0 flex-1"}>
+        <div className={preview ? "min-w-0 flex-1 border-e border-[var(--m-border-subtle)]" : "min-w-0 flex-1"}>
           <CodeEditor
             value={value}
             onChange={onChange}
@@ -69,7 +68,7 @@ export function MarkdownView({
         {/* Preview */}
         {preview && (
           <div className="min-w-0 flex-1 overflow-auto bg-[var(--m-bg)] px-6 py-5">
-            <article className="prose prose-invert prose-sm max-w-none">
+            <article className="prose text-body">
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={PREVIEW_COMPONENTS}>{value || `*${t("panels.markdown.empty")}*`}</ReactMarkdown>
             </article>
           </div>

@@ -12,12 +12,14 @@ import {
 } from "@/lib/memoryApi";
 import { MEMORY_CHANGED_EVENT, MEMORY_SAVED_EVENT } from "@/lib/memoryEvents";
 import { Dropdown } from "./Dropdown";
+import { IconButton } from "./IconButton";
 import {
   memoryExportFileName,
   memoryExportMarkdown,
   relativeMemoryDate,
   type MemoryViewEntry,
 } from "@/lib/memoryView";
+import { dangerButton, groupTitle, hintClass, inputClass, mainButton, plainButton, quietButton, rowsClass, textareaClass } from "./settings/styles";
 
 type ManagedScope = "global" | "project";
 
@@ -34,10 +36,6 @@ function recentWorkspaces(): string[] {
     return [];
   }
 }
-
-const smallButton =
-  "rounded-md border border-[var(--m-border)] px-2.5 py-1 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)] disabled:cursor-not-allowed disabled:opacity-40";
-const linkButton = "text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-text)]";
 
 /**
  * Settings → Memory: view, add, edit, delete, export and clear what Marven
@@ -74,14 +72,14 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
   }, [reload]);
 
   if (loadError && !entries) {
-    return <p className="text-[12px] text-[var(--m-danger)]">{tr("settings.memory.loadFailed")}</p>;
+    return <p className="text-ui text-[var(--m-danger)]">{tr("settings.memory.loadFailed")}</p>;
   }
   if (!entries) {
-    return <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.memory.loading")}</p>;
+    return <p className="text-ui text-[var(--m-text-muted)]">{tr("settings.memory.loading")}</p>;
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <MemorySection
         scope="global"
         title={tr("settings.memory.global")}
@@ -91,8 +89,8 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
         onChanged={reload}
       />
       {recents.length > (openRoot ? 1 : 0) && (
-        <div className="flex items-center gap-2 text-[12px] text-[var(--m-text-muted)]">
-          <span id="memory-project-picker-label">{tr("settings.memory.pickProject")}</span>
+        <div className="flex items-center gap-3 text-row text-[var(--m-text)]">
+          <span id="memory-project-picker-label" className="shrink-0">{tr("settings.memory.pickProject")}</span>
           <Dropdown
             size="sm"
             aria-labelledby="memory-project-picker-label"
@@ -117,7 +115,7 @@ export function MemoryManager({ workspaceRoot: openRoot }: { workspaceRoot: stri
           onChanged={reload}
         />
       ) : recents.length === 0 ? (
-        <p className="text-[12px] text-[var(--m-text-faint)]">{tr("settings.memory.noProject")}</p>
+        <p className="text-ui text-[var(--m-text-muted)]">{tr("settings.memory.noProject")}</p>
       ) : null}
     </div>
   );
@@ -187,21 +185,21 @@ function MemorySection({
   }
 
   return (
-    <section className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
+    <section>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-medium text-[var(--m-text)]">{title}</h3>
-          <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]">{hint}</p>
+          <h3 className={groupTitle}>{title}</h3>
+          <p className={hintClass}>{hint}</p>
         </div>
         <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={exportSection} disabled={entries.length === 0} className={smallButton}>
+          <button type="button" onClick={exportSection} disabled={entries.length === 0} className={quietButton}>
             {tr("settings.memory.export")}
           </button>
           <button
             type="button"
             onClick={() => setConfirmClear(true)}
             disabled={entries.length === 0 || busy}
-            className={smallButton}
+            className={quietButton}
           >
             {tr("settings.memory.clearAll")}
           </button>
@@ -209,10 +207,10 @@ function MemorySection({
       </div>
 
       {confirmClear && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--m-danger)]/40 bg-[var(--m-danger)]/5 px-3 py-2">
-          <span className="text-[12px] text-[var(--m-text)]">{tr("settings.memory.confirmClear")}</span>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--m-danger)]/10 py-2 pe-2 ps-3.5">
+          <span className="text-ui text-[var(--m-text)]">{tr("settings.memory.confirmClear")}</span>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setConfirmClear(false)} className={linkButton}>
+            <button type="button" onClick={() => setConfirmClear(false)} className={plainButton}>
               {tr("settings.cancel")}
             </button>
             <button
@@ -221,7 +219,7 @@ function MemorySection({
               onClick={async () => {
                 if (await run(() => forgetWithUndo([scope], null, ctx))) setConfirmClear(false);
               }}
-              className="rounded-md border border-[var(--m-danger)]/40 px-2.5 py-1 text-[12px] text-[var(--m-danger)] hover:bg-[var(--m-danger)]/10 disabled:opacity-40"
+              className={dangerButton}
             >
               {tr("settings.memory.confirmClearYes")}
             </button>
@@ -230,13 +228,13 @@ function MemorySection({
       )}
 
       {entries.length === 0 ? (
-        <p className="mt-3 text-[12px] text-[var(--m-text-faint)]">{tr("settings.memory.empty")}</p>
+        <p className="mt-4 text-ui text-[var(--m-text-muted)]">{tr("settings.memory.empty")}</p>
       ) : (
-        <ul className="mt-3 divide-y divide-[var(--m-border-subtle)]">
+        <ul className={`mt-4 ${rowsClass}`}>
           {entries.map((entry) => {
             const date = relativeMemoryDate(entry.timestamp, now, i18n.language, tr("settings.memory.justNow"));
             return (
-              <li key={entry.id} className="py-2.5">
+              <li key={entry.id}>
                 {edit?.id === entry.id ? (
                   <div className="space-y-2">
                     <textarea
@@ -253,17 +251,17 @@ function MemorySection({
                       }}
                       rows={2}
                       aria-label={tr("settings.memory.edit")}
-                      className="w-full resize-y rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-2 text-[12px] text-[var(--m-text)] focus:border-[var(--m-accent)] focus:outline-none"
+                      className={textareaClass}
                     />
                     <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setEdit(null)} className={linkButton}>
+                      <button type="button" onClick={() => setEdit(null)} className={plainButton}>
                         {tr("settings.cancel")}
                       </button>
                       <button
                         type="button"
                         onClick={() => void saveEdit(entry.id)}
                         disabled={busy || !edit.text.trim()}
-                        className="rounded-md border border-[var(--m-accent)]/40 bg-[var(--m-accent-soft)] px-2.5 py-1 text-[12px] font-medium text-[var(--m-accent)] disabled:opacity-40"
+                        className={mainButton}
                       >
                         {tr("settings.save")}
                       </button>
@@ -272,31 +270,27 @@ function MemorySection({
                 ) : (
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <p dir="auto" className="whitespace-pre-wrap break-words text-start text-[12px] text-[var(--m-text)]">
+                      <p dir="auto" className="whitespace-pre-wrap break-words text-start text-row text-[var(--m-text)]">
                         {entry.text}
                       </p>
                       {date && (
-                        <p className="mt-0.5 text-[12px] text-[var(--m-text-faint)]" title={entry.timestamp ?? undefined}>
+                        <p className="mt-0.5 text-caption text-[var(--m-text-faint)]" title={entry.timestamp ?? undefined}>
                           {date}
                         </p>
                       )}
                     </div>
-                    <div className="flex shrink-0 gap-3 pt-0.5">
-                      <button
-                        type="button"
+                    <div className="-my-1 flex shrink-0 gap-0.5">
+                      <IconButton
+                        icon="pencil-simple"
+                        label={tr("settings.memory.edit")}
                         onClick={() => setEdit({ id: entry.id, text: entry.text })}
-                        className={linkButton}
-                      >
-                        {tr("settings.memory.edit")}
-                      </button>
-                      <button
-                        type="button"
+                      />
+                      <IconButton
+                        icon="trash"
+                        label={tr("settings.memory.delete")}
                         disabled={busy}
                         onClick={() => void run(() => forgetWithUndo([scope], entry.id, ctx))}
-                        className="text-[12px] text-[var(--m-text-faint)] transition-colors hover:text-[var(--m-danger)] disabled:opacity-40"
-                      >
-                        {tr("settings.memory.delete")}
-                      </button>
+                      />
                     </div>
                   </div>
                 )}
@@ -307,7 +301,7 @@ function MemorySection({
       )}
 
       <form
-        className="mt-3 flex gap-2"
+        className="mt-4 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void add();
@@ -321,14 +315,14 @@ function MemorySection({
           placeholder={tr("settings.memory.addPlaceholder")}
           aria-label={tr("settings.memory.addPlaceholder")}
           maxLength={4000}
-          className="min-w-0 flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-3 py-1.5 text-[12px] text-[var(--m-text)] placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)] focus:outline-none"
+          className={`min-w-0 ${inputClass}`}
         />
-        <button type="submit" disabled={busy || !draft.trim()} className={smallButton}>
+        <button type="submit" disabled={busy || !draft.trim()} className={quietButton}>
           {tr("settings.memory.add")}
         </button>
       </form>
 
-      {error && <p className="mt-2 text-[12px] text-[var(--m-danger)]">{tr("settings.memory.saveFailed")}</p>}
+      {error && <p className="mt-2 text-ui text-[var(--m-danger)]">{tr("settings.memory.saveFailed")}</p>}
     </section>
   );
 }

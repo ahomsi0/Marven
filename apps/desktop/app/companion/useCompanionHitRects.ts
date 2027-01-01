@@ -57,6 +57,8 @@ export function useCompanionHitRects(bridge: CompanionBridge | null, enabled: bo
       schedule();
     };
     window.addEventListener("resize", onResize);
+    // The box opens with an animation that moves and scales it: measure again where it ends up.
+    root.addEventListener("animationend", schedule);
     schedule();
 
     return () => {
@@ -64,6 +66,7 @@ export function useCompanionHitRects(bridge: CompanionBridge | null, enabled: bo
       resizes.disconnect();
       mutations.disconnect();
       window.removeEventListener("resize", onResize);
+      root.removeEventListener("animationend", schedule);
     };
   }, [bridge, enabled, rootRef]);
 }

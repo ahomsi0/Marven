@@ -10,6 +10,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icons";
 import {
   appendTypeahead,
   computeMenuPlacement,
@@ -57,13 +58,13 @@ export interface DropdownProps<V extends string = string> {
 
 const SIZES = {
   sm: {
-    trigger: "gap-1.5 rounded-md px-2 py-1 text-[12px]",
-    option: "px-2 py-1 text-[12px]",
+    trigger: "gap-1.5 rounded-md px-2 py-1 text-ui",
+    option: "px-2 py-1 text-ui",
     chevron: "h-3 w-3",
   },
   md: {
-    trigger: "gap-2 rounded-md px-3 py-1.5 text-[12px]",
-    option: "px-2.5 py-1.5 text-[12px]",
+    trigger: "gap-2 rounded-md px-3 py-1.5 text-ui",
+    option: "px-2.5 py-1.5 text-ui",
     chevron: "h-3.5 w-3.5",
   },
 } as const;
@@ -266,7 +267,8 @@ export function Dropdown<V extends string = string>({
       ? createPortal(
           <div
             ref={menuRef}
-            className="fixed z-[1000] flex flex-col overflow-hidden rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] shadow-2xl"
+            // It opens with an animation only once measured: the animation shrinks it a little.
+            className={`fixed z-[1000] flex flex-col overflow-hidden rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-2xl ${placement ? "pop-in" : ""}`}
             style={
               placement
                 ? { top: placement.top, left: placement.left, width: placement.width, maxHeight: placement.maxHeight }
@@ -309,7 +311,7 @@ export function Dropdown<V extends string = string>({
                     // Keep focus in the listbox while clicking.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(i)}
-                    className={`flex select-none items-start gap-2 rounded-md ${sz.option} ${
+                    className={`flex select-none items-start gap-2 rounded-lg ${sz.option} ${
                       o.disabled
                         ? "cursor-not-allowed opacity-40"
                         : isActive
@@ -320,18 +322,18 @@ export function Dropdown<V extends string = string>({
                     <span className="min-w-0 flex-1 text-start">
                       <span
                         className={`block truncate ${
-                          o.className ?? (isSelected || isActive ? "text-[var(--m-text)]" : "text-[var(--m-text-muted)]")
+                          o.className ?? "text-[var(--m-text)]"
                         } ${isSelected ? "font-medium" : ""}`}
                       >
                         {o.label}
                       </span>
                       {o.description && (
-                        <span className="mt-0.5 block text-[0.92em] leading-snug text-[var(--m-text-faint)]">
+                        <span className="mt-0.5 block text-caption text-[var(--m-text-muted)]">
                           {o.description}
                         </span>
                       )}
                     </span>
-                    <CheckIcon className={`mt-[0.15em] h-3.5 w-3.5 shrink-0 text-[var(--m-accent)] ${isSelected ? "" : "invisible"}`} />
+                    <Icon name="check" className={`mt-0.5 h-3.5 w-3.5 text-[var(--m-accent)] ${isSelected ? "" : "invisible"}`} />
                   </li>
                 );
               })}
@@ -357,11 +359,11 @@ export function Dropdown<V extends string = string>({
         aria-describedby={ariaDescribedby}
         onClick={() => (open ? closeMenu(true) : openMenu("selected"))}
         onKeyDown={onTriggerKeyDown}
-        className={`flex min-w-0 items-center border bg-[var(--m-surface-2)] text-start outline-none transition-colors ${sz.trigger} ${
+        className={`flex min-w-0 items-center border bg-[var(--m-bg)] text-start outline-none transition-colors ${sz.trigger} ${
           open
-            ? "border-[var(--m-accent)]/60"
-            : "border-[var(--m-border)] hover:border-[var(--m-text-faint)] focus-visible:border-[var(--m-accent)]/60"
-        } focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+            ? "border-[var(--m-accent)]"
+            : "border-[var(--m-border)] hover:border-[var(--m-text-faint)] focus-visible:border-[var(--m-accent)]"
+        } disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
       >
         <span
           className={`min-w-0 flex-1 truncate ${
@@ -370,27 +372,12 @@ export function Dropdown<V extends string = string>({
         >
           {selected?.label ?? placeholder ?? " "}
         </span>
-        <ChevronIcon
-          className={`${sz.chevron} shrink-0 text-[var(--m-text-faint)] transition-transform ${open ? "rotate-180" : ""}`}
+        <Icon
+          name="caret-down"
+          className={`${sz.chevron} text-[var(--m-text-faint)] transition-transform ${open ? "rotate-180" : ""}`}
         />
       </button>
       {menu}
     </>
-  );
-}
-
-function ChevronIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
-      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }

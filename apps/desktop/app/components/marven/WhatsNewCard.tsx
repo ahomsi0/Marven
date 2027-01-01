@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import packageJson from "@/package.json";
 import { getRelease } from "@/lib/changelog";
 import type { ChangeTag } from "@/lib/changelog";
-import { SparkleIcon } from "./Icons";
+import { IconButton } from "./IconButton";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
 import { loadProfile } from "@/lib/userProfile";
@@ -12,10 +12,10 @@ import { loadProfile } from "@/lib/userProfile";
 const STORAGE_KEY = "marven_last_seen_version";
 
 // Colour config for each tag type
-const TAG_STYLE: Record<ChangeTag, { bg: string; text: string; label: string }> = {
-  new: { bg: "bg-[var(--m-success)]/10", text: "text-[var(--m-success)]", label: "NEW" },
-  fix: { bg: "bg-[var(--m-warn)]/10", text: "text-[var(--m-warn)]", label: "FIX" },
-  imp: { bg: "bg-[var(--m-cloud)]/10", text: "text-[var(--m-cloud)]", label: "IMP" },
+const TAG_STYLE: Record<ChangeTag, { style: string; label: string }> = {
+  new: { style: "bg-[var(--m-success)]/10 text-[var(--m-success)]", label: "New" },
+  fix: { style: "bg-[var(--m-warn)]/10 text-[var(--m-warn)]", label: "Fixed" },
+  imp: { style: "bg-[var(--m-cloud)]/10 text-[var(--m-cloud)]", label: "Better" },
 };
 
 export function WhatsNewCard() {
@@ -52,39 +52,29 @@ export function WhatsNewCard() {
 
   return (
     <div
-      className={`fixed end-5 top-24 z-50 flex w-64 max-h-[calc(100vh-17rem)] flex-col rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] shadow-2xl transition-all duration-150 ${
+      className={`fixed end-5 top-24 on-raised z-50 flex w-80 max-w-[calc(100vw-2.5rem)] max-h-[calc(100vh-17rem)] flex-col rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] shadow-2xl transition-all duration-150 ${
         dismissing ? "opacity-0 -translate-y-1" : "opacity-100 translate-y-0"
       }`}
       style={{ animation: dismissing ? undefined : "whatsNewIn 0.2s ease-out" }}
     >
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--m-border-subtle)] px-3 py-2">
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-wide text-[var(--m-text)]">
-          <SparkleIcon className="h-3 w-3 text-[var(--m-accent)]" />
-          {t("whatsNew.title", { version })}
-        </span>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)] text-base leading-none"
-          aria-label={t("common.dismiss")}
-        >
-          ×
-        </button>
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-1 pe-1.5 ps-3.5 pt-1.5">
+        <span className="truncate text-row font-semibold text-[var(--m-text)]">{t("whatsNew.title", { version })}</span>
+        <IconButton icon="x" label={t("common.dismiss")} onClick={dismiss} />
       </div>
 
       {/* Items — scroll when the release is taller than the window */}
-      <div dir="ltr" lang="en" className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 py-2.5">
+      <div dir="ltr" lang="en" className="flex min-h-0 flex-col gap-2.5 overflow-y-auto px-3.5 pb-3.5 pt-1">
         {release.items.map((item, i) => {
           const s = TAG_STYLE[item.tag];
           return (
-            <div key={i} className="flex items-center gap-2">
+            <div key={i} className="flex items-start gap-2.5">
               <span
-                className={`w-11 shrink-0 rounded py-px text-center text-[12px] font-semibold tracking-widest ${s.bg} ${s.text}`}
+                className={`mt-px w-12 shrink-0 rounded-sm text-center text-caption font-medium ${s.style}`}
               >
                 {s.label}
               </span>
-              <span className="text-[12px] text-[var(--m-text-muted)]">{item.label}</span>
+              <span className="min-w-0 break-words text-ui text-[var(--m-text)]">{item.label}</span>
             </div>
           );
         })}

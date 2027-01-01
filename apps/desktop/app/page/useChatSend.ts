@@ -665,7 +665,7 @@ export function useChatSend({
   async function handleEditMessage(messageId: string, newContent: string) {
     if (!activeConversationId || isLoading || !activeConversation) return;
     const idx = activeConversation.messages.findIndex((m) => m.id === messageId);
-    if (idx === -1) return;
+    if (idx === -1 || newContent.trim() === activeConversation.messages[idx].content.trim()) return;
     await resendAsNewVersion(idx, newContent);
   }
 

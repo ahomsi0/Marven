@@ -6,10 +6,12 @@ import { MarvenLogo } from "./MarvenLogo";
 import { AlertDialog } from "./AlertDialog";
 import { AccountBar } from "./AccountBar";
 import type { ProfileAvatar as Avatar } from "@/lib/userProfile";
-import { ChatBubbleIcon, CodeIcon, DotsIcon, PencilIcon, PinIcon, SidebarIcon, TrashIcon } from "./Icons";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
 import { filterConversations } from "@/lib/chatHelpers";
 import { useMenuKeys } from "@/hooks/useMenuKeys";
 import { useT } from "@/lib/i18n";
+import { menuClass, menuDangerItem, menuIcon, menuItem, menuLine } from "./settings/styles";
 
 interface SidebarProps {
   conversations: Conversation[];
@@ -35,11 +37,17 @@ interface SidebarProps {
   agentWaiting?: boolean;
 }
 
-// Shared row styles — icon rows up top, plain-case section labels below.
-const NAV_ROW =
-  "flex w-full items-center gap-3 rounded-lg px-3 py-[7px] text-start text-[14px] text-[var(--m-text)] transition-colors hover:bg-[var(--m-surface-2)]";
-const NAV_ICON = "h-[18px] w-[18px] shrink-0 text-[var(--m-text-muted)]";
-const SECTION_LABEL = "mb-1 mt-2 px-3 text-[13px] font-medium text-[var(--m-text-muted)]";
+// Shared row styles: one height and one start edge for everything in the list.
+const ROW_BASE = "flex min-h-[34px] w-full items-center rounded-md px-2.5 text-start text-row transition-colors duration-150";
+const ROW_QUIET = "text-[var(--m-text-muted)] hover:bg-[var(--m-row)] hover:text-[var(--m-text)]";
+const NAV_ROW = `${ROW_BASE} ${ROW_QUIET} gap-2.5 active:bg-[var(--m-surface-3)]`;
+const SECTION_LABEL = "px-2.5 pb-1 pt-3 text-caption font-medium text-[var(--m-text-faint)]";
+const EMPTY_TEXT = "px-2.5 py-1.5 text-ui text-[var(--m-text-muted)]";
+const RENAME_INPUT =
+  "min-w-0 flex-1 rounded-sm border border-[var(--m-accent)] bg-[var(--m-bg)] px-1.5 py-0.5 text-row text-[var(--m-text)] outline-none";
+const ROW_ACTION = "opacity-0 focus-visible:opacity-100 group-hover:opacity-100";
+const MENU_LABEL = "px-2.5 pb-1 pt-1.5 text-caption font-medium text-[var(--m-text-faint)]";
+const MENU_WIDTH = 184;
 
 // Open/close slide: an ease-out curve that starts quick and settles softly.
 const SLIDE = "duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
@@ -93,17 +101,18 @@ function ConvRow({
       draggable={!isRenaming}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      className={`group relative flex w-full select-none items-center rounded-lg px-3 py-[7px] text-start text-[var(--m-text)] transition-colors ${
-        isDragging
-          ? "opacity-40"
-          : isActive || menuOpen
-          ? "bg-[var(--m-surface-3)]"
-          : "hover:bg-[var(--m-surface-2)]"
-      }`}
+      className={`on-raised group relative select-none ${ROW_BASE} ${
+        isActive
+          ? "bg-[var(--m-row)] font-medium text-[var(--m-text)]"
+          : menuOpen
+          ? "bg-[var(--m-row)] text-[var(--m-text)]"
+          : ROW_QUIET
+      } ${isDragging ? "opacity-40" : ""}`}
       onClick={() => { if (!isRenaming) onSelect(); }}
       onContextMenu={onContextMenu}
       onKeyDown={(e) => {
-        if (isRenaming) return;
+        // Enter on the "⋯" button is for its menu, not for the row.
+        if (isRenaming || e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onSelect();
@@ -111,8 +120,8 @@ function ConvRow({
       }}
     >
       {conv.pinned && (
-        <span className="me-1.5 text-[var(--m-accent)]" title={t("sidebar.pinned")}>
-          <PinIcon className="h-3 w-3" />
+        <span className="me-2 text-[var(--m-text-faint)]" title={t("sidebar.pinned")}>
+          <Icon name="push-pin" className="h-3.5 w-3.5" />
         </span>
       )}
       {isRenaming ? (
@@ -129,29 +138,25 @@ function ConvRow({
           }}
           onBlur={onRenameCommit}
           aria-label={t("sidebar.rename")}
-          className="min-w-0 flex-1 rounded border border-[var(--m-accent)]/50 bg-[var(--m-bg)] px-1.5 py-0.5 text-[14px] text-[var(--m-text)] outline-none"
+          className={RENAME_INPUT}
         />
       ) : (
-        <span className="flex-1 truncate pe-7 text-[14px]">
+        <span className="min-w-0 flex-1 truncate pe-6">
           {conv.name || t("sidebar.untitled")}
         </span>
       )}
 
       {!isRenaming && (
-        <button
-          type="button"
+        <IconButton
+          icon="dots-three"
+          label={t("sidebar.moreOptions")}
           data-conv-menu-trigger
           onClick={(e) => { e.stopPropagation(); onOpenMenu(e.currentTarget.getBoundingClientRect()); }}
           aria-label={`${t("sidebar.moreOptions")}: ${conv.name || t("sidebar.untitled")}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          title={t("sidebar.moreOptions")}
-          className={`absolute end-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-[var(--m-text-muted)] transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] focus-visible:opacity-100 ${
-            menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-          }`}
-        >
-          <DotsIcon className="h-3.5 w-3.5" />
-        </button>
+          className={`absolute end-1 top-1/2 -translate-y-1/2 ${menuOpen ? "" : `${ROW_ACTION} group-focus-within:opacity-100`}`}
+        />
       )}
     </div>
   );
@@ -192,22 +197,24 @@ function FolderRow({
 }) {
   const { t } = useT();
   return (
-    <div className="mb-2">
+    <div className="mb-1">
       <div
-        className={`group flex w-full items-center gap-1.5 rounded-lg py-[7px] pe-1.5 ps-3 text-[var(--m-text)] transition-colors ${
+        className={`on-raised group gap-2.5 pe-1 ${ROW_BASE} ${
           isDragOver
-            ? "outline outline-1 outline-[var(--m-accent)]/50 bg-[var(--m-accent-soft)]"
-            : "hover:bg-[var(--m-surface-2)]"
+            ? "bg-[var(--m-accent-soft)] text-[var(--m-text)] outline outline-1 outline-[var(--m-accent)]/50"
+            : ROW_QUIET
         }`}
         onContextMenu={onContextMenu}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
+        {isRenaming && <Icon name="folder" />}
         {isRenaming ? (
           <input
             autoFocus
-            className="flex-1 bg-transparent text-[14px] font-medium text-[var(--m-text)] outline-none"
+            aria-label={t("sidebar.rename")}
+            className={RENAME_INPUT}
             value={renameValue}
             onChange={onRenameChange}
             onBlur={onRenameCommit}
@@ -219,32 +226,27 @@ function FolderRow({
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <button type="button" onClick={onToggle} aria-expanded={!isCollapsed} className="flex min-w-0 flex-1 items-center gap-1.5 text-start">
-            <span className="truncate text-[14px] font-medium">{folder.name}</span>
-            <svg
-              className={`h-2.5 w-2.5 shrink-0 text-[var(--m-text-muted)] transition-transform ${isCollapsed ? "rtl:-scale-x-100" : "rotate-90"}`}
-              fill="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden
-            >
-              <path d="M8 5v14l11-7z" />
-            </svg>
+          <button type="button" onClick={onToggle} aria-expanded={!isCollapsed} className="flex min-h-[34px] min-w-0 flex-1 items-center gap-2.5 rounded-md text-start">
+            <Icon name={isCollapsed ? "folder" : "folder-open"} />
+            <span className="truncate">{folder.name}</span>
+            <Icon
+              name="caret-right"
+              className={`-ms-1 h-3 w-3 text-[var(--m-text-faint)] transition-transform ${isCollapsed ? "rtl:-scale-x-100" : "rotate-90"}`}
+            />
           </button>
         )}
         {!isRenaming && (
-          <button
-            type="button"
-            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onOpenMenu(r); }}
+          <IconButton
+            icon="dots-three"
+            label={t("sidebar.moreOptions")}
+            onClick={(e) => onOpenMenu(e.currentTarget.getBoundingClientRect())}
             aria-label={t("access.folderOptions", { name: folder.name })}
             aria-haspopup="menu"
-            title={t("sidebar.moreOptions")}
-            className="flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-[var(--m-text-muted)] opacity-0 hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] focus-visible:opacity-100 group-hover:opacity-100"
-          >
-            <DotsIcon className="h-3.5 w-3.5" />
-          </button>
+            className={ROW_ACTION}
+          />
         )}
       </div>
-      {!isCollapsed && <div>{children}</div>}
+      {!isCollapsed && <div className="ps-4">{children}</div>}
     </div>
   );
 }
@@ -366,7 +368,7 @@ export function Sidebar({
   const [convRenameValue, setConvRenameValue] = useState("");
 
   function openActionsMenu(convId: string, anchor: DOMRect) {
-    const width = 184, approxHeight = 170 + Math.min(folders.length, 6) * 34;
+    const width = MENU_WIDTH, approxHeight = 170 + Math.min(folders.length, 6) * 34;
     const rtl = document.documentElement.dir === "rtl";
     // Align to the button's end edge and open upward; drop below only when
     // there isn't room above (a row right under the top of the window).
@@ -511,15 +513,23 @@ export function Sidebar({
   }
 
   return (
+    <>
+    {/* Carries the sidebar's colour up through the title bar, behind the window
+        buttons. Where there is no title bar, the sidebar itself covers it. */}
+    <div
+      aria-hidden
+      style={{ width: isOpen ? width : 0 }}
+      className={`pointer-events-none fixed start-0 top-0 h-9 bg-[var(--m-sidebar)] ${SLIDE} ${resizing ? "transition-none" : "transition-[width]"}`}
+    />
     <aside
       ref={asideRef}
       aria-hidden={!isOpen}
       inert={!isOpen}
       style={{ width: isOpen ? width : 0 }}
-      className={`relative h-full shrink-0 border-e bg-[var(--m-surface)] ${SLIDE} ${
+      className={`relative h-full shrink-0 bg-[var(--m-sidebar)] ${SLIDE} ${
         // No width animation while dragging, so the edge follows the pointer.
-        resizing ? "transition-none" : "transition-[width,border-color]"
-      } ${isOpen ? "border-[var(--m-border-subtle)]" : "border-transparent"} ${
+        resizing ? "transition-none" : "transition-[width]"
+      } ${
         isOpen && settledOpen ? "overflow-visible" : "overflow-hidden"
       }`}
       onTransitionEnd={(e) => {
@@ -553,97 +563,66 @@ export function Sidebar({
         }`}
       >
           {/* Brand */}
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--m-border-subtle)] px-3.5">
-            <button
-              type="button"
-              onClick={onCloseSidebar}
-              className="me-1 shrink-0 rounded-md p-1.5 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-              aria-label={t("sidebar.closeSidebar")}
-              title={t("sidebar.closeSidebar")}
-            >
-              <SidebarIcon className="h-[18px] w-[18px] rtl:-scale-x-100" />
-            </button>
-            <MarvenLogo size={22} />
-            <div role="group" aria-label={t("sidebar.switchSide")} className="ms-auto flex shrink-0 gap-0.5">
+          <div className="on-raised flex h-12 shrink-0 items-center gap-1 pe-2 ps-3.5">
+            <MarvenLogo size={24} decorative />
+            <span className="ms-1 min-w-0 flex-1 truncate text-body font-semibold ltr:tracking-tight text-[var(--m-text)]">Marven</span>
+            <div role="group" aria-label={t("sidebar.switchSide")} className="flex shrink-0 gap-0.5">
               {([
-                { id: "chat", label: t("sidebar.chats"), Icon: ChatBubbleIcon },
-                { id: "agent", label: t("sidebar.agentsTab"), Icon: CodeIcon },
-              ] as const).map(({ id, label, Icon }) => {
+                { id: "chat", label: t("sidebar.chats"), icon: "chat-circle" },
+                { id: "agent", label: t("sidebar.agentsTab"), icon: "code" },
+              ] as const).map(({ id, label, icon }) => {
                 const waiting = id === "agent" && agentWaiting && view !== "agent";
-                const name = waiting ? t("sidebar.agentsWaiting") : label;
                 return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => switchTo(id)}
-                    aria-pressed={view === id}
-                    aria-label={name}
-                    title={name}
-                    className={`relative flex h-[30px] w-[34px] items-center justify-center rounded-md transition-colors ${
-                      view === id
-                        ? "bg-[var(--m-surface-3)] text-[var(--m-text)]"
-                        : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-                    }`}
-                  >
-                    <Icon className="h-[17px] w-[17px]" />
-                    {waiting && <span className="absolute end-[3px] top-[3px] h-[7px] w-[7px] rounded-full bg-[var(--m-accent)]" />}
-                  </button>
+                  <span key={id} className="relative flex">
+                    <IconButton
+                      icon={icon}
+                      label={waiting ? t("sidebar.agentsWaiting") : label}
+                      pressed={view === id}
+                      onClick={() => switchTo(id)}
+                    />
+                    {waiting && <span className="pointer-events-none absolute end-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--m-accent)]" />}
+                  </span>
                 );
               })}
             </div>
+            <IconButton
+              icon="sidebar-simple"
+              label={t("sidebar.closeSidebar")}
+              onClick={onCloseSidebar}
+              iconClassName="rtl:-scale-x-100"
+            />
           </div>
 
           {/* Primary actions — icon rows, no borders */}
-          <nav className="flex flex-col px-2 pb-2 pt-2">
+          <nav className="flex flex-col gap-px px-2 pb-1 pt-1">
             {/* One "new" action, for the side the icons above are on */}
-            {view === "agent" ? (
-              <button type="button" onClick={onNewAgent} className={NAV_ROW}>
-                <svg className={`${NAV_ICON} text-[var(--m-accent)]`} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                  <path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5z" />
-                  <path d="M12 8v8M8 12h8" />
-                </svg>
-                {t("sidebar.newAgent")}
-              </button>
-            ) : (
-              <button type="button" onClick={onNewChat} className={NAV_ROW}>
-                <svg className={NAV_ICON} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                  <path d="M21 12a8.5 8.5 0 0 1-12.3 7.6L3 21l1.4-5.2A8.5 8.5 0 1 1 21 12z" />
-                  <path d="M12 8.5v7M8.5 12h7" />
-                </svg>
-                {t("sidebar.newChat")}
-              </button>
-            )}
-            <label className={`${NAV_ROW} cursor-text focus-within:bg-[var(--m-surface-2)]`}>
-              <svg className={NAV_ICON} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
+            <button type="button" onClick={view === "agent" ? onNewAgent : onNewChat} className={NAV_ROW}>
+              <Icon name="note-pencil" />
+              <span className="truncate">{view === "agent" ? t("sidebar.newAgent") : t("sidebar.newChat")}</span>
+            </button>
+            <label className={`on-raised ${ROW_BASE} ${ROW_QUIET} cursor-text gap-2.5 pe-1 focus-within:bg-[var(--m-row)] focus-within:text-[var(--m-text)]`}>
+              <Icon name="magnifying-glass" />
               <input
                 type="text"
                 placeholder={t("sidebar.search")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--m-text)] placeholder-[var(--m-text)] outline-none focus:placeholder-[var(--m-text-faint)]"
+                className="min-w-0 flex-1 bg-transparent text-row text-[var(--m-text)] placeholder-[var(--m-text-muted)] outline-none focus:placeholder-[var(--m-text-faint)]"
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label={t("sidebar.clearSearch")}
-                  className="text-[var(--m-text-faint)] hover:text-[var(--m-text-muted)]"
-                >
-                  ×
-                </button>
-              )}
+              {searchQuery && <IconButton icon="x" label={t("sidebar.clearSearch")} onClick={() => setSearchQuery("")} />}
             </label>
+            <button type="button" onClick={onCreateFolder} className={NAV_ROW}>
+              <Icon name="folder-plus" />
+              <span className="truncate">{t("sidebar.newFolder")}</span>
+            </button>
           </nav>
 
           {/* Conversation list */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
             {isSearching ? (
               /* ── Search results (flat) ── */
               searchResults!.length === 0 ? (
-                <p className="px-3 py-2 text-[13px] text-[var(--m-text-faint)]">{t("sidebar.noResults")}</p>
+                <p className={EMPTY_TEXT}>{t("sidebar.noResults")}</p>
               ) : (
                 searchResults!.map((conv) => (
                   <ConvRow
@@ -670,7 +649,7 @@ export function Sidebar({
               <>
                 {/* Pinned section */}
                 {pinnedConvs.length > 0 && (
-                  <div className="mb-3">
+                  <div>
                     <p className={SECTION_LABEL}>{t("sidebar.pinned")}</p>
                     {pinnedConvs.map((conv) => (
                       <ConvRow
@@ -695,6 +674,7 @@ export function Sidebar({
                 )}
 
                 {/* Folders */}
+                {folders.length > 0 && <div className="h-2" />}
                 {folders.map((folder) => {
                   const folderConvs = unpinnedConvs.filter((c) => c.folderId === folder.id);
                   const isCollapsed = collapsedFolders.has(folder.id);
@@ -713,7 +693,7 @@ export function Sidebar({
                           return next;
                         })
                       }
-                      onOpenMenu={(r) => setContextMenu({ kind: "folder", folderId: folder.id, x: Math.max(8, document.documentElement.dir === "rtl" ? r.left : r.right - 160), y: r.bottom + 4 })}
+                      onOpenMenu={(r) => setContextMenu({ kind: "folder", folderId: folder.id, x: Math.max(8, document.documentElement.dir === "rtl" ? r.left : r.right - MENU_WIDTH), y: r.bottom + 4 })}
                       onContextMenu={(e) => { e.preventDefault(); setContextMenu({ kind: "folder", folderId: folder.id, x: e.clientX, y: e.clientY }); }}
                       onRenameChange={(e) => setRenameValue(e.target.value)}
                       onRenameCommit={() => { onRenameFolder(folder.id, renameValue); setRenamingFolderId(null); }}
@@ -742,23 +722,11 @@ export function Sidebar({
                         />
                       ))}
                       {folderConvs.length === 0 && !draggingConvId && (
-                        <p className="px-3 py-1 text-[13px] text-[var(--m-text-faint)]">{t("sidebar.empty")}</p>
+                        <p className={EMPTY_TEXT}>{t("sidebar.empty")}</p>
                       )}
                     </FolderRow>
                   );
                 })}
-
-                {/* "+ New folder" small button */}
-                <button
-                  type="button"
-                  onClick={onCreateFolder}
-                  className="mb-3 flex w-full items-center gap-1.5 rounded-lg px-3 py-[7px] text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-                >
-                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                  </svg>
-                  {t("sidebar.newFolder")}
-                </button>
 
                 {/* Unfiled drop zone — visible only while dragging a foldered conv */}
                 {showUnfiledDropZone && (
@@ -766,10 +734,10 @@ export function Sidebar({
                     onDragOver={handleUnfiledDragOver}
                     onDragLeave={handleUnfiledDragLeave}
                     onDrop={handleUnfiledDrop}
-                    className={`mb-2 rounded-md border border-dashed px-3 py-2 text-center text-[12px] transition-colors ${
+                    className={`my-2 rounded-md border border-dashed px-3 py-2 text-center text-ui transition-colors ${
                       dragOverTarget === "__unfiled__"
-                        ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/8 text-[var(--m-accent)]"
-                        : "border-[var(--m-border)] text-[var(--m-text-faint)]"
+                        ? "border-[var(--m-accent)] bg-[var(--m-accent-soft)] text-[var(--m-accent)]"
+                        : "border-[var(--m-border)] text-[var(--m-text-muted)]"
                     }`}
                   >
                     {t("sidebar.dropToUnfile")}
@@ -782,12 +750,12 @@ export function Sidebar({
                   return (
                     <>
                       {unfiledConvs.length === 0 && pinnedConvs.length === 0 && folders.length === 0 && (
-                        <p className="px-3 text-[13px] text-[var(--m-text-faint)]">
+                        <p className={EMPTY_TEXT}>
                           {view === "agent" ? t("sidebar.noAgentSessionsYet") : t("sidebar.noChatsYet")}
                         </p>
                       )}
                       {unfiledConvs.length > 0 && (
-                        <div className="mb-3">
+                        <div>
                           <p className={SECTION_LABEL}>{t("sidebar.recents")}</p>
                           {unfiledConvs.map((conv) => (
                             <ConvRow
@@ -821,61 +789,59 @@ export function Sidebar({
           {actionsMenu && (() => {
             const conv = conversations.find((c) => c.id === actionsMenu.convId);
             if (!conv) return null;
-            const item =
-              "flex w-full items-center gap-2.5 rounded-md px-2.5 py-[7px] text-start text-[13px] text-[var(--m-text)] hover:bg-[var(--m-surface-3)]";
             return (
               <div
                 ref={actionsMenuRef}
                 role="menu"
                 aria-label={t("sidebar.moreOptions")}
-                className="fixed z-50 w-[184px] rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-2)] p-1.5 shadow-2xl"
-                style={{ left: actionsMenu.x, top: actionsMenu.top, bottom: actionsMenu.bottom }}
+                className={`fixed z-50 ${menuClass}`}
+                style={{ width: MENU_WIDTH, left: actionsMenu.x, top: actionsMenu.top, bottom: actionsMenu.bottom }}
               >
                 <button
                   type="button"
                   role="menuitem"
-                  className={item}
+                  className={menuItem}
                   onClick={() => {
                     setActionsMenu(null);
                     setRenamingConvId(conv.id);
                     setConvRenameValue(conv.name || "");
                   }}
                 >
-                  <PencilIcon className="h-4 w-4 text-[var(--m-text-muted)]" />
+                  <Icon name="pencil-simple" className={menuIcon} />
                   {t("sidebar.rename")}
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  className={item}
+                  className={menuItem}
                   onClick={() => { setActionsMenu(null); onPinConversation(conv.id, !conv.pinned); }}
                 >
-                  <PinIcon className="h-4 w-4 text-[var(--m-text-muted)]" />
+                  <Icon name="push-pin" className={menuIcon} />
                   {conv.pinned ? t("sidebar.unpin") : t("sidebar.pin")}
                 </button>
                 {(folders.some((f) => f.id !== conv.folderId) || conv.folderId) && (
-                  <div role="group" aria-label={t("sidebar.moveTo")} className="mt-1 max-h-[204px] overflow-y-auto border-t border-[var(--m-border)] pt-1">
-                    <p aria-hidden className="px-2.5 py-1 text-[12px] text-[var(--m-text-faint)]">{t("sidebar.moveTo")}</p>
+                  <div role="group" aria-label={t("sidebar.moveTo")} className="mt-1 max-h-[204px] overflow-y-auto border-t border-[var(--m-border-subtle)] pt-1">
+                    <p aria-hidden className={MENU_LABEL}>{t("sidebar.moveTo")}</p>
                     {folders.filter((f) => f.id !== conv.folderId).map((folder) => (
-                      <button key={folder.id} type="button" role="menuitem" className={item} onClick={() => { onMoveConversation(conv.id, folder.id); setActionsMenu(null); }}>
+                      <button key={folder.id} type="button" role="menuitem" className={menuItem} onClick={() => { onMoveConversation(conv.id, folder.id); setActionsMenu(null); }}>
                         <span className="truncate">{folder.name}</span>
                       </button>
                     ))}
                     {conv.folderId && (
-                      <button type="button" role="menuitem" className={item} onClick={() => { onMoveConversation(conv.id, null); setActionsMenu(null); }}>
+                      <button type="button" role="menuitem" className={menuItem} onClick={() => { onMoveConversation(conv.id, null); setActionsMenu(null); }}>
                         {t("sidebar.removeFromFolder")}
                       </button>
                     )}
                   </div>
                 )}
-                <div className="mx-2.5 my-1 h-px bg-[var(--m-border)]" />
+                <div className={menuLine} />
                 <button
                   type="button"
                   role="menuitem"
-                  className={`${item} text-[var(--m-danger)] hover:bg-[var(--m-danger)]/10`}
+                  className={menuDangerItem}
                   onClick={() => { setActionsMenu(null); setPendingDelete({ kind: "chat", id: conv.id, name: conv.name }); }}
                 >
-                  <TrashIcon className="h-4 w-4" />
+                  <Icon name="trash" />
                   {t("sidebar.delete")}
                 </button>
               </div>
@@ -886,20 +852,20 @@ export function Sidebar({
           {contextMenu && (
             <div
               ref={contextMenuRef}
-              className="fixed z-50 min-w-[160px] overflow-hidden rounded-md border border-[var(--m-border)] bg-[var(--m-surface)] py-1 shadow-xl"
-              style={{ left: contextMenu.x, top: contextMenu.y }}
+              className={`fixed z-50 ${menuClass}`}
+              style={{ width: MENU_WIDTH, left: Math.min(contextMenu.x, window.innerWidth - MENU_WIDTH - 8), top: contextMenu.y }}
             >
               {contextMenu.kind === "conversation" && (
                 <>
-                  <p className="px-3 py-1.5 text-[12px] uppercase tracking-wider text-[var(--m-text-faint)]">{t("sidebar.moveTo")}</p>
+                  <p className={MENU_LABEL}>{t("sidebar.moveTo")}</p>
                   {folders.map((folder) => (
                     <button
                       key={folder.id}
                       type="button"
-                      className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                      className={menuItem}
                       onClick={() => { onMoveConversation(contextMenu.convId, folder.id); setContextMenu(null); }}
                     >
-                      {folder.name}
+                      <span className="truncate">{folder.name}</span>
                     </button>
                   ))}
                   {(() => {
@@ -907,7 +873,7 @@ export function Sidebar({
                     return conv?.folderId ? (
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                        className={menuItem}
                         onClick={() => { onMoveConversation(contextMenu.convId, null); setContextMenu(null); }}
                       >
                         {t("sidebar.removeFromFolder")}
@@ -915,7 +881,7 @@ export function Sidebar({
                     ) : null;
                   })()}
                   {folders.length === 0 && (
-                    <p className="px-3 py-1.5 text-[12px] text-[var(--m-text-faint)]">{t("sidebar.noFoldersYet")}</p>
+                    <p className={EMPTY_TEXT}>{t("sidebar.noFoldersYet")}</p>
                   )}
                 </>
               )}
@@ -923,24 +889,26 @@ export function Sidebar({
                 <>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
+                    className={menuItem}
                     onClick={() => {
                       const folder = folders.find((f) => f.id === contextMenu.folderId);
                       if (folder) { setRenamingFolderId(folder.id); setRenameValue(folder.name); }
                       setContextMenu(null);
                     }}
                   >
+                    <Icon name="pencil-simple" className={menuIcon} />
                     {t("sidebar.rename")}
                   </button>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12px] text-[var(--m-danger)] hover:bg-[var(--m-surface-2)] hover:text-[var(--m-danger)]"
+                    className={menuDangerItem}
                     onClick={() => {
                       const folder = folders.find((f) => f.id === contextMenu.folderId);
                       setPendingDelete({ kind: "folder", id: contextMenu.folderId, name: folder?.name ?? "" });
                       setContextMenu(null);
                     }}
                   >
+                    <Icon name="trash" />
                     {t("sidebar.deleteFolder")}
                   </button>
                 </>
@@ -978,5 +946,6 @@ export function Sidebar({
           />
       </div>
     </aside>
+    </>
   );
 }

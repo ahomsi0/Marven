@@ -6,6 +6,7 @@ import { useTheme } from "@/lib/theme";
 import { useT } from "@/lib/i18n";
 import { getBrowserBridge } from "@/lib/inAppBrowser";
 import { MarvenLogo } from "../../MarvenLogo";
+import { hintClass, groupTitle, pageClass, rowsClass } from "../styles";
 import { BackupSection } from "../../BackupSection";
 import type { SettingsElectron, StoredSettings, VoiceDiagnostics } from "../types";
 import { SystemPromptSection, useSystemPromptSettings } from "./SystemPromptSection";
@@ -84,12 +85,12 @@ export function PreferencesPage({ page, settings, voiceDiagnostics }: Preference
     case "appearance":
       return <AppearanceSection theme={theme} setTheme={setTheme} />;
     case "voice":
-      return <div className="space-y-5"><VoiceSection settings={settings.voice} voiceDiagnostics={voiceDiagnostics} /></div>;
+      return <div className={pageClass}><VoiceSection settings={settings.voice} voiceDiagnostics={voiceDiagnostics} /></div>;
     case "agent":
-      return <div className="space-y-5"><AgentSection settings={settings.agent} browserBridge={browserBridge} /></div>;
+      return <div className={pageClass}><AgentSection settings={settings.agent} browserBridge={browserBridge} /></div>;
     case "editor":
       return (
-        <div className="space-y-5">
+        <div className={rowsClass}>
           <EditorSection settings={settings.editor} />
           <InlineCompletionsSection settings={settings.inlineCompletions} />
           <IndexingSection settings={settings.indexing} />
@@ -97,7 +98,7 @@ export function PreferencesPage({ page, settings, voiceDiagnostics }: Preference
       );
     case "data":
       return (
-        <div className="space-y-5">
+        <div className={pageClass}>
           <BackupSection appVersion={packageJson.version} />
           {browserBridge && <BrowsingDataSection browserBridge={browserBridge} settings={settings.browsingData} />}
         </div>
@@ -105,23 +106,15 @@ export function PreferencesPage({ page, settings, voiceDiagnostics }: Preference
   }
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] px-5 py-4">
-        <div className="flex items-center gap-4">
-          <MarvenLogo size={44} />
-          <div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-[16px] font-semibold text-[var(--m-text)]">
-                Marven
-              </span>
-              <span className="rounded-sm border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-2 py-0.5 font-mono text-[12px] text-[var(--m-accent)]">
-                v{packageJson.version}
-              </span>
-            </div>
-            <p className="mt-0.5 text-[12px] text-[var(--m-text-muted)]">
-              {tr("settings.general.aboutBlurb")}
-            </p>
+    <div className={pageClass}>
+      <div className="flex items-start gap-4">
+        <MarvenLogo size={40} />
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2">
+            <span className={groupTitle}>Marven</span>
+            <span dir="ltr" className="text-ui text-[var(--m-text-muted)]">v{packageJson.version}</span>
           </div>
+          <p className={hintClass}>{tr("settings.general.aboutBlurb")}</p>
         </div>
       </div>
 

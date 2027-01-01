@@ -22,8 +22,10 @@ import {
   progressLabel,
   runsProjectCode,
   shouldAutoApprove,
+  taskProgress,
   type ApprovalKind,
   type ProgressLabel,
+  type TaskProgress,
 } from "@/lib/companion/buildRun";
 import { setWorkspaceTrusted } from "@/lib/workspaceTrust";
 import { loadAgentModelMap, loadAgentProvider } from "@/lib/modelPrefs";
@@ -61,6 +63,8 @@ export interface BuildView {
   /** Tool calls so far. */
   steps: number;
   label: ProgressLabel;
+  /** How far it is, when the Agent keeps a task list. */
+  tasks: TaskProgress | null;
   /** Something only the user may answer. */
   approval: BuildApproval | null;
   /** Requests queued behind this run, shown as "Next: …". */
@@ -313,6 +317,7 @@ export function useCompanionBuild(options: Options) {
         root: null,
         steps: 0,
         label: { key: edit ? "companion.build.opening" : "companion.build.preparing", params: { name } },
+        tasks: null,
         approval: null,
         queue: queueLabels(),
         summary: "",
@@ -401,7 +406,7 @@ export function useCompanionBuild(options: Options) {
           switch (event.type) {
             case "tool_call": {
               tools.set(event.callId, event.tool);
-              patch(runId, { steps: current.steps + 1, label: progressLabel(event) ?? current.label });
+              patch(runId, { steps: current.steps + 1, label: progressLabel(event) ?? current.label, tasks: taskProgress(event) ?? current.tasks });
               return;
             }
             case "tool_result": {

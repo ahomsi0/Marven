@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import i18n, { useT } from "@/lib/i18n";
 import { AlertDialog, DialogFileList } from "./AlertDialog";
+import { IconButton } from "./IconButton";
+import { Icon } from "./Icons";
+import { quietButton } from "./settings/styles";
 
 // Shape mirrors /api/workspace/search response.
 interface SearchMatch {
@@ -61,7 +64,7 @@ function HighlightedLine({
   regex: boolean;
 }) {
   if (!query || regex) {
-    return <span dir="ltr" className="truncate font-mono text-[12px] text-[var(--m-text)]">{text}</span>;
+    return <span dir="ltr" className="truncate font-mono text-caption leading-5 text-[var(--m-text)]">{text}</span>;
   }
   const hay = caseSensitive ? text : text.toLowerCase();
   const needle = caseSensitive ? query : query.toLowerCase();
@@ -82,10 +85,10 @@ function HighlightedLine({
     if (needle.length === 0) break;
   }
   return (
-    <span dir="ltr" className="truncate font-mono text-[12px] text-[var(--m-text)]">
+    <span dir="ltr" className="truncate font-mono text-caption leading-5 text-[var(--m-text)]">
       {parts.map((part, idx) =>
         part.match ? (
-          <mark key={idx} className="rounded-sm bg-[var(--m-accent)]/30 text-[var(--m-text)]">
+          <mark key={idx} className="rounded-sm bg-[rgba(var(--m-highlight),0.3)] text-[var(--m-text)]">
             {part.text}
           </mark>
         ) : (
@@ -296,101 +299,63 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
   return (
     <div className="flex h-full flex-col bg-[var(--m-bg)]">
       {/* Header — search input + close button */}
-      <div className="border-b border-[var(--m-border-subtle)] px-3 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex flex-1 items-center gap-2 rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-2.5 py-1.5 focus-within:border-[var(--m-accent)]/60">
-            <svg
-              className="h-3.5 w-3.5 shrink-0 text-[var(--m-text-muted)]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              viewBox="0 0 24 24"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
-            </svg>
+      <div className="px-2 pt-2">
+        <div className="flex items-center gap-1">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2.5 transition-colors focus-within:border-[var(--m-accent)]">
+            <Icon name="magnifying-glass" className="h-3.5 w-3.5 text-[var(--m-text-muted)]" />
             <input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("panels.search.placeholder")}
-              className="flex-1 bg-transparent text-[12px] text-[var(--m-text)] placeholder:text-[var(--m-text-faint)] focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-ui text-[var(--m-text)] placeholder:text-[var(--m-text-faint)] focus:outline-none"
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"
             />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            title={t("panels.shared.closeEsc")}
-            className="rounded p-1 text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
-          >
-            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M6 18L18 6" />
-            </svg>
-          </button>
+          <IconButton icon="x" label={t("panels.shared.closeEsc")} onClick={onClose} />
         </div>
         {/* Toggles — case sensitive + regex */}
-        <div className="mt-2 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setCaseSensitive((v) => !v)}
-            title={t("panels.search.caseSensitive")}
-            className={`flex h-6 w-6 items-center justify-center rounded border text-[12px] font-mono transition-colors ${
-              caseSensitive
-                ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
-                : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
-            }`}
-          >
-            aA
-          </button>
+        <div className="mt-1 flex items-center gap-0.5">
+          <IconButton icon="text-aa" label={t("panels.search.caseSensitive")} pressed={caseSensitive} onClick={() => setCaseSensitive((v) => !v)} />
           <button
             type="button"
             onClick={() => setRegex((v) => !v)}
+            aria-label={t("panels.search.regex")}
             title={t("panels.search.regex")}
-            className={`flex h-6 w-6 items-center justify-center rounded border text-[12px] font-mono transition-colors ${
-              regex
-                ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/15 text-[var(--m-accent)]"
-                : "border-[var(--m-border)] bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text)]"
-            }`}
+            aria-pressed={regex}
+            className="icon-button h-7 w-7 font-mono text-ui"
           >
             .*
           </button>
-          <button
-            type="button"
+          <IconButton
+            icon={replaceExpanded ? "caret-down" : "caret-right"}
+            iconClassName={`h-3 w-3 ${replaceExpanded ? "" : "rtl:-scale-x-100"}`}
+            label={replaceExpanded ? t("panels.shared.hideReplace") : t("panels.shared.showReplace")}
+            aria-expanded={replaceExpanded}
             onClick={() => {
               setReplaceExpanded((v) => !v);
               if (!replaceExpanded) setTimeout(() => replaceInputRef.current?.focus(), 50);
             }}
-            title={replaceExpanded ? t("panels.shared.hideReplace") : t("panels.shared.showReplace")}
-            className={`flex h-5 w-5 items-center justify-center rounded text-[12px] transition-colors ${
-              replaceExpanded
-                ? "bg-[var(--m-accent)]/20 text-[var(--m-accent)]"
-                : "text-[var(--m-text-faint)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)]"
-            }`}
-          >
-            <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="m15 15-6-6m0 0 6-6m-6 6h12M9 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4" />
-            </svg>
-          </button>
+          />
         </div>
         {replaceExpanded && (
-          <div className="flex items-center gap-1.5 border-t border-[var(--m-border-subtle)] pt-2">
+          <div className="mt-1 flex flex-wrap items-center gap-1">
             <input
               ref={replaceInputRef}
               type="text"
               placeholder={t("panels.search.replaceWith")}
               value={replaceQuery}
               onChange={(e) => { setReplaceQuery(e.target.value); setReplaceResult(null); }}
-              className="flex-1 bg-transparent py-0.5 text-[12px] text-[var(--m-text)] placeholder-[var(--m-text-faint)] outline-none"
+              className="h-8 min-w-24 flex-1 rounded-md border border-[var(--m-border)] bg-[var(--m-bg)] px-2.5 text-ui text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)]"
             />
             <button
               type="button"
               disabled={replacing || !query.trim() || results.length === 0}
               onClick={() => void askReplaceAll()}
-              className="rounded border border-[var(--m-border)] px-2 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)] disabled:opacity-40"
+              className={quietButton}
             >
               {replacing ? "…" : t("panels.search.replaceAll")}
             </button>
@@ -399,13 +364,13 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
       </div>
 
       {/* Status line */}
-      <div className="border-b border-[var(--m-border-subtle)] px-3 py-2 text-[12px] text-[var(--m-text-muted)]">
+      <div className="border-b border-[var(--m-border-subtle)] px-3 py-2 text-caption text-[var(--m-text-muted)]">
         {error ? <span className="text-[var(--m-danger)]">{error}</span> : statusText}
       </div>
       {replaceResult && (
         <p
           role={replaceResult.failed ? "alert" : "status"}
-          className={`border-b border-[var(--m-border-subtle)] px-3 py-1 text-[12px] ${replaceResult.failed ? "text-[var(--m-danger)]" : "text-[var(--m-success)]"}`}
+          className={`border-b border-[var(--m-border-subtle)] px-3 py-2 text-ui ${replaceResult.failed ? "text-[var(--m-danger)]" : "text-[var(--m-success)]"}`}
         >
           {replaceResult.text}
           {replaceResult.undoId && (
@@ -413,7 +378,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
               type="button"
               disabled={replacing}
               onClick={() => void undoReplace(replaceResult.undoId!)}
-              className="ms-2 font-medium text-[var(--m-accent)] hover:underline"
+              className="ms-2 font-medium text-[var(--m-link)] hover:underline disabled:opacity-40"
             >
               {t("cleared.undo")}
             </button>
@@ -432,7 +397,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
           }}
           onCancel={() => setPendingReplace(null)}
         >
-          <p dir="ltr" className="break-all text-start font-mono text-[12px] text-[var(--m-text)]">
+          <p dir="ltr" className="break-all text-start font-mono text-caption text-[var(--m-text)]">
             {pendingReplace.request.query} → {pendingReplace.request.replacement || t("replace.empty")}
           </p>
           <p className="mt-2">{t("replace.body", { n: pendingReplace.replacedCount, files: pendingReplace.filesModified.length })}</p>
@@ -452,28 +417,20 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
             : file.matches.slice(0, MATCHES_PER_FILE_PREVIEW);
           const hiddenCount = file.matches.length - visibleMatches.length;
           return (
-            <div key={file.path} className="border-b border-[var(--m-border-subtle)]">
-              <div className="group flex w-full items-center gap-1 px-2 py-1 transition-colors hover:bg-[var(--m-surface-3)]">
+            <div key={file.path} className="px-1 pt-1">
+              <div className="group flex h-7 w-full items-center gap-1 rounded-md pe-1.5 transition-colors hover:bg-[var(--m-surface-2)]">
                 <button
                   type="button"
                   onClick={() => toggleFile(file.path)}
-                  className="flex flex-1 items-center gap-1 text-left"
+                  aria-expanded={!isCollapsed}
+                  className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-1.5 text-start"
                 >
-                  <svg
-                    className="h-3 w-3 shrink-0 text-[var(--m-text-faint)] transition-transform duration-100"
-                    style={{ transform: isCollapsed ? "rotate(0deg)" : "rotate(90deg)" }}
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2.5}
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                  <span className="flex-1 truncate font-mono text-[12px] text-[var(--m-text)]">
+                  <Icon name="caret-right" className={`h-3 w-3 text-[var(--m-text-faint)] transition-transform duration-100 ${isCollapsed ? "rtl:-scale-x-100" : "rotate-90"}`} />
+                  <span title={file.path} className="flex-1 truncate font-mono text-caption text-[var(--m-text)]">
                     <bdi>{file.path}</bdi>
                   </span>
                 </button>
-                <span className="shrink-0 rounded-sm bg-[var(--m-surface-3)] px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)]">
+                <span className="shrink-0 text-caption tabular-nums text-[var(--m-text-faint)]">
                   {t("panels.search.matches", { count: file.matches.length })}
                 </span>
                 {replaceExpanded && (
@@ -481,7 +438,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                     type="button"
                     disabled={replacing}
                     onClick={() => void replaceIn(replaceRequest(), [file.path])}
-                    className="ml-1 rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-faint)] opacity-0 transition-opacity hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text-muted)] group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="-me-1.5 h-7 shrink-0 rounded-md px-2 text-ui text-[var(--m-text-muted)] opacity-0 transition hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)] group-hover:opacity-100 group-focus-within:opacity-100"
                     title={t("panels.search.replaceInFile")}
                   >
                     {t("replace.confirm")}
@@ -495,9 +452,9 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                       key={`${file.path}:${match.line}:${idx}`}
                       type="button"
                       onClick={() => onSelectMatch(file.path, match.line, match.col)}
-                      className="flex w-full items-start gap-2 py-[2px] pl-6 pr-2 text-left transition-colors hover:bg-[var(--m-surface-3)]"
+                      className="flex h-7 w-full items-center gap-2 rounded-md ps-3 pe-2 text-start transition-colors hover:bg-[var(--m-surface-2)]"
                     >
-                      <span className="w-8 shrink-0 text-right font-mono text-[12px] text-[var(--m-text-faint)] tabular-nums">
+                      <span className="w-8 shrink-0 text-end font-mono text-caption text-[var(--m-text-faint)] tabular-nums">
                         {match.line}
                       </span>
                       <HighlightedLine
@@ -512,7 +469,7 @@ export function GlobalSearchPanel({ workspaceRoot, onClose, onSelectMatch }: Glo
                     <button
                       type="button"
                       onClick={() => showAllMatches(file.path)}
-                      className="ml-6 mt-0.5 rounded px-1.5 py-0.5 text-[12px] text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
+                      className="ms-11 h-7 rounded-md px-2 text-ui text-[var(--m-text-muted)] transition-colors hover:bg-[var(--m-surface-2)] hover:text-[var(--m-text)]"
                     >
                       {t("panels.search.more", { n: hiddenCount })}
                     </button>

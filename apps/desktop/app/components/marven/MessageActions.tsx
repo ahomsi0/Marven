@@ -8,6 +8,7 @@ import { opensUp } from "@/lib/menuFit";
 import { CopyButton, IconButton } from "./IconButton";
 import { Icon, type IconName } from "./Icons";
 import { RetryModelMenu } from "./RetryModelMenu";
+import { menuClass, menuDangerItem, menuIcon, menuItem } from "./settings/styles";
 
 export interface MessageMenuItem {
   icon: IconName;
@@ -89,7 +90,7 @@ export function MessageActions({
     <div className="relative">
       <IconButton icon="dots-three" label={t("versions.moreActions")} aria-haspopup="menu" aria-expanded={menu === "more"} onClick={() => setMenu((m) => (m === "more" ? null : "more"))} />
       {menu === "more" && (
-        <div ref={box} role="menu" className={`${menuPlace} pop-in min-w-[12rem] whitespace-nowrap rounded-xl border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] p-1 shadow-2xl`}>
+        <div ref={box} role="menu" className={`${menuPlace} min-w-[12rem] whitespace-nowrap ${menuClass}`}>
           {more.map((item) => (
             <button
               key={item.label}
@@ -100,9 +101,9 @@ export function MessageActions({
                 setMenu(null);
                 item.onClick();
               }}
-              className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-ui transition-colors hover:bg-[var(--m-surface-3)] disabled:cursor-not-allowed disabled:opacity-40 ${item.danger ? "text-[var(--m-danger)]" : "text-[var(--m-text)]"}`}
+              className={item.danger ? menuDangerItem : menuItem}
             >
-              <Icon name={item.icon} className={item.danger ? "" : "text-[var(--m-text-muted)]"} />
+              <Icon name={item.icon} className={item.danger ? "" : menuIcon} />
               {item.label}
             </button>
           ))}
@@ -139,7 +140,7 @@ export function MessageActions({
                   aria-expanded={menu === "retry"}
                   disabled={disabled}
                   onClick={() => setMenu((m) => (m === "retry" ? null : "retry"))}
-                  className="-ms-1 w-5"
+                  className="-ms-1"
                   iconClassName="h-3 w-3"
                 />
               )}

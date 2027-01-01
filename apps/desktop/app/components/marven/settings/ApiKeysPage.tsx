@@ -1,8 +1,8 @@
 "use client";
 
-import { CheckIcon } from "../Icons";
+import { Icon } from "../Icons";
 import { useT } from "@/lib/i18n";
-import { inputClass } from "./styles";
+import { fieldHint, groupTitle, hintClass, inputClass, labelClass, mainButton, noteClass, pageClass } from "./styles";
 
 export type AiProviderKeys = Record<
   "groqApiKey" | "nimApiKey" | "openrouterApiKey" | "openaiApiKey" | "anthropicApiKey" | "ollamaUrl",
@@ -23,26 +23,22 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
   const { t: tr } = useT();
 
   return (
-    <div className="space-y-6" onBlur={onAutoSave}>
+    <div className={pageClass} onBlur={onAutoSave}>
       {!hasElectron && (
-        <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-4 py-3">
-          <p className="text-[12px] text-[var(--m-text-muted)]">
-            {tr("settings.keys.desktopOnly")}
-          </p>
-        </div>
+        <p className={noteClass}>{tr("settings.keys.desktopOnly")}</p>
       )}
 
       <section className="space-y-4">
         <div>
-          <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+          <h3 className={groupTitle}>
             Groq
           </h3>
-          <p className="mt-1 text-[12px] text-[var(--m-text-muted)]">
+          <p className={hintClass}>
             {tr("settings.keys.groqHint")}
           </p>
         </div>
         <div>
-          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-groq">
+          <label className={labelClass} htmlFor="key-groq">
             {tr("settings.keys.apiKey")}
           </label>
           <input
@@ -54,19 +50,17 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">console.groq.com</p>
+          <p className={fieldHint}>console.groq.com</p>
         </div>
       </section>
 
-      <div className="h-px bg-[var(--m-border-subtle)]" aria-hidden />
-
       <section className="space-y-4">
-        <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--m-text-faint)]">
+        <h3 className={groupTitle}>
           {tr("settings.keys.otherProviders")}
         </h3>
 
         <div>
-          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-nim">
+          <label className={labelClass} htmlFor="key-nim">
             NVIDIA NIM
           </label>
           <input
@@ -78,11 +72,11 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.keys.nimHint")}</p>
+          <p className={fieldHint}>{tr("settings.keys.nimHint")}</p>
         </div>
 
         <div>
-          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-openrouter">
+          <label className={labelClass} htmlFor="key-openrouter">
             OpenRouter
           </label>
           <input
@@ -94,11 +88,11 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">openrouter.ai</p>
+          <p className={fieldHint}>openrouter.ai</p>
         </div>
 
         <div>
-          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-openai">
+          <label className={labelClass} htmlFor="key-openai">
             OpenAI
           </label>
           <input
@@ -110,11 +104,11 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">platform.openai.com</p>
+          <p className={fieldHint}>platform.openai.com</p>
         </div>
 
         <div>
-          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-anthropic">
+          <label className={labelClass} htmlFor="key-anthropic">
             Anthropic
           </label>
           <input
@@ -126,11 +120,11 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">console.anthropic.com</p>
+          <p className={fieldHint}>console.anthropic.com</p>
         </div>
 
         <div>
-          <label className="mb-2 block text-[12px] font-medium text-[var(--m-text)]" htmlFor="key-ollama-url">
+          <label className={labelClass} htmlFor="key-ollama-url">
             {tr("settings.keys.ollamaUrl")}
           </label>
           <input
@@ -142,24 +136,15 @@ export function ApiKeysPage({ hasElectron, keys, setKey, keysSaved, onAutoSave, 
             disabled={!hasElectron}
             className={inputClass}
           />
-          <p className="mt-1.5 text-[12px] text-[var(--m-text-faint)]">{tr("settings.keys.ollamaUrlHint")}</p>
+          <p className={fieldHint}>{tr("settings.keys.ollamaUrlHint")}</p>
         </div>
       </section>
 
-      <button
-        type="button"
-        onClick={onSave}
-        disabled={!hasElectron}
-        className="w-full rounded-lg border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 py-2.5 text-[12px] font-medium text-[var(--m-accent)] transition-all hover:border-[var(--m-accent)]/50 hover:bg-[var(--m-accent)]/15 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        {keysSaved ? (
-          <span className="inline-flex items-center justify-center gap-1.5">
-            {tr("settings.saved")} <CheckIcon className="h-3.5 w-3.5" />
-          </span>
-        ) : (
-          tr("settings.keys.saveCredentials")
-        )}
-      </button>
+      <div className="flex justify-end">
+        <button type="button" onClick={onSave} disabled={!hasElectron} className={mainButton}>
+          {keysSaved ? <>{tr("settings.saved")} <Icon name="check" className="h-3.5 w-3.5" /></> : tr("settings.keys.saveCredentials")}
+        </button>
+      </div>
       <p role="status" className="sr-only">{keysSaved ? tr("settings.saved") : ""}</p>
     </div>
   );

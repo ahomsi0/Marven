@@ -3,6 +3,8 @@
 import { Trans } from "react-i18next";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
+import { DIALOG_BOX, DIALOG_SHADE, DIALOG_TEXT, DIALOG_TITLE } from "./AlertDialog";
+import { mainButton, quietButton } from "./settings/styles";
 
 interface DiskConflictModalProps {
   path: string;
@@ -15,35 +17,35 @@ export function DiskConflictModal({ path, onReloadDisk, onKeepLocal }: DiskConfl
   const { t } = useT();
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" aria-hidden />
+      <div className={DIALOG_SHADE} aria-hidden />
       <div
         role="dialog"
         aria-modal
         aria-labelledby="disk-conflict-title"
-        className="relative z-10 w-full max-w-md rounded-lg border border-[var(--m-border)] bg-[var(--m-surface)] p-4 shadow-xl"
+        className={`${DIALOG_BOX} max-w-md p-5`}
       >
-        <h2 id="disk-conflict-title" className="font-mono text-[13px] text-[var(--m-text)]">
+        <h2 id="disk-conflict-title" className={DIALOG_TITLE}>
           {t("panels.diskConflict.title")}
         </h2>
-        <p className="mt-2 font-mono text-[12px] leading-relaxed text-[var(--m-text-muted)]">
+        <p className={`mt-2 ${DIALOG_TEXT}`}>
           <Trans
             t={t}
             i18nKey="panels.diskConflict.body"
-            components={{ code: <code dir="ltr" className="rounded bg-[var(--m-surface-2)] px-1 py-0.5 text-[12px]">{path}</code> }}
+            components={{ code: <code dir="ltr" className="break-all rounded-sm bg-[var(--m-surface-2)] px-1 py-0.5 font-mono text-ui text-[var(--m-text)]">{path}</code> }}
           />
         </p>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onClick={onKeepLocal}
-            className="rounded border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 font-mono text-[12px] text-[var(--m-text)] hover:border-[var(--m-text-faint)]"
+            className={quietButton}
           >
             {t("panels.diskConflict.keep")}
           </button>
           <button
             type="button"
             onClick={onReloadDisk}
-            className="rounded border border-[var(--m-accent)]/50 bg-[var(--m-accent)]/15 px-3 py-1.5 font-mono text-[12px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/25"
+            className={mainButton}
           >
             {t("panels.diskConflict.reload")}
           </button>

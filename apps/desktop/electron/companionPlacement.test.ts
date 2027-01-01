@@ -15,6 +15,7 @@ const P = require("./companionPlacement") as {
   pixelScale: (size: number, scale: number) => number;
   dockStrip: (wa: Rect, size: { width: number; height: number }) => { minX: number; maxX: number; y: number };
   clampToDisplays: (rect: Rect, displays: Display[]) => { x: number; y: number; displayId: number };
+  boxSpace: (y: number, wa: Rect) => number;
   isInDockStrip: (rect: Rect, wa: Rect) => boolean;
   dropMode: (v: unknown) => "stay" | "dock";
   fallSpeed: (tick: number, o?: { start?: number; accel?: number; max?: number }) => number;
@@ -34,14 +35,14 @@ const size = P.windowSize(3);
 
 describe("windowSize", () => {
   it("is 360 wide with room for the bubble above the sprite", () => {
-    expect(P.windowSize(3, "chibi")).toEqual({ width: 360, height: 184 + 96 });
-    expect(P.windowSize(2, "chibi")).toEqual({ width: 360, height: 184 + 64 });
-    expect(P.windowSize(4, "chibi")).toEqual({ width: 360, height: 184 + 128 });
+    expect(P.windowSize(3, "chibi")).toEqual({ width: 360, height: 320 + 96 });
+    expect(P.windowSize(2, "chibi")).toEqual({ width: 360, height: 320 + 64 });
+    expect(P.windowSize(4, "chibi")).toEqual({ width: 360, height: 320 + 128 });
   });
   it("sizes 48-px art at whole-pixel steps of 1, 2 and 3", () => {
-    expect(P.windowSize(2, "chibiLarge")).toEqual({ width: 360, height: 184 + 48 });
-    expect(P.windowSize(3, "detailed")).toEqual({ width: 360, height: 184 + 96 });
-    expect(P.windowSize(4, "chibiLarge")).toEqual({ width: 360, height: 184 + 144 });
+    expect(P.windowSize(2, "chibiLarge")).toEqual({ width: 360, height: 320 + 48 });
+    expect(P.windowSize(3, "detailed")).toEqual({ width: 360, height: 320 + 96 });
+    expect(P.windowSize(4, "chibiLarge")).toEqual({ width: 360, height: 320 + 144 });
   });
   it("falls back to 3x and the default art style for unknown values", () => {
     expect(P.windowSize(7, "chibi")).toEqual(P.windowSize(3, "chibi"));
@@ -62,49 +63,82 @@ describe("windowSize", () => {
 
 describe("dockStrip", () => {
   it("puts the window's bottom edge on the work area's bottom edge", () => {
-    expect(P.dockStrip(laptop.workArea, size)).toEqual({ minX: 0, maxX: 1080, y: 545 });
+    expect(P.dockStrip(laptop.workArea, size)).toEqual({ minX: 0, maxX: 1080, y: 409 });
   });
 });
 
 describe("clampToDisplays", () => {
-  it("pulls a window back onto a single display", () => {
-    expect(P.clampToDisplays({ x: 2000, y: -50, ...size }, [laptop])).toEqual({ x: 1080, y: 25, displayId: 1 });
+  it("pulls a window back onto a single display, its empty top at most above it", () => {
+    // 136 of the 320 px above him may leave the screen; the other 184 and he himself may not.
+    expect(P.clampToDisplays({ x: 2000, y: -300, ...size }, [laptop])).toEqual({ x: 1080, y: 25 - 136, displayId: 1 });
+  });
+  it("lets him sit as high as before the box grew", () => {
+    const feet = (y: number) => y + size.height;
+    expect(feet(P.clampToDisplays({ x: 0, y: -999, ...size }, [laptop]).y)).toBe(25 + 184 + 96);
+  });
+  it("keeps him on the lower of two stacked displays when the empty top reaches into the upper one", () => {
+    const upper: Display = { id: 3, workArea: { x: 0, y: -1000, width: 1440, height: 1000 } };
+    const lower: Display = { id: 4, workArea: { x: 0, y: 0, width: 1440, height: 900 } };
+    expect(P.clampToDisplays({ x: 200, y: -136, ...size }, [upper, lower])).toEqual({ x: 200, y: -136, displayId: 4 });
   });
   it("keeps a window that is on the second display", () => {
     expect(P.clampToDisplays({ x: 2000, y: 100, ...size }, [laptop, external])).toEqual({ x: 2000, y: 100, displayId: 2 });
   });
   it("moves a window from a removed display to the nearest remaining one", () => {
-    expect(P.clampToDisplays({ x: 3000, y: 500, ...size }, [laptop])).toEqual({ x: 1080, y: 500, displayId: 1 });
+    expect(P.clampToDisplays({ x: 3000, y: 500, ...size }, [laptop])).toEqual({ x: 1080, y: 409, displayId: 1 });
   });
 });
 
 describe("isInDockStrip", () => {
   it("counts drops within 24pt of the strip", () => {
-    expect(P.isInDockStrip({ x: 100, y: 545, ...size }, laptop.workArea)).toBe(true);
-    expect(P.isInDockStrip({ x: 100, y: 525, ...size }, laptop.workArea)).toBe(true);
-    expect(P.isInDockStrip({ x: 100, y: 400, ...size }, laptop.workArea)).toBe(false);
+    expect(P.isInDockStrip({ x: 100, y: 409, ...size }, laptop.workArea)).toBe(true);
+    expect(P.isInDockStrip({ x: 100, y: 389, ...size }, laptop.workArea)).toBe(true);
+    expect(P.isInDockStrip({ x: 100, y: 300, ...size }, laptop.workArea)).toBe(false);
   });
 });
 
 describe("restorePosition", () => {
   it("defaults to the bottom right of the primary display", () => {
-    expect(P.restorePosition(null, [laptop, external], 1, size)).toEqual({ x: 1040, y: 545, displayId: 1 });
+    expect(P.restorePosition(null, [laptop, external], 1, size)).toEqual({ x: 1040, y: 409, displayId: 1 });
   });
   it("uses the default when the saved display is gone", () => {
-    expect(P.restorePosition({ x: 2000, y: 100, displayId: 2 }, [laptop], 1, size)).toEqual({ x: 1040, y: 545, displayId: 1 });
+    expect(P.restorePosition({ x: 2000, y: 100, displayId: 2 }, [laptop], 1, size)).toEqual({ x: 1040, y: 409, displayId: 1 });
   });
   it("restores and clamps a saved position", () => {
-    expect(P.restorePosition({ x: 5000, y: 100, displayId: 2 }, [laptop, external], 1, size)).toEqual({ x: 3000, y: 100, displayId: 2 });
+    expect(P.restorePosition({ x: 5000, y: 100, height: size.height, displayId: 2 }, [laptop, external], 1, size)).toEqual({ x: 3000, y: 100, displayId: 2 });
+  });
+});
+
+describe("restorePosition keeps his feet where they were", () => {
+  const feet = (saved: object, s = size) => P.restorePosition({ x: 300, displayId: 1, ...saved }, [laptop], 1, s).y + s.height;
+  it("for a spot saved before the window grew (no height)", () => {
+    expect(feet({ y: 300 })).toBe(300 + 184 + 96);
+    expect(feet({ y: 545 })).toBe(825); // on the Dock
+    expect(feet({ y: 25 })).toBe(25 + 184 + 96); // as high as he could go
+  });
+  it("when his size was changed meanwhile", () => {
+    expect(feet({ y: 200, height: size.height }, P.windowSize(4))).toBe(200 + size.height);
+  });
+});
+
+describe("boxSpace", () => {
+  it("is all of the room when it is on the screen, and what is left near the top or on a short screen", () => {
+    expect(P.boxSpace(409, laptop.workArea)).toBe(320);
+    expect(P.boxSpace(25, laptop.workArea)).toBe(320);
+    expect(P.boxSpace(25 - 136, laptop.workArea)).toBe(184);
+    const short = { x: 0, y: 0, width: 1024, height: 360 };
+    expect(P.boxSpace(P.dockStrip(short, size).y, short)).toBe(320 - 56);
+    expect(P.boxSpace(-5000, laptop.workArea)).toBe(0);
   });
 });
 
 describe("restorePosition with dockOnly", () => {
   it("snaps an off-Dock saved spot onto the strip, same x, clamped", () => {
-    expect(P.restorePosition({ x: 300, y: 100, displayId: 1 }, [laptop, external], 1, size, { dockOnly: true })).toEqual({ x: 300, y: 545, displayId: 1 });
+    expect(P.restorePosition({ x: 300, y: 100, displayId: 1 }, [laptop, external], 1, size, { dockOnly: true })).toEqual({ x: 300, y: 409, displayId: 1 });
     expect(P.restorePosition({ x: 5000, y: 100, displayId: 2 }, [laptop, external], 1, size, { dockOnly: true })).toEqual({ x: 3000, y: P.dockStrip(external.workArea, size).y, displayId: 2 });
   });
   it("leaves the spot alone without dockOnly, and falls back to the default for a missing display", () => {
-    expect(P.restorePosition({ x: 300, y: 100, displayId: 1 }, [laptop], 1, size).y).toBe(100);
+    expect(P.restorePosition({ x: 300, y: 100, displayId: 1 }, [laptop], 1, size).y).toBe(100 - 136);
     expect(P.restorePosition({ x: 300, y: 100, displayId: 9 }, [laptop], 1, size, { dockOnly: true })).toEqual(P.restorePosition(null, [laptop], 1, size));
   });
 });

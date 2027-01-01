@@ -99,6 +99,7 @@ const panelsEn = {
     showCommands: "Show all commands",
     problems: "Problems",
     toggleProblems: "Toggle problems",
+    noProblems: "No problems found. They show up here when a language server checks your code.",
     toggleTerminal: "Toggle terminal ({{keys}})",
     noTerminal: "Open a workspace to use the terminal.",
     plainText: "Plain Text",
@@ -231,6 +232,7 @@ const panelsEn = {
     title: "Go to file",
     placeholder: "Go to file…",
     none: "No files match \"{{query}}\"",
+    open: "open",
   },
   rest: {
     method: "HTTP method",
@@ -247,6 +249,7 @@ const panelsEn = {
     value: "Value",
     valuePlaceholder: "value",
     addHeader: "Add header",
+    removeHeader: "Remove header",
     type: "Type",
     bodyPlaceholder: "Request body...",
     selectType: "Select a body type to add a request body.",

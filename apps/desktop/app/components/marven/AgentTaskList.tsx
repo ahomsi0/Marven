@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { AgentTask } from "@/lib/agent/taskList";
 import { useT } from "@/lib/i18n";
+import { Icon } from "./Icons";
 
 type Shown = AgentTask["status"] | "paused";
 
@@ -13,16 +14,19 @@ const LABEL = {
   pending: "panels.agent.taskTodo",
 } as const satisfies Record<Shown, string>;
 
-/** A tick, a filled dot (being worked on), a half-open ring (left unfinished) or an empty ring. */
+/** A tick, a turning ring (being worked on), a broken ring (left unfinished) or an empty ring. */
 function TaskMark({ status }: { status: Shown }) {
   const { t } = useT();
-  const color = status === "done" ? "text-[var(--m-success)]" : status === "pending" ? "text-[var(--m-text-faint)]" : "text-[var(--m-accent)]";
   return (
-    <svg className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${color}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} role="img" aria-label={t(LABEL[status])}>
-      <circle cx="8" cy="8" r="6.25" strokeDasharray={status === "paused" ? "3 2.5" : undefined} />
-      {status === "done" && <path d="M5.2 8.2l2 2 3.7-4.2" strokeLinecap="round" strokeLinejoin="round" />}
-      {status === "in_progress" && <circle cx="8" cy="8" r="2.75" fill="currentColor" stroke="none" className="motion-safe:animate-pulse" />}
-    </svg>
+    <span role="img" aria-label={t(LABEL[status])} className="flex h-[18px] w-4 shrink-0 items-center justify-center">
+      {status === "done" ? (
+        <Icon name="check-circle-fill" className="text-[var(--m-success)]" />
+      ) : status === "in_progress" ? (
+        <Icon name="circle-notch" className="animate-spin text-[var(--m-accent)] [animation-duration:1.6s]" />
+      ) : (
+        <span className={`h-3.5 w-3.5 rounded-full border-[1.5px] border-[var(--m-text-faint)] ${status === "paused" ? "border-dashed" : ""}`} />
+      )}
+    </span>
   );
 }
 
@@ -53,26 +57,24 @@ export function AgentTaskList({ tasks, running }: { tasks: AgentTask[]; running:
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setChoice(!open)}
-        className="flex w-full items-center gap-2 rounded-xl px-3.5 py-2 text-start text-[12px]"
+        className="group flex w-full items-center gap-2 rounded-xl px-3.5 py-2 text-start text-ui"
       >
         <span className="shrink-0 font-medium text-[var(--m-text)]">{t("panels.agent.tasks")}</span>
-        <span className="shrink-0 text-[var(--m-text-muted)]">{t("panels.agent.tasksDone", { done, total: tasks.length })}</span>
-        <span dir="auto" className="min-w-0 flex-1 truncate text-[var(--m-text-faint)]">
+        <span className="shrink-0 text-caption text-[var(--m-text-faint)]">{t("panels.agent.tasksDone", { done, total: tasks.length })}</span>
+        <span dir="auto" className="min-w-0 flex-1 truncate text-[var(--m-text-muted)]">
           {!open && currentIndex >= 0 ? tasks[currentIndex].title : ""}
         </span>
-        <svg className={`h-3 w-3 shrink-0 text-[var(--m-text-faint)] transition-transform duration-150 ${open ? "" : "rotate-180"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-        </svg>
+        <Icon name="caret-down" className={`h-3.5 w-3.5 text-[var(--m-text-muted)] transition duration-150 group-hover:text-[var(--m-text)] ${open ? "" : "rotate-180"}`} />
       </button>
       {open && (
         // Focusable, so a list longer than its box can be scrolled from the keyboard.
-        <ol id={listId} tabIndex={0} aria-label={t("panels.agent.tasks")} className="max-h-[min(190px,28vh)] space-y-1 overflow-y-auto px-3.5 pb-2.5">
+        <ol id={listId} tabIndex={0} aria-label={t("panels.agent.tasks")} className="max-h-[min(190px,28vh)] space-y-1.5 overflow-y-auto px-3.5 pb-3">
           {tasks.map((task, i) => {
             const status: Shown = task.status === "in_progress" && !running ? "paused" : task.status;
             return (
-              <li key={i} ref={i === currentIndex ? currentRef : undefined} className="flex items-start gap-2 text-[13px] leading-5">
+              <li key={i} ref={i === currentIndex ? currentRef : undefined} className="flex items-start gap-2 text-ui">
                 <TaskMark status={status} />
-                <span dir="auto" className={`min-w-0 break-words ${status === "done" ? "text-[var(--m-text-faint)]" : status === "pending" ? "text-[var(--m-text-muted)]" : "text-[var(--m-text)]"}`}>
+                <span dir="auto" className={`min-w-0 break-words ${status === "done" ? "text-[var(--m-text-faint)]" : status === "pending" ? "text-[var(--m-text-muted)]" : "font-medium text-[var(--m-text)]"}`}>
                   {task.title}
                 </span>
               </li>

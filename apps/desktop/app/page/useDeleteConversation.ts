@@ -31,6 +31,7 @@ interface DeleteConversationArgs {
   dropDraft: (convId: string) => void;
   updateDraft: (convId: string, change: (draft: Draft) => Draft) => void;
   cache: ReturnType<typeof useAgentSessionCache>;
+  agentRunningRef: MutableRefObject<boolean>;
   /** The agent thread and editor shown now; they belong to `cache.lastAgentConvIdRef`. */
   agentStreamMessages: AgentMessage[];
   agentStreamStop: () => void;
@@ -47,6 +48,12 @@ interface DeleteConversationArgs {
 export function useDeleteConversation(args: DeleteConversationArgs) {
   const { conversations, setConversations, foldersRef, activeConversationId, activeConversationIdRef, setActiveConversationId, cache } = args;
   const { agentMessagesByConvRef, agentEditorByConvRef, lastAgentConvIdRef, persistAgentTimerRef, persistAgentWriteRef } = cache;
+
+  /** The agent at work, if showing conversation `id` would stop it. */
+  function runStoppedBy(id: string | null): string | null {
+    const running = args.agentRunningRef.current ? lastAgentConvIdRef.current : null;
+    return running !== id && conversations.find((c) => c.id === id)?.mode === "agent" ? running : null;
+  }
 
   return function handleDeleteConversation(id: string) {
     const index = conversations.findIndex((c) => c.id === id);
@@ -85,7 +92,9 @@ export function useDeleteConversation(args: DeleteConversationArgs) {
       return updated;
     });
     const wasOpen = activeConversationId === id;
-    const openedInstead = wasOpen ? nextConversationAfterDelete(conversations, id) : null;
+    const next = wasOpen ? nextConversationAfterDelete(conversations, id) : null;
+    // Deleting a chat must not stop an agent: go to the one at work rather than to another.
+    const openedInstead = runStoppedBy(next) ?? next;
     if (wasOpen) setActiveConversationId(openedInstead);
 
     showUndo(i18n.t("undo.deleted", { name: deleted.name || i18n.t("sidebar.untitled") }), () => {
@@ -104,8 +113,8 @@ export function useDeleteConversation(args: DeleteConversationArgs) {
       const restored = { ...deleted, folderId, messages: settleInterruptedMessages(deleted.messages) };
       setConversations((prev) => (prev.some((c) => c.id === id) ? prev : putBack(prev, index, restored)));
       if (unsent.length) args.updateDraft(id, (draft) => [...unsent, draft].reduce(joinDrafts));
-      // Back on screen, unless something else was opened since.
-      if (wasOpen && activeConversationIdRef.current === openedInstead) setActiveConversationId(id);
+      // Back on screen, unless something else was opened since or an agent works there now.
+      if (wasOpen && activeConversationIdRef.current === openedInstead && !runStoppedBy(id)) setActiveConversationId(id);
     });
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CloudIcon, CubeIcon } from "./Icons";
+import { Icon, type IconName } from "./Icons";
 import { Trans } from "react-i18next";
 import { useT } from "@/lib/i18n";
 import { useOverlayGuard } from "@/lib/overlays";
@@ -10,9 +10,11 @@ import type { LocalServer, LocalServerId } from "@/lib/localServers";
 import { KEY_PROVIDER_IDS, KEY_PROVIDERS, type KeyProvider } from "@/lib/providerKeys";
 import { AgentLayoutPicker } from "./AgentLayoutPicker";
 import { Dropdown } from "./Dropdown";
+import { MarvenLogo } from "./MarvenLogo";
 import { PROVIDER_LABELS, shortModelName } from "./ModelSelector";
 import { SearchEnginePicker } from "./SearchEnginePicker";
 import { SetupKeyForm } from "./SetupKeyForm";
+import { inputClass, mainButton, noteClass, plainButton, rowTitle } from "./settings/styles";
 
 /** What Marven answers with after setup. A model is only named for an AI on this computer; an online one uses its default. */
 export interface SetupStart {
@@ -24,7 +26,8 @@ interface SetupModalProps {
   onSave: (name: string, start: SetupStart | null) => void;
 }
 
-type Step = "welcome" | "backend" | "search" | "layout" | "model" | "done";
+const STEPS = ["welcome", "backend", "search", "layout", "model"] as const;
+type Step = (typeof STEPS)[number] | "done";
 
 const LOCAL_ROWS: { id: LocalServerId; address: string }[] = [
   { id: "ollama", address: "localhost:11434" },
@@ -134,32 +137,30 @@ export function SetupModal({ onSave }: SetupModalProps) {
   // Once we hand control back to the app, unmount this modal.
   if (step === "done") return null;
 
+  const next = (to: Step) => (
+    <div className="flex justify-between gap-2">
+      <button type="button" onClick={handleFinish} className={`-ms-3 ${plainButton}`}>{t("setup.skip")}</button>
+      <button type="button" onClick={() => setStep(to)} className={`min-w-24 ${mainButton}`}>{t("setup.next")}</button>
+    </div>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--m-bg)]">
-      <div className="relative flex max-h-full w-full max-w-[460px] flex-col overflow-y-auto gap-6 rounded-2xl border border-[var(--m-border)] bg-[var(--m-surface)] px-8 py-9 text-[var(--m-text)] mx-4">
-        {/* Step indicator */}
-        <div className="flex items-center justify-center gap-1.5">
-          {(["welcome", "backend", "search", "layout", "model"] as Step[]).map((s) => (
-            <span
-              key={s}
-              className={`h-[3px] w-6 rounded-full transition-colors ${
-                step === s
-                  ? "bg-[var(--m-accent)]"
-                  : "bg-[var(--m-border)]"
-              }`}
-            />
-          ))}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--m-bg)] p-4">
+      <div className="dialog-in flex max-h-full w-full max-w-[480px] flex-col gap-6 overflow-y-auto rounded-2xl border border-[var(--m-border-subtle)] bg-[var(--m-surface)] p-8 text-[var(--m-text)] shadow-2xl">
+        <div className="flex items-center justify-between">
+          <MarvenLogo size={36} decorative thinking={step === "backend" && !servers} />
+          {/* How far along this is */}
+          <div aria-hidden className="flex gap-1.5">
+            {STEPS.map((s) => (
+              <span key={s} className={`h-1 w-5 rounded-full transition-colors ${step === s ? "bg-[var(--m-accent)]" : "bg-[var(--m-surface-3)]"}`} />
+            ))}
+          </div>
         </div>
 
         {step === "welcome" && (
           <>
-            <div className="text-center">
-              <h1 className="text-[20px] font-semibold">{t("setup.welcomeTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">
-                {t("setup.welcomeBody")}
-              </p>
-            </div>
-            <div className="flex w-full flex-col gap-3">
+            <StepTitle title={t("setup.welcomeTitle")} body={t("setup.welcomeBody")} />
+            <div className="flex flex-col gap-4">
               <input
                 autoFocus
                 type="text"
@@ -167,14 +168,10 @@ export function SetupModal({ onSave }: SetupModalProps) {
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleNameSubmit()}
                 placeholder={t("setup.namePlaceholder")}
-                className="border-b border-[var(--m-border)] bg-transparent pb-2 text-[15px] outline-none placeholder:text-[var(--m-text-faint)] focus:border-[var(--m-accent)] transition-colors"
+                aria-label={t("setup.namePlaceholder")}
+                className={inputClass}
               />
-              <button
-                type="button"
-                onClick={handleNameSubmit}
-                disabled={!name.trim()}
-                className="w-full rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-6 py-2.5 text-[14px] text-[var(--m-accent)] transition-all hover:bg-[var(--m-accent)]/20 disabled:cursor-not-allowed disabled:opacity-30"
-              >
+              <button type="button" onClick={handleNameSubmit} disabled={!name.trim()} className={`min-w-24 self-end ${mainButton}`}>
                 {t("setup.continue")}
               </button>
             </div>
@@ -183,14 +180,9 @@ export function SetupModal({ onSave }: SetupModalProps) {
 
         {step === "backend" && (
           <>
-            <div className="text-center">
-              <h1 className="text-[18px] font-semibold">{t("setup.backendTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">
-                {t("setup.backendBody")}
-              </p>
-            </div>
+            <StepTitle title={t("setup.backendTitle")} body={t("setup.backendBody")} />
 
-            <div className="flex flex-col gap-2 text-[13px]" aria-live="polite">
+            <div className="divide-y divide-[var(--m-border-subtle)]" aria-live="polite">
               {LOCAL_ROWS.map(({ id, address }) => {
                 const found = servers?.find((s) => s.id === id);
                 return (
@@ -205,161 +197,96 @@ export function SetupModal({ onSave }: SetupModalProps) {
             </div>
 
             {servers && !ready && (
-              <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--m-text-muted)]">
+              <div className={noteClass}>
                 <Trans
                   i18nKey={running.length > 0 ? "setup.noModel" : "setup.noBackend"}
                   components={{
-                    link: <a className="text-[var(--m-accent)] hover:underline" href="https://ollama.com" target="_blank" rel="noreferrer" />,
-                    code: <code className="text-[var(--m-accent)]" dir="ltr" />,
+                    link: <a className="text-[var(--m-link)] hover:underline" href="https://ollama.com" target="_blank" rel="noreferrer" />,
+                    code: <code className="font-mono text-caption text-[var(--m-text)]" dir="ltr" />,
                   }}
                 />{" "}
-                <button type="button" onClick={() => setLook((n) => n + 1)} className="text-[var(--m-accent)] underline underline-offset-2">
+                <button type="button" onClick={() => setLook((n) => n + 1)} className="font-medium text-[var(--m-link)] hover:underline">
                   {t("setup.checkAgain")}
                 </button>
               </div>
             )}
 
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleFinish}
-                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
-              >
-                {t("setup.skip")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep("search")}
-                className="flex-1 rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[13px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-              >
-                {t("setup.next")}
-              </button>
-            </div>
+            {next("search")}
           </>
         )}
 
         {step === "search" && (
           <>
-            <div className="text-center">
-              <h1 className="text-[18px] font-semibold">{t("setup.searchTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">{t("setup.searchBody")}</p>
-            </div>
-
+            <StepTitle title={t("setup.searchTitle")} body={t("setup.searchBody")} />
             <SearchEnginePicker />
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleFinish}
-                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
-              >
-                {t("setup.skip")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep("layout")}
-                className="flex-1 rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[13px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-              >
-                {t("setup.next")}
-              </button>
-            </div>
+            {next("layout")}
           </>
         )}
 
         {step === "layout" && (
           <>
-            <div className="text-center">
-              <h1 className="text-[18px] font-semibold">{t("setup.layoutTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">{t("setup.layoutBody")}</p>
-            </div>
-
+            <StepTitle title={t("setup.layoutTitle")} body={t("setup.layoutBody")} />
             <AgentLayoutPicker />
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleFinish}
-                className="flex-1 rounded-xl border border-[var(--m-border)] bg-transparent px-4 py-2 text-[13px] text-[var(--m-text-muted)] hover:bg-[var(--m-surface-2)]"
-              >
-                {t("setup.skip")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep("model")}
-                className="flex-1 rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-4 py-2 text-[13px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-              >
-                {t("setup.next")}
-              </button>
-            </div>
+            {next("model")}
           </>
         )}
 
         {step === "model" && (
           <>
-            <div className="text-center">
-              <h1 className="text-[18px] font-semibold">{t("setup.recommendedTitle")}</h1>
-              <p className="mt-2 text-[13px] text-[var(--m-text-muted)]">
-                {t("setup.recommendedBody")}
-              </p>
-            </div>
+            <StepTitle title={t("setup.recommendedTitle")} body={t("setup.recommendedBody")} />
 
-            <div className="flex flex-col gap-3 text-[12.5px] leading-relaxed text-[var(--m-text-muted)]">
-              {ready && (
-                <Recommendation
-                  Icon={CubeIcon}
-                  title={t("setup.localReady", { app: PROVIDER_LABELS[ready.id] })}
-                  body={t("setup.localReadyBody", { count: ready.models.length })}
-                />
-              )}
-              <Recommendation
-                Icon={CloudIcon}
-                title={t("setup.cloudTitle")}
-                body={
-                  <>
-                    <p className="mb-2">{t("setup.cloudBody")}</p>
-                    <Dropdown
-                      aria-label={t("setup.provider")}
-                      value={keyProvider}
-                      onChange={setKeyProvider}
-                      options={KEY_PROVIDER_IDS.map((p) => ({ value: p, label: KEY_PROVIDERS[p].name, description: t(`setup.about_${p}`) }))}
-                      className="mb-2 w-full"
-                    />
-                    <SetupKeyForm
-                      key={keyProvider}
-                      provider={keyProvider}
-                      canSave={!!settingsBridge()}
-                      saved={savedKeys.includes(keyProvider)}
-                      onSave={(key) => saveKey(keyProvider, key)}
-                    />
-                  </>
-                }
+            {ready && (
+              <Recommendation icon="cube" title={t("setup.localReady", { app: PROVIDER_LABELS[ready.id] })}>
+                <p>{t("setup.localReadyBody", { count: ready.models.length })}</p>
+              </Recommendation>
+            )}
+            <Recommendation icon="cloud" title={t("setup.cloudTitle")}>
+              <p className="mb-3">{t("setup.cloudBody")}</p>
+              <Dropdown
+                aria-label={t("setup.provider")}
+                value={keyProvider}
+                onChange={setKeyProvider}
+                options={KEY_PROVIDER_IDS.map((p) => ({ value: p, label: KEY_PROVIDERS[p].name, description: t(`setup.about_${p}`) }))}
+                className="mb-3 w-full"
               />
+              <SetupKeyForm
+                key={keyProvider}
+                provider={keyProvider}
+                canSave={!!settingsBridge()}
+                saved={savedKeys.includes(keyProvider)}
+                onSave={(key) => saveKey(keyProvider, key)}
+              />
+            </Recommendation>
 
-              <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5" aria-live="polite">
-                {!start ? t("setup.startNone") : (
-                  <>
-                    <strong className="text-[var(--m-text)]">
-                      {t("setup.startWith", { name: start.model ? `${PROVIDER_LABELS[start.provider]} · ${shortModelName(start.model)}` : PROVIDER_LABELS[start.provider] })}
-                    </strong>{" "}
-                    {start.model && ready?.onThisComputer
-                      ? t("setup.staysHere")
-                      : t("setup.goesTo", { name: start.model ? ready?.address : PROVIDER_LABELS[start.provider] })}{" "}
-                    {t("setup.switchLater")}
-                  </>
-                )}
-              </div>
+            <div className={noteClass} aria-live="polite">
+              {!start ? t("setup.startNone") : (
+                <>
+                  <strong className="font-medium text-[var(--m-text)]">
+                    {t("setup.startWith", { name: start.model ? `${PROVIDER_LABELS[start.provider]} · ${shortModelName(start.model)}` : PROVIDER_LABELS[start.provider] })}
+                  </strong>{" "}
+                  {start.model && ready?.onThisComputer
+                    ? t("setup.staysHere")
+                    : t("setup.goesTo", { name: start.model ? ready?.address : PROVIDER_LABELS[start.provider] })}{" "}
+                  {t("setup.switchLater")}
+                </>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="w-full rounded-xl border border-[var(--m-accent)]/30 bg-[var(--m-accent)]/10 px-6 py-2.5 text-[14px] text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20"
-            >
+            <button type="button" onClick={handleFinish} className={`self-end ${mainButton}`}>
               {t("setup.gotIt")}
             </button>
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function StepTitle({ title, body }: { title: string; body: string }) {
+  return (
+    <div>
+      <h1 className="text-page font-semibold">{title}</h1>
+      <p className="mt-1.5 text-row text-[var(--m-text-muted)]">{body}</p>
     </div>
   );
 }
@@ -376,21 +303,17 @@ function BackendRow({
 }) {
   const { t } = useT();
   return (
-    <div className="flex items-center justify-between rounded-lg border border-[var(--m-border-subtle)] bg-[var(--m-surface-2)] px-3 py-2">
-      <div>
-        <div className="font-medium text-[var(--m-text)]">{name}</div>
-        <div className="text-[12px] text-[var(--m-text-faint)]">{hint}</div>
+    <div className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <div className={rowTitle}>{name}</div>
+        <div dir="ltr" className="truncate text-caption text-[var(--m-text-muted)] rtl:text-end">{hint}</div>
       </div>
-      <span
-        className={`inline-flex shrink-0 items-center gap-1.5 text-[12px] ${
-          status === "live" || status === "empty" ? "text-[var(--m-text-muted)]" : "text-[var(--m-text-faint)]"
-        }`}
-      >
+      <span className="inline-flex shrink-0 items-center gap-2 text-ui text-[var(--m-text-muted)]">
         <span
           aria-hidden
-          className={`h-1.5 w-1.5 rounded-full ${
+          className={`h-2 w-2 rounded-full ${
             status === "live"
-              ? "bg-[var(--m-local)]"
+              ? "bg-[var(--m-success)]"
               : status === "checking"
                 ? "animate-pulse bg-[var(--m-text-faint)]"
                 : status === "empty" ? "bg-[var(--m-warn)]"
@@ -403,22 +326,14 @@ function BackendRow({
   );
 }
 
-function Recommendation({
-  Icon,
-  title,
-  body,
-}: {
-  Icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  body: React.ReactNode;
-}) {
+function Recommendation({ icon, title, children }: { icon: IconName; title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-2.5">
-      <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[var(--m-text)]">
-        <Icon className="h-3.5 w-3.5 text-[var(--m-accent)]" />
-        {title}
+    <div className="flex gap-3 text-ui text-[var(--m-text-muted)]">
+      <Icon name={icon} className="mt-0.5 h-[18px] w-[18px]" />
+      <div className="min-w-0 flex-1">
+        <div className="mb-0.5 text-row font-medium text-[var(--m-text)]">{title}</div>
+        {children}
       </div>
-      <div>{body}</div>
     </div>
   );
 }

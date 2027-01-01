@@ -58,8 +58,9 @@ export type BehaviourEvent =
   | { type: "building"; now: number }
   | { type: "build-ended"; now: number }
   | { type: "talking"; now: number }
-  | { type: "succeeded"; now: number }
-  | { type: "failed"; now: number }
+  /** `boxClosed`: it ended after his box was closed, so he is free to go about his day again. */
+  | { type: "succeeded"; now: number; boxClosed?: boolean }
+  | { type: "failed"; now: number; boxClosed?: boolean }
   | { type: "oneshot-done"; now: number; rand?: () => number }
   /**
    * The page must send `drop` on pointerup, pointercancel and
@@ -211,9 +212,9 @@ export function reduce(state: BehaviourState, e: BehaviourEvent): { state: Behav
     case "talking":
       return { state: { ...state, busy: true, resting: false, anim: "talk", lastInteraction: e.now }, effect: {} };
     case "succeeded":
-      return { state: { ...state, anim: "happy", resting: false, lastInteraction: e.now }, effect: stopIfWalking(state) };
+      return { state: { ...state, busy: state.busy && !e.boxClosed, anim: "happy", resting: false, lastInteraction: e.now }, effect: stopIfWalking(state) };
     case "failed":
-      return { state: { ...state, anim: "confused", resting: false, lastInteraction: e.now }, effect: stopIfWalking(state) };
+      return { state: { ...state, busy: state.busy && !e.boxClosed, anim: "confused", resting: false, lastInteraction: e.now }, effect: stopIfWalking(state) };
     case "oneshot-done":
       if (!ONESHOTS.has(state.anim)) return none;
       return { state: { ...state, anim: standing(state), nextIdleAt: livelyPause(e.now, e.rand) }, effect: {} };

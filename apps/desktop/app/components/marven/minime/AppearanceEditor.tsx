@@ -16,7 +16,8 @@ import {
   type Look,
 } from "@/lib/companion/look";
 import { ColorField } from "./ColorField";
-import { Switch, useTr } from "./primitives";
+import { Switch, useTr } from "../settings/primitives";
+import { choiceClass, quietButton } from "../settings/styles";
 
 const POSES = [
   "idle", "walk", "talk", "happy", "look", "listen", "think", "confused", "stretch", "sit", "sleep", "dangle",
@@ -50,7 +51,7 @@ function Preview({ look }: { look: Look }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div
-        className="flex h-[200px] items-center justify-center overflow-hidden rounded-lg border border-[var(--m-border-subtle)]"
+        className="flex h-[200px] items-center justify-center overflow-hidden rounded-lg"
         style={CHECKER}
       >
         <CompanionSprite
@@ -63,7 +64,6 @@ function Preview({ look }: { look: Look }) {
         />
       </div>
       <Dropdown<Pose>
-        size="sm"
         value={pose}
         onChange={setPose}
         aria-label={tr("settings.miniMe.previewPose")}
@@ -76,7 +76,7 @@ function Preview({ look }: { look: Look }) {
 
 function GroupTitle({ children, id }: { children: string; id?: string }) {
   return (
-    <h4 id={id} className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--m-text-faint)]">
+    <h4 id={id} className="text-row font-medium text-[var(--m-text)]">
       {children}
     </h4>
   );
@@ -124,20 +124,12 @@ function ArtStylePicker({ look, onPick }: { look: Look; onPick: (artStyle: ArtSt
               aria-checked={selected}
               tabIndex={selected ? 0 : -1}
               onClick={() => onPick(id)}
-              className={`flex min-w-0 flex-col items-center gap-1.5 rounded-lg border px-1 pb-2 pt-2.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)] ${
-                selected
-                  ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/10"
-                  : "border-[var(--m-border)] hover:border-[var(--m-text-faint)]"
-              }`}
+              className={`flex min-w-0 flex-col items-center gap-1.5 px-1 pb-2 pt-2.5 ${choiceClass(selected)}`}
             >
               <span className="flex h-[96px] items-end justify-center">
                 <SpriteStill look={inStyle(look, id)} scale={3} />
               </span>
-              <span
-                className={`truncate text-[12px] ${selected ? "text-[var(--m-accent)]" : "text-[var(--m-text-muted)]"}`}
-              >
-                {tr(`settings.miniMe.artStyles.${id}`)}
-              </span>
+              <span className="max-w-full truncate text-ui text-[var(--m-text)]">{tr(`settings.miniMe.artStyles.${id}`)}</span>
             </button>
           );
         })}
@@ -162,13 +154,9 @@ export function AppearanceEditor({ look, onChange }: { look: Look; onChange: (ne
     <ColorField label={label} value={look[key]} presets={COLOR_PRESETS[key]} onChange={(c) => set({ [key]: c })} />
   );
 
-  const chip = "rounded-md border px-2.5 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)]";
-  const actionBtn =
-    "rounded-md border border-[var(--m-border)] bg-[var(--m-surface-2)] px-3 py-1.5 text-[12px] text-[var(--m-text)] outline-none transition-colors hover:border-[var(--m-text-faint)] focus-visible:ring-2 focus-visible:ring-[var(--m-accent-soft)]";
-
   return (
-    <div className="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
-      <div className="md:sticky md:top-0 md:self-start">
+    <div className="grid gap-6 @lg:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="@lg:sticky @lg:top-4 @lg:self-start">
         <Preview look={look} />
       </div>
 
@@ -178,7 +166,7 @@ export function AppearanceEditor({ look, onChange }: { look: Look; onChange: (ne
         <div className="space-y-3 border-t border-[var(--m-border-subtle)] pt-4">
           <GroupTitle>{tr("settings.miniMe.groupHead")}</GroupTitle>
           <div className="flex items-start justify-between gap-3">
-            <span id={`${glassesId}-hair`} className="w-20 shrink-0 pt-1 text-[12px] text-[var(--m-text-muted)]">
+            <span id={`${glassesId}-hair`} className="w-20 shrink-0 pt-1.5 text-ui text-[var(--m-text-muted)]">
               {tr("settings.miniMe.hairStyle")}
             </span>
             <div role="group" aria-labelledby={`${glassesId}-hair`} className="flex flex-1 flex-wrap gap-1.5">
@@ -190,11 +178,7 @@ export function AppearanceEditor({ look, onChange }: { look: Look; onChange: (ne
                     type="button"
                     aria-pressed={selected}
                     onClick={() => set({ hairStyle: style })}
-                    className={`${chip} ${
-                      selected
-                        ? "border-[var(--m-accent)]/60 bg-[var(--m-accent)]/10 text-[var(--m-accent)]"
-                        : "border-[var(--m-border)] text-[var(--m-text-muted)] hover:border-[var(--m-text-faint)] hover:text-[var(--m-text)]"
-                    }`}
+                    className={`px-2.5 py-1 text-ui text-[var(--m-text)] ${choiceClass(selected)}`}
                   >
                     {hairStyleLabel(style)}
                   </button>
@@ -217,21 +201,21 @@ export function AppearanceEditor({ look, onChange }: { look: Look; onChange: (ne
         <div className="space-y-3 border-t border-[var(--m-border-subtle)] pt-4">
           <GroupTitle>{tr("settings.miniMe.groupExtras")}</GroupTitle>
           <div className="flex items-center justify-between gap-3">
-            <span id={glassesId} className="text-[12px] text-[var(--m-text-muted)]">{tr("settings.miniMe.glasses")}</span>
+            <span id={glassesId} className="text-ui text-[var(--m-text-muted)]">{tr("settings.miniMe.glasses")}</span>
             <Switch labelledBy={glassesId} checked={look.glasses} onChange={(glasses) => set({ glasses })} />
           </div>
           {look.glasses && field("glassesColor")}
           <div className="flex items-center justify-between gap-3">
-            <span id={beardId} className="text-[12px] text-[var(--m-text-muted)]">{tr("settings.miniMe.beard")}</span>
+            <span id={beardId} className="text-ui text-[var(--m-text-muted)]">{tr("settings.miniMe.beard")}</span>
             <Switch labelledBy={beardId} checked={look.beard} onChange={(beard) => set({ beard })} />
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2 border-t border-[var(--m-border-subtle)] pt-4">
-          <button type="button" className={actionBtn} onClick={() => onChange(randomLook())}>
+          <button type="button" className={quietButton} onClick={() => onChange(randomLook())}>
             {tr("settings.miniMe.randomise")}
           </button>
-          <button type="button" className={actionBtn} onClick={() => onChange({ ...DEFAULT_LOOK })}>
+          <button type="button" className={quietButton} onClick={() => onChange({ ...DEFAULT_LOOK })}>
             {tr("settings.miniMe.reset")}
           </button>
         </div>
