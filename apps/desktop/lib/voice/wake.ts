@@ -53,9 +53,9 @@ const SENTENCE = String.raw`(?:^|[.!?؟…\n])[\s"“«]*`;
 
 /** `name` called on its own. */
 const called = (name: string) => new RegExp(`${SENTENCE}${LEAD}${name}${AFTER}${CALLED}`, "iu");
-/** "What time is it, Marven?": a question or request with the name after it. */
+/** "What time is it, Marven?": a question or request with the name after it, also heard as "What time is it? Marven." */
 const calledLast = (name: string) =>
-  new RegExp(`(?:^|[.!?؟…\\n])\\s*(${LEAD}(?:${REQUEST})${AFTER}[^.!?؟…\\n]*?)[,،]\\s*${name}\\s*([.!?؟…]*)\\s*$`, "iu");
+  new RegExp(`(?:^|[.!?؟…\\n])\\s*(${LEAD}(?:${REQUEST})${AFTER}[^.,،!?؟…\\n]*(?:[,،][^.,،!?؟…\\n]+)*)([,،.!?؟…])\\s*${name}\\s*([.!?؟…]?)\\s*$`, "iu");
 
 interface Word {
   custom: string | false;
@@ -117,6 +117,10 @@ export function findWake(text: string, ownWords: string[] = []): WakeMatch | nul
   const strong = afterStrong(text, words);
   if (strong) return { ...strong, command: withoutName(strong.command, words) };
 
+  for (const { last, custom } of words) {
+    const m = last?.exec(text);
+    if (m) return { command: `${m[1].trim()}${/[,،]/.test(m[2]) ? m[3] : m[2]}`, custom };
+  }
   // The first call, so what follows it stays whole.
   let first: { at: number; end: number; custom: string | false } | null = null;
   for (const { alone, custom } of words) {
@@ -126,10 +130,6 @@ export function findWake(text: string, ownWords: string[] = []): WakeMatch | nul
   if (first) {
     const command = withoutName(tidy(text.slice(first.end)), words);
     return { command, custom: first.custom };
-  }
-  for (const { last, custom } of words) {
-    const m = last?.exec(text);
-    if (m) return { command: `${m[1].trim()}${m[2]}`, custom };
   }
   return null;
 }

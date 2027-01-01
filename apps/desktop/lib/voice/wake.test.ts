@@ -114,7 +114,7 @@ describe("findWake in Arabic", () => {
 
   it("is called in the ways people do", () => {
     for (const [text, command] of [
-      ["What time is it, Marven?", "What time is it?"], ["Open YouTube, Marven.", "Open YouTube."], ["What's on, Jarvis?", "What's on?"],
+      ["What time is it, Marven?", "What time is it?"], ["Open YouTube, Marven.", "Open YouTube."], ["What's on, Jarvis?", "What's on?"], ["What is the capital of France? Jarvis.", "What is the capital of France?"], ["We are late. Open my calendar, please, Marven.", "Open my calendar, please."],
       ["Good morning, Marvin. What's the weather?", "What's the weather?"], ["Well, Marven, what time is it", "what time is it"], ["Hey there Marven, what time is it", "what time is it"],
       ["Marven is the door locked?", "is the door locked?"], ["Marven, lights off", "lights off"], ["Marven!", ""], ["Jarvis play some jazz", "play some jazz"], ["Jarvis set a timer for ten minutes", "set a timer for ten minutes"],
       ["Hey. Marven. Mute", "Mute"],
