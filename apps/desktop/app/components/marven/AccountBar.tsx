@@ -40,8 +40,8 @@ function openExternal(url: string) {
 
 /**
  * Sidebar footer: a flat row with your picture and name, which opens a short
- * menu (Profile, Settings, Language, help, with the release notes, privacy
- * policy and source links underneath), and a gear that opens Settings directly.
+ * menu (Settings, Language, help, with the release notes, privacy policy and
+ * source links underneath), and a gear that opens Settings directly.
  * A line in the menu follows an update while it downloads; a dot on the picture
  * and that line say when it is ready.
  */
@@ -74,12 +74,12 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
     };
   }, [open]);
 
-  function openPage(page: "profile" | "about") {
+  function openAbout() {
     setOpen(false);
     // Open Settings the usual way (a window in chat mode, a tab in agent mode),
     // then ask for the page: Settings picks the request up as it opens.
     onOpenSettings();
-    openSettingsPage({ page });
+    openSettingsPage({ page: "about" });
   }
 
   function openLink(url: string) {
@@ -96,7 +96,7 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
           className={`absolute bottom-full start-2 end-2 z-50 mb-1 ${menuClass}`}
         >
           {(update.type === "available" || update.type === "progress") && (
-            <button type="button" role="menuitem" onClick={() => openPage("about")} className={menuItem}>
+            <button type="button" role="menuitem" onClick={openAbout} className={menuItem}>
               <Icon name="download-simple" className={menuIcon} />
               <span className="min-w-0">
                 <span className="block">{t("settings.about.downloading", { version: update.version })}</span>
@@ -109,20 +109,11 @@ export function AccountBar({ userName, userAvatar, appVersion, onOpenSettings }:
             </button>
           )}
           {updateReady && (
-            <button type="button" role="menuitem" onClick={() => openPage("about")} className={`${menuItem} font-medium`}>
+            <button type="button" role="menuitem" onClick={openAbout} className={`${menuItem} font-medium`}>
               <Icon name="download-simple" className="text-[var(--m-accent)]" />
               {t("account.updateTo", { version: update.version })}
             </button>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => openPage("profile")}
-            className={menuItem}
-          >
-            <Icon name="user" className={menuIcon} />
-            {t("account.profile")}
-          </button>
           <button
             type="button"
             role="menuitem"

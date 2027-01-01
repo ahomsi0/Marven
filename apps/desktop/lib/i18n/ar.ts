@@ -134,7 +134,6 @@ const ar: Shape<typeof en> = {
     releaseNotes: "ملاحظات الإصدار",
     privacyPolicy: "سياسة الخصوصية",
     sourceCode: "الشيفرة المصدرية",
-    profile: "الملف الشخصي",
     menu: "قائمة الحساب",
     updateTo: "التحديث إلى الإصدار {{version}}",
     updateReady: "يوجد تحديث جاهز",
