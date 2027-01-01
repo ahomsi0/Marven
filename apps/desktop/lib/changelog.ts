@@ -12,6 +12,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.36.0",
+    items: [
+      { tag: "new", label: "A new look everywhere: calmer colours, clearer text, new icons and a flat logo" },
+      { tag: "new", label: "Copy, Edit, Try again and Read aloud sit in a row below each message" },
+      { tag: "new", label: "An empty chat opens on a start screen with ways to begin" },
+      { tag: "new", label: "Mini Me's box shows waiting agents, quick jobs and timers, and timers survive a restart" },
+      { tag: "fix", label: "Opening another agent chat asks before stopping an agent that is working" },
+      { tag: "fix", label: "You can undo an edit to an agent message" },
+    ],
+  },
+  {
     version: "2.35.1",
     items: [
       { tag: "fix", label: "The Marven logo in Settings is no longer squashed" },
