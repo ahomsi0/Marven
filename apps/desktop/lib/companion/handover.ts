@@ -70,7 +70,7 @@ export interface Taken {
   folder?: string;
   /** The last message taken, by chat id or project folder. */
   last: Record<string, string>;
-  /** The conversation a chat went into, by chat id. */
+  /** The conversation it went into, by the same. */
   into: Record<string, string>;
 }
 
@@ -91,6 +91,10 @@ export function saveTaken(storage: Pick<Storage, "setItem">, taken: Taken): void
     /* quota errors are non-fatal */
   }
 }
+
+/** Which message of these was the last one taken, if any. */
+export const lastTaken = (messages: { id: string }[], taken: Taken): string | undefined =>
+  Object.values(taken.last).find((id) => messages.some((m) => m.id === id));
 
 /** The messages after the last one taken: all of them if that one is no longer there. */
 export function notTaken<T extends { id: string }>(messages: T[], last: string | undefined): T[] {

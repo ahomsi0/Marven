@@ -2,7 +2,7 @@ import { useEffect, useRef, type MutableRefObject } from "react";
 import type { AgentMessage, Conversation, ConversationFolder } from "@/types";
 import { hydrateAgentSessions, loadAgentSessionsFile, saveAgentSessionsFile, upsertPersistedSession } from "@/lib/agentSession";
 import {
-  HANDOVER_KEYS, answered, chatIdOf, loadChats, loadTaken, notTaken, saveTaken, type Taken,
+  HANDOVER_KEYS, answered, chatIdOf, lastTaken, loadChats, loadTaken, notTaken, saveTaken, type Taken,
 } from "@/lib/companion/handover";
 import { readThreads, type ThreadMessage } from "@/lib/companion/project";
 import { sameRoot } from "@/lib/editorBuffers";
@@ -13,6 +13,8 @@ import { createMessage, type Setter } from "./chatHelpers";
 import type { useAgentSessionCache } from "./useAgentSessions";
 
 type FromMiniMe = ThreadMessage & { at?: number };
+/** Longer than a deleted conversation can be brought back with Undo. */
+const UNDO_MS = 30_000;
 
 interface MiniMeThreadsArgs {
   /** Conversations have been read, so what is missing really is missing. */
@@ -51,23 +53,49 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
 
   /** His folder in the sidebar, made once: if the user deletes it, new ones go without. */
   function folderId(taken: Taken): string | null {
-    if (!taken.folder) {
-      const folder = createConversationFolder(i18n.t("sidebar.miniMe"));
-      taken.folder = folder.id;
-      foldersRef.current = [...foldersRef.current, folder];
-      saveConversationFolders(foldersRef.current);
-      setFolders((prev) => [...prev, folder]);
+    const his = foldersRef.current.find((f) => f.id === taken.folder) ?? foldersRef.current.find((f) => f.origin === "mini-me");
+    if (his) return his.id;
+    if (taken.folder) return null;
+    const folder: ConversationFolder = { ...createConversationFolder(i18n.t("sidebar.miniMe")), origin: "mini-me" };
+    taken.folder = folder.id;
+    foldersRef.current = [...foldersRef.current, folder];
+    saveConversationFolders(foldersRef.current);
+    setFolders((prev) => [...prev, folder]);
+    return folder.id;
+  }
+
+  const missingSinceRef = useRef(new Map<string, number>());
+  const recheckRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(recheckRef.current), []);
+  /** Its conversation was deleted, maybe just now: with Undo it comes back, and a second one would split it. */
+  function mayComeBack(key: string, taken: Taken): boolean {
+    const since = missingSinceRef.current;
+    const id = taken.into[key];
+    if (!id || conversationsRef.current.some((c) => c.id === id)) {
+      since.delete(key);
+      return false;
     }
-    return foldersRef.current.some((f) => f.id === taken.folder) ? taken.folder : null;
+    if (!since.has(key)) {
+      since.set(key, Date.now());
+      clearTimeout(recheckRef.current);
+      recheckRef.current = setTimeout(() => checkRef.current(), UNDO_MS + 100);
+    }
+    return Date.now() - since.get(key)! < UNDO_MS;
   }
 
   /** `opened`: the user opened it, so from now on it counts as theirs. */
   const touched = (c: Conversation, opened: boolean): Conversation =>
     ({ ...c, updatedAt: new Date().toISOString(), ...(opened ? { origin: undefined } : {}) });
 
+  // Both take the whole thread or chat. A conversation that is there gets only
+  // what hasn't been taken before, so nothing the user removed or asked again
+  // returns; so does a new one, unless the user opens it and expects everything.
+
   /** Adds a project's messages to the agent conversation on its folder, or to a new one. Null: not now. */
-  function takeSite(root: string, incoming: ThreadMessage[], taken: Taken, opened = false): string | null {
-    const existing = conversationsRef.current.findLast((c) => c.mode === "agent" && sameRoot(c.workspaceRoot, root));
+  function takeSite(root: string, all: ThreadMessage[], taken: Taken, opened = false): string | null {
+    const onIt = conversationsRef.current.filter((c) => c.mode === "agent" && sameRoot(c.workspaceRoot, root));
+    const existing = onIt.findLast((c) => agentMessagesByConvRef.current.get(c.id)?.some((m) => all.some((a) => a.id === m.id))) ?? onIt.at(-1);
+    const incoming = opened && !existing ? all : notTaken(all, lastTaken(all, taken));
     const loaded = !!existing && lastAgentConvIdRef.current === existing.id;
     if (loaded && agentRunningRef.current) return null;
     const have = existing ? agentMessagesByConvRef.current.get(existing.id) ?? [] : [];
@@ -100,8 +128,9 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
   }
 
   /** Adds messages to the chat they belong to, or to a new one. Null: not now. */
-  function takeChat(chatId: string, incoming: FromMiniMe[], taken: Taken, opened = false): string | null {
+  function takeChat(chatId: string, all: FromMiniMe[], taken: Taken, opened = false): string | null {
     const existing = conversationsRef.current.find((c) => c.id === taken.into[chatId]);
+    const incoming = opened && !existing ? all : notTaken(all, lastTaken(all, taken));
     if (existing && loadingRef.current.has(existing.id)) return opened ? existing.id : null;
     const add = (c: Conversation): Conversation => ({
       ...c,
@@ -142,14 +171,17 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
     const taken = loadTaken(localStorage);
     due.forEach(([root, { messages }], i) => {
       const all = finished(messages);
-      const fresh = notTaken(all, taken.last[root]);
       // A folder that is gone has nothing to open.
-      if (folders[i] && fresh.length && takeSite(folders[i], fresh, taken)) taken.last[root] = all[all.length - 1].id;
+      if (!folders[i] || !notTaken(all, taken.last[root]).length || mayComeBack(root, taken)) return;
+      const convId = takeSite(folders[i], all, taken);
+      if (!convId) return;
+      taken.last[root] = all[all.length - 1].id;
+      taken.into[root] = convId;
     });
     const chats = loadChats(localStorage);
     for (const { id, messages } of chats) {
-      const fresh = notTaken(messages, taken.last[id]);
-      if (fresh.length && takeChat(id, fresh, taken)) taken.last[id] = messages[messages.length - 1].id;
+      if (!notTaken(messages, taken.last[id]).length || mayComeBack(id, taken)) continue;
+      if (takeChat(id, messages, taken)) taken.last[id] = messages[messages.length - 1].id;
     }
     const known = new Set([...Object.keys(readThreads(localStorage)), ...chats.map((c) => c.id)]);
     const only = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).filter(([key]) => known.has(key)));
@@ -170,6 +202,9 @@ export function useMiniMeThreads(args: MiniMeThreadsArgs) {
       return takeAllRef.current();
     }).catch((err) => console.warn("[Marven] Mini Me's conversations could not be read:", err));
   };
+
+  const checkRef = useRef(check);
+  checkRef.current = check;
 
   // At launch, and again once an agent or a reply that was in the way has finished.
   useEffect(() => {

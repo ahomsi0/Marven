@@ -125,8 +125,9 @@ export function useCompanionBrain(options: Options) {
 
   useEffect(() => {
     historyRef.current = loadHistory(localStorage);
-    // What was said before his chats were kept for Marven: one chat, once.
-    if (localStorage.getItem(CHATS_KEY) === null && historyRef.current.length > 0) {
+    // What was said before his chats were kept for Marven: one chat, once (an
+    // empty one still says that this was done).
+    if (localStorage.getItem(CHATS_KEY) === null) {
       const id = newChatId(0);
       const at = Date.now();
       saveChat(localStorage, { id, messages: historyRef.current.map(({ role, content }, i) => ({ id: chatMessageId(id, i + 1), role, content, at })) });

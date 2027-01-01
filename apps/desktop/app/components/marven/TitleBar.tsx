@@ -20,6 +20,15 @@ export function TitleBar({ sidebar }: { sidebar?: { open: boolean; toggle: () =>
     setPlatform(el ? el.platform ?? "" : "browser");
   }, []);
 
+  // macOS keeps its window buttons the same size when the page is zoomed out.
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    const read = () => setZoom(Math.min(1, window.outerWidth / window.innerWidth || 1));
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+
   const isElectron = platform !== null && platform !== "browser";
   // Only macOS draws its own buttons on a window without a frame.
   const drawsButtons = isElectron && platform !== "darwin";
@@ -35,12 +44,12 @@ export function TitleBar({ sidebar }: { sidebar?: { open: boolean; toggle: () =>
       className="relative flex h-9 w-full shrink-0 items-center"
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
     >
-      {/* Beside the window buttons, clear of them: macOS has them at the left,
-          Windows and Linux at the right. */}
+      {/* Beside the window buttons, clear of them: macOS has them at the left (at
+          the right when the Mac itself is in Arabic), Windows and Linux at the right. */}
       {sidebar && platform !== null && (
         <div
-          className={`absolute z-10 flex ${platform === "darwin" ? "start-20 rtl:start-2" : drawsButtons ? "start-2 rtl:start-36" : "start-2"}`}
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+          className={`absolute z-10 flex ${platform === "darwin" ? "" : drawsButtons ? "start-2 rtl:start-36" : "start-2"}`}
+          style={{ WebkitAppRegion: "no-drag", ...(platform === "darwin" ? { insetInlineStart: 80 / zoom } : {}) } as React.CSSProperties}
         >
           <IconButton
             icon="sidebar-simple"

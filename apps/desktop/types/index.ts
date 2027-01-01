@@ -182,6 +182,7 @@ export interface Conversation {
 export interface ConversationFolder {
   id: string;
   name: string;
+  origin?: "mini-me"; // made for what comes over from Mini Me
   createdAt: string;
 }
 

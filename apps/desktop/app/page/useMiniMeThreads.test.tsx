@@ -46,6 +46,9 @@ const talk = async (id: string, ...said: string[]) => {
   saveChat(localStorage, { id, messages: said.map((content, i) => ({ id: chatMessageId(id, i + 1), role: i % 2 ? "assistant" : "user", content, at: 1_000 + i })) });
   await told(CHATS_KEY);
 };
+const said = (id: string, ...texts: string[]) =>
+  texts.map((content, i) => ({ id: chatMessageId(id, i + 1), role: i % 2 ? "assistant" as const : "user" as const, content }));
+const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const remove = (id: string) => act(async () => setList((l) => l.filter((c) => c.id !== id)));
 const texts = (messages: { content: string }[] = []) => messages.map((m) => m.content);
 
@@ -62,6 +65,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it("puts a finished site in Agents, in his folder, and saves its thread", async () => {
@@ -141,13 +145,67 @@ it("doesn't bring back what was deleted, only what he says after that", async ()
   await show();
   await talk("minime-chat-a", "One", "1");
   await build(["user", "Build"], ["assistant", "Done"]);
+  vi.useFakeTimers();
   for (const { id } of list) { threads.delete(id); await remove(id); }
   await told(CHATS_KEY);
+  await later(60_000);
   expect(list).toEqual([]);
   await talk("minime-chat-a", "One", "1", "Two", "2");
   await build(["user", "Make it red"], ["assistant", "Now red"]);
-  expect(texts(list[0].messages)).toEqual(["Two", "2"]);
-  expect(texts(threads.get(list[1].id))).toEqual(["Make it red", "Now red"]);
+  expect(list).toEqual([]);
+  await later(31_000);
+  const [site, chat] = list;
+  expect(texts(chat.messages)).toEqual(["Two", "2"]);
+  expect(texts(threads.get(site.id))).toEqual(["Make it red", "Now red"]);
+
+  // Opening them doesn't put the deleted part after the new one either.
+  await act(async () => {
+    expect(api.openChat(said("minime-chat-a", "One", "1", "Two", "2"))).toBe(chat.id);
+    expect(api.openSite(ROOT, loadThread(localStorage, ROOT))).toBe(site.id);
+  });
+  expect(texts(list[1].messages)).toEqual(["Two", "2"]);
+  expect(texts(threads.get(site.id))).toEqual(["Make it red", "Now red"]);
+});
+
+it("goes on in the one Undo brings back", async () => {
+  await show();
+  await talk("minime-chat-a", "One", "1");
+  const [chat] = list;
+  vi.useFakeTimers();
+  await remove(chat.id);
+  await talk("minime-chat-a", "One", "1", "Two", "2");
+  await later(5_000);
+  await act(async () => setList(() => [chat]));
+  await later(31_000);
+  expect(list.map((c) => texts(c.messages))).toEqual([["One", "1", "Two", "2"]]);
+});
+
+it("leaves an answer the user asked for again as it is", async () => {
+  await show();
+  await talk("minime-chat-a", "One", "1");
+  const [chat] = list;
+  await act(async () => setList(() => [{ ...chat, messages: chat.messages.map((m) => ({ ...m, id: `new-${m.id}` })) }]));
+  await act(async () => void api.openChat(said("minime-chat-a", "One", "1")));
+  expect(list[0].messages).toHaveLength(2);
+});
+
+it("keeps to the agent a site is in when there is a newer one on its folder", async () => {
+  await show();
+  await build(["user", "Build"], ["assistant", "Done"]);
+  const [site] = list;
+  await act(async () => setList((l) => [...l, { ...site, id: "newer", origin: undefined }]));
+  await build(["user", "Make it red"], ["assistant", "Now red"]);
+  await act(async () => expect(api.openSite(ROOT, loadThread(localStorage, ROOT))).toBe(site.id));
+  expect(threads.get(site.id)).toHaveLength(4);
+  expect(threads.has("newer")).toBe(false);
+});
+
+it("uses his folder from a restored backup", async () => {
+  await show();
+  await act(async () => setFolderList([{ id: "restored", name: "Mini Me", origin: "mini-me", createdAt: "" }]));
+  await talk("minime-chat-a", "One", "1");
+  expect(folders).toHaveLength(1);
+  expect(list[0].folderId).toBe("restored");
 });
 
 it("goes without a folder once the user has deleted his", async () => {
@@ -164,9 +222,8 @@ it("opens the one already there when asked to, which makes it the user's", async
   await talk("minime-chat-a", "One", "1");
   await build(["user", "Build"], ["assistant", "Done"]);
   const [chat, site] = list;
-  const said = chat.messages.map(({ id, role, content }) => ({ id, role, content })) as never;
   await act(async () => {
-    expect(api.openChat(said)).toBe(chat.id);
+    expect(api.openChat(said("minime-chat-a", "One", "1"))).toBe(chat.id);
     expect(api.openSite(ROOT, loadThread(localStorage, ROOT))).toBe(site.id);
   });
   expect(list).toHaveLength(2);
@@ -176,8 +233,7 @@ it("opens the one already there when asked to, which makes it the user's", async
 
 it("opens one that isn't there yet, without a second copy when it arrives", async () => {
   await show();
-  const said = [{ id: "minime-chat-a-1", role: "user" as const, content: "One" }, { id: "minime-chat-a-2", role: "assistant" as const, content: "1" }];
-  await act(async () => void api.openChat(said));
+  await act(async () => void api.openChat(said("minime-chat-a", "One", "1")));
   await talk("minime-chat-a", "One", "1");
   expect(list.map((c) => texts(c.messages))).toEqual([["One", "1"]]);
 });

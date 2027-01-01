@@ -162,7 +162,7 @@ describe("answers", () => {
     await ask("set a timer for 5 minutes");
     await click("Close");
     await pressHim();
-    expect(loadChats(localStorage)).toEqual([]);
+    expect(loadChats(localStorage).flatMap((c) => c.messages)).toEqual([]);
 
     await ask("set a timer for 6 minutes");
     for (const [question, answer] of [["Is the moon far?", "Yes."], ["How far?", "384,400 km"]]) {
@@ -191,6 +191,16 @@ describe("answers", () => {
     root = createRoot(box);
     await mount();
     expect(loadChats(localStorage).map((c) => c.messages.map((m) => m.content))).toEqual([["Old", "Answer"]]);
+  });
+
+  it("don't include timers from before a restart", async () => {
+    await mount();
+    await pressHim();
+    await ask("set a timer for 5 minutes");
+    act(() => root.unmount());
+    root = createRoot(box);
+    await mount();
+    expect(loadChats(localStorage).flatMap((c) => c.messages)).toEqual([]);
   });
 
   it("keep their buttons in the scrolling part when the box is short", async () => {
