@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setMicrophone } from "@/lib/voice/microphone";
+import type { MicTestEvent } from "@/lib/voice/micTest";
+
+let heard = "";
+vi.mock("@/lib/localStt", async (original) => ({
+  ...(await original<typeof import("@/lib/localStt")>()),
+  blobToFloat32Mono16k: async () => new Float32Array(1),
+  transcribeLocal: async () => ({ text: heard, engine: "test" }),
+}));
+const { useVoice } = await import("./useVoice");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** A quiet room. */
+const ROOM = 0.001;
+// A microphone whose loudness the test sets.
+let level = ROOM;
+let devices: { kind: string; deviceId: string; label: string }[];
+let opened: { id: string; stopped: boolean; end: () => void }[];
+let deviceChange: () => void;
+const getUserMedia = vi.fn();
+
+function open(id: string) {
+  let onEnded = () => {};
+  const mic = { id, stopped: false, end: () => onEnded() };
+  opened.push(mic);
+  const track = { stop: () => { mic.stopped = true; }, addEventListener: (_: string, fn: () => void) => { onEnded = fn; } };
+  return { getTracks: () => [track], getAudioTracks: () => [track] };
+}
+class FakeRecorder {
+  static isTypeSupported = () => true;
+  state = "recording";
+  mimeType = "audio/webm";
+  ondataavailable: (e: { data: Blob }) => void = () => {};
+  onstop: () => void = () => {};
+  start() {}
+  stop() {
+    this.state = "inactive";
+    this.ondataavailable({ data: new Blob([new Uint8Array(4096)]) });
+    this.onstop();
+  }
+}
+class FakeContext {
+  sampleRate = 48000;
+  destination = {};
+  createMediaStreamSource = () => ({ connect() {} });
+  createAnalyser = () => ({ fftSize: 0, getFloatTimeDomainData: (b: Float32Array) => b.fill(level) });
+  close = async () => {};
+}
+
+let voice: ReturnType<typeof useVoice>;
+const onCommand = vi.fn();
+const onWake = vi.fn();
+let root: Root;
+let events: MicTestEvent[];
+const seen = () => events.map((e) => e.type).filter((t) => t !== "level");
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const live = () => opened.filter((m) => !m.stopped).map((m) => m.id);
+
+/** Say something: a second of sound, then a pause. */
+async function say(text: string) {
+  heard = text;
+  await wait(200);
+  level = 0.2;
+  await wait(1000);
+  level = ROOM;
+  await wait(3000);
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  onCommand.mockClear();
+  onWake.mockClear();
+  level = ROOM;
+  opened = [];
+  events = [];
+  devices = [{ kind: "audioinput", deviceId: "a", label: "Built-in" }, { kind: "audioinput", deviceId: "b", label: "USB" }];
+  getUserMedia.mockReset().mockImplementation(async (c: { audio: true | { deviceId: { exact: string } } }) =>
+    open(c.audio === true ? "system" : c.audio.deviceId.exact));
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia,
+      enumerateDevices: async () => devices,
+      addEventListener: (_: string, fn: () => void) => { deviceChange = fn; },
+      removeEventListener() {},
+    },
+  });
+  vi.stubGlobal("MediaRecorder", FakeRecorder);
+  vi.stubGlobal("AudioContext", FakeContext);
+  root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(() => {
+    voice = useVoice(onCommand, onWake);
+    return null;
+  })));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const test = () => act(async () => voice.startMicTest((e) => events.push(e)));
+
+it("tells a test what it hears, without doing it", async () => {
+  await test();
+  await say("The weather is nice");
+  await say("Hey Marven, open the door");
+  expect(seen()).toEqual(["working", "heard", "working", "heard"]);
+  expect(events.filter((e) => e.type === "heard")).toEqual([
+    { type: "heard", text: "The weather is nice", wake: false },
+    { type: "heard", text: "Hey Marven, open the door", wake: true },
+  ]);
+  expect(events).toContainEqual({ type: "level", level: expect.closeTo(0.2), voiced: true });
+  expect(onCommand).not.toHaveBeenCalled();
+  expect(onWake).not.toHaveBeenCalled();
+  act(() => voice.stopMicTest());
+  expect(live()).toEqual([]);
+  expect(voice.voiceState).toBe("idle");
+});
+
+it("goes back to listening after a test when it was", async () => {
+  await act(async () => voice.toggleWakeWord());
+  await test();
+  await act(async () => voice.stopMicTest());
+  expect(live()).toEqual(["system"]);
+  await say("Hey Marven, open the door");
+  await wait(4000);
+  expect(onCommand).toHaveBeenCalledWith("open the door");
+});
+
+it("ends a test when the user talks to Marven", async () => {
+  await test();
+  await act(async () => voice.startManualListen());
+  expect(seen()).toEqual(["stopped"]);
+  expect(live()).toHaveLength(1);
+  expect(voice.voiceState).toBe("command-listening");
+});
+
+it("only tells the test when the microphone can't be opened and the wake word is off", async () => {
+  getUserMedia.mockRejectedValue(Object.assign(new Error("no"), { name: "NotAllowedError" }));
+  await test();
+  expect(events).toEqual([{ type: "problem", problem: "denied", message: "no" }]);
+  expect(voice.voiceError).toBeNull();
+  expect(voice.micDenied).toBe(false);
+});
+
+it("moves to the microphone that is chosen, and back while it is unplugged", async () => {
+  await act(async () => voice.toggleWakeWord());
+  expect(live()).toEqual(["system"]);
+  act(() => setMicrophone({ id: "b", label: "USB" }));
+  await wait(500);
+  expect(live()).toEqual(["b"]);
+
+  // Unplugged: its track ends, and the list changes.
+  const usb = devices.pop()!;
+  act(() => opened.at(-1)!.end());
+  expect(voice.voiceError).toMatch(/disconnected/);
+  act(() => deviceChange());
+  await wait(500);
+  expect(live()).toEqual(["system"]);
+  expect(voice.voiceError).toBeNull();
+
+  devices.push(usb);
+  act(() => deviceChange());
+  await wait(500);
+  expect(live()).toEqual(["b"]);
+});
+
+it("waits with moving while a command is being spoken", async () => {
+  await act(async () => voice.toggleWakeWord());
+  await say("Hey Marven");
+  expect(voice.voiceState).toBe("command-listening");
+  act(() => setMicrophone({ id: "b", label: "USB" }));
+  level = 0.2;
+  await wait(1000);
+  expect(live()).toEqual(["system"]);
+  await say("open the door");
+  await wait(3000);
+  expect(onCommand).toHaveBeenCalledWith("open the door");
+  expect(live()).toEqual(["b"]);
+});
+
+it("doesn't start the wake listener over a command that is being spoken", async () => {
+  await act(async () => voice.toggleWakeWord());
+  act(() => voice.pauseVoiceCapture());
+  await act(async () => voice.startManualListen());
+  await act(async () => voice.resumeWakeWord());
+  expect(live()).toHaveLength(1);
+  expect(voice.voiceState).toBe("command-listening");
+});

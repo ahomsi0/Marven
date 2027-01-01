@@ -762,7 +762,24 @@ notch.registerIpc(ipcMain);
 ipc.on('notch:update', (event, status) => {
   if (!fromMainFrame(event)) return;
   notch.update(status);
-  if (companion) companion.setOtherSpeaking(!!(status && status.speaking));
+});
+// Settings is testing the microphone: Mini Me, who would hear "Hey Marven" too, waits.
+ipc.on('voice:testing-microphone', (event, on) => {
+  if (fromMainFrame(event) && companion) companion.setMainUsesMic(on);
+});
+// Why the microphone stays silent, and where to change that. 'unknown' where the system doesn't say.
+ipc.handle('voice:microphone-access', () =>
+  process.platform === 'linux' ? 'unknown' : systemPreferences.getMediaAccessStatus('microphone'));
+const MIC_SETTINGS = {
+  win32: { privacy: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound' },
+  darwin: {
+    privacy: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+    sound: 'x-apple.systempreferences:com.apple.preference.sound?input',
+  },
+}[process.platform];
+ipc.handle('voice:open-microphone-settings', async (_event, page) => {
+  const url = MIC_SETTINGS && MIC_SETTINGS[page === 'sound' ? 'sound' : 'privacy'];
+  if (url) await shell.openExternal(url);
 });
 // The agent is waiting for an answer: Mini Me's box says so, and its Review button shows the conversation.
 ipc.on('companion-agent-waiting', (event, waiting) => {
@@ -911,6 +928,8 @@ function createWindow() {
   if (!APP_ICON.isEmpty()) windowOptions.icon = APP_ICON;
   mainWindow = new BrowserWindow(windowOptions);
   notch.watchMainWindow(mainWindow);
+  // A test that was running went with the page.
+  mainWindow.webContents.on('did-navigate', () => { if (companion) companion.setMainUsesMic(false); });
   inAppBrowser.attachWindow(mainWindow);
 
   // Renderer warnings/errors go into the same log buffer as the main process.

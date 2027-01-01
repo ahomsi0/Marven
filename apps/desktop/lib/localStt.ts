@@ -152,6 +152,22 @@ export function setLocalSttModel(key: LocalSttModel) {
 // subscribe late still want to see fresh updates as bytes stream in.
 let activeProgressCb: ((e: LocalSttProgress) => void) | null = null;
 
+const downloadListeners = new Set<(mb: { done: number; total: number }) => void>();
+let downloads: Record<string, { done: number; total: number }> = {};
+
+/** The in-browser model being downloaded (its first use), all its files together. */
+export function onSpeechModelDownload(cb: (mb: { done: number; total: number }) => void): () => void {
+  downloadListeners.add(cb);
+  return () => { downloadListeners.delete(cb); };
+}
+
+function reportDownload(file: string, loaded: number, total: number) {
+  downloads[file] = { done: loaded, total };
+  const all = Object.values(downloads);
+  const mb = (key: "done" | "total") => Math.round(all.reduce((n, f) => n + f[key], 0) / 1024 / 1024);
+  downloadListeners.forEach((cb) => cb({ done: mb("done"), total: mb("total") }));
+}
+
 type TranscribeFn = (audio: Float32Array, language?: VoiceLanguage) => Promise<{ text: string }>;
 
 /**
@@ -167,6 +183,7 @@ export function getLocalSttPipeline(
   if (!pipelinePromise) {
     pipelinePromise = (async () => {
       try {
+        downloads = {};
         console.log("[localStt] loading transformers.js…");
         // Dynamic import — keeps the heavy onnxruntime-web out of the SSR
         // bundle and the initial client chunk. Only fetched once the user
@@ -203,6 +220,7 @@ export function getLocalSttPipeline(
               } else if (data?.status === "ready") {
                 console.log("[localStt] file ready:", data?.file ?? "(unnamed)");
               }
+              if (data?.status === "progress" && data.file && data.total) reportDownload(data.file, data.loaded ?? 0, data.total);
               if (!activeProgressCb) return;
               if (data?.status === "progress") {
                 activeProgressCb({
