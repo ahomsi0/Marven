@@ -26,13 +26,12 @@ import { FolderPathDialog } from "@/app/components/marven/FolderPathDialog";
 import { saveProfile, type UserProfile } from "@/lib/userProfile";
 import { listUnsavedFiles } from "@/lib/unsavedFiles";
 import { buildMemoryContext } from "@/lib/chatPrompt";
-import { isStopCommand } from "@/lib/voice/stopCommand";
 import i18n from "@/lib/i18n";
 import { DiskConflictModal } from "@/app/components/marven/DiskConflictModal";
 import { ScreenCaptureModal } from "@/app/components/marven/ScreenCaptureModal";
 import { StopAgentModal } from "@/app/components/marven/StopAgentModal";
 import { UnsavedChangesModal } from "@/app/components/marven/UnsavedChangesModal";
-import { createMessage, getGreeting, mergeUsage, zeroUsage } from "@/app/page/chatHelpers";
+import { createMessage, getGreeting, mergeUsage, rememberAgent, zeroUsage } from "@/app/page/chatHelpers";
 import { useModelSelection } from "@/app/page/useModelSelection";
 import { useConversationActions } from "@/app/page/useConversationActions";
 import { useLibrarySettings } from "@/app/page/useLibrarySettings";
@@ -47,6 +46,7 @@ import { useReadAloud } from "@/app/page/useReadAloud";
 import { useAgentSwitchGuard } from "@/app/page/useAgentSwitchGuard";
 import { useAgentThread } from "@/app/page/useAgentThread";
 import { useStartupLoad } from "@/app/page/useStartupLoad";
+import { useVoiceRequests } from "@/app/page/useVoiceRequests";
 import { useConversationPersistence } from "@/app/page/useConversationPersistence";
 import { useAgentRunNotification } from "@/app/page/useAgentRunNotification";
 import { useMiniMeThreads } from "@/app/page/useMiniMeThreads";
@@ -94,8 +94,12 @@ export default function Home() {
 
   // What's in the message box: text and files, kept for each conversation.
   const { drafts, draft, setText, setAttachments, setDocs, setMentions, updateDraft, dropDraft } = useDrafts(activeConversationId);
+  const voiceKeptRef = useRef<(text: string) => void>(() => {});
   const giveBackDraft = useCallback(
-    (convId: string, message: Draft) => updateDraft(convId, (typed) => joinDrafts(message, typed)),
+    (convId: string, message: Draft) => {
+      updateDraft(convId, (typed) => joinDrafts(message, typed));
+      voiceKeptRef.current(message.text);
+    },
     [updateDraft],
   );
   const agentQueue = useAgentQueue(giveBackDraft);
@@ -419,6 +423,8 @@ export default function Home() {
 
   // ─── Voice ────────────────────────────────────────────────────────────────
   const sendVoiceCommandRef = useRef<(text: string) => void>(() => {});
+  // The conversation the last voice request went to.
+  const [voiceConvId, setVoiceConvId] = useState<string | null>(null);
 
   const {
     voiceState,
@@ -447,27 +453,33 @@ export default function Home() {
   // ── Notch: voice progress while Marven's window is out of sight ──────────
   // Main shows it in the notch (electron/notch.js) only while this window
   // isn't focused; here we just report what's happening.
-  const lastAssistant = (() => {
+  const lastAnswerIn = (convId: string | null) => {
+    const conv = conversations.find((c) => c.id === convId);
     const list: ReadonlyArray<{ id: string; role: string; content: string }> =
-      activeMode === "agent" ? agentStreamMessages : activeConversation?.messages ?? [];
-    for (let i = list.length - 1; i >= 0; i--) {
-      if (list[i].role === "assistant") return { id: list[i].id, content: list[i].content };
-    }
-    return null;
-  })();
-  const { markVoiceCommand } = useNotchStatus(
+      conv?.mode !== "agent" ? conv?.messages ?? []
+      : convId === lastAgentConvIdRef.current ? agentStreamMessages
+      : agentMessagesByConvRef.current.get(conv.id) ?? [];
+    const last = list.findLast((m) => m.role === "assistant");
+    return last ? { id: last.id, content: last.content } : null;
+  };
+  const { heard: spokenRequest, markVoiceCommand, endVoiceCommand } = useNotchStatus(
     {
       listening: voiceState === "command-listening",
       transcribing,
-      busy: activeMode === "agent" ? agentStreamIsRunning : isLoading,
+      busy: voiceConvId !== null && (loadingConvIds.has(voiceConvId) || (agentStreamIsRunning && lastAgentConvIdRef.current === voiceConvId)),
       speaking: isSpeakingNow,
-      lastAssistant,
+      lastAssistant: lastAnswerIn(voiceConvId),
     },
     {
       voiceError,
       onStop: stopSpeechAndListen,
     },
   );
+
+  // A spoken request that waited its turn and then wasn't sent: the pill says so.
+  voiceKeptRef.current = (text) => {
+    if (spokenRequest && text.includes(spokenRequest)) endVoiceCommand(i18n.t("voiceRequests.notSent"));
+  };
 
   // While "Hey Marven" is on, keep this window's timers running when it's
   // minimized or hidden, so the wake listener keeps hearing.
@@ -574,7 +586,7 @@ export default function Home() {
   });
 
   // Threads Mini Me hands over, and opening a built website.
-  const { queueSiteOpen } = useMiniMeHandoff({
+  const { queueSiteOpen, startOnNewFolder } = useMiniMeHandoff({
     threads: miniMeThreads,
     setConversations,
     activeConversationId,
@@ -741,29 +753,12 @@ export default function Home() {
 
   /** Sends to the agent shown; its first message names the session. */
   function sendToAgent(text: string, opts?: Parameters<typeof agentStreamSend>[1]) {
-    if (activeConversationId) autoRenameConversation(activeConversationId, text);
+    if (activeConversationId) {
+      autoRenameConversation(activeConversationId, text);
+      rememberAgent(activeConversationId);
+    }
     return agentStreamSend(text, opts);
   }
-
-  // ── Voice command ref ──────────────────────────────────────────────────────
-  sendVoiceCommandRef.current = (text: string) => {
-    if (!text) return;
-    // "Hey Marven, stop" while busy stops the run (it used to be dropped).
-    const busy = activeMode === "agent" ? agentStreamIsRunning : isLoading;
-    if (busy && isStopCommand(text)) {
-      markVoiceCommand(text);
-      if (activeMode === "agent") agentStreamStop();
-      else stopReply();
-      return;
-    }
-    if (activeMode === "agent" && !agentStreamIsRunning) {
-      markVoiceCommand(text);
-      void sendToAgent(text);
-    } else if (activeMode === "chat" && !isLoading) {
-      markVoiceCommand(text);
-      sendMessage(text);
-    }
-  };
 
   // ─── Conversation management ───────────────────────────────────────────────
   function handleSelectConversation(id: string) {
@@ -781,6 +776,58 @@ export default function Home() {
       }
     });
   }
+
+  // ── What was said goes to Chats or Agents ─────────────────────────────────
+  const spoken = (text: string): Draft => ({ text, attachments: [], docs: [] });
+  sendVoiceCommandRef.current = useVoiceRequests({
+    conversations,
+    setConversations,
+    activeConversationId,
+    activeMode,
+    openConversation: (id) => {
+      // A conversation made for the request isn't in this render's list yet.
+      if (conversations.some((c) => c.id === id)) handleSelectConversation(id);
+      else setActiveConversationId(id);
+    },
+    loadingConvIds,
+    agentRunning: agentStreamIsRunning,
+    lastAgentConvIdRef,
+    agentMessageCount: agentStreamMessages.length,
+    workspaceRoot,
+    agentReady: agentSettingsLoaded,
+    modelReady: !!selectedModel || !modelsLoading,
+    agentAsks: !!waitingApproval,
+    sendToChat: (convId, text, justOpened) => {
+      // Not sent: sendMessage put it back in the box itself.
+      if (!justOpened) return void sendMessage(text).then((sent) => { if (!sent) endVoiceCommand(i18n.t("voiceRequests.notSent")); });
+      void sendMessage(text, { convId, attachments: [], docs: [] }).then((sent) => {
+        if (!sent) giveBackDraft(convId, spoken(text));
+      });
+    },
+    sendToAgent: (text) => void sendToAgent(text),
+    queueForChat: (convId, text) => enqueue(convId, spoken(text)),
+    queueForAgent: (convId, text) => agentQueue.enqueue(convId, spoken(text)),
+    stopChat: (convId) => {
+      returnToBox(convId);
+      chatSendsRef.current.get(convId)?.abort();
+    },
+    stopAgent: agentStreamStop,
+    putInBox: (convId, text) => giveBackDraft(convId, spoken(text)),
+    startProject: async (name, text) => {
+      const { makeProjectFolder } = await import("@/hooks/useCompanionBuild");
+      const made = await makeProjectFolder(name);
+      if (!made.ok) return { problem: made.message };
+      if (agentRunningRef.current) return { problem: i18n.t("companion.build.marvenBusy") };
+      const convId = startOnNewFolder(made.root, text);
+      return convId ? { convId } : { problem: i18n.t("companion.build.marvenBusy") };
+    },
+    follow: (convId, text) => {
+      setVoiceConvId(convId);
+      markVoiceCommand(text, lastAnswerIn(convId)?.id ?? null);
+    },
+    failed: endVoiceCommand,
+    done: () => endVoiceCommand(null),
+  });
 
   const handleDeleteConversation = useDeleteConversation({
     conversations, setConversations, foldersRef,

@@ -30,8 +30,6 @@ function notchBridge(): NotchBridge | null {
 
 export function useNotchStatus(inputs: NotchInputs, opts: { voiceError: string | null; onStop: () => void }) {
   const [session, setSession] = useState<VoiceSession | null>(null);
-  const lastAssistantRef = useRef(inputs.lastAssistant);
-  lastAssistantRef.current = inputs.lastAssistant;
   const onStopRef = useRef(opts.onStop);
   onStopRef.current = opts.onStop;
 
@@ -40,9 +38,13 @@ export function useNotchStatus(inputs: NotchInputs, opts: { voiceError: string |
     if (inputs.listening) setSession((s) => (s && !s.error ? s : { ...NEW_SESSION }));
   }, [inputs.listening]);
 
-  /** A spoken command was sent to the model. */
-  const markVoiceCommand = useCallback((text: string) => {
-    setSession({ heard: text, replyAfterId: lastAssistantRef.current?.id ?? null, error: null });
+  /** A spoken command goes to the model; `replyAfterId` is the last answer already there. */
+  const markVoiceCommand = useCallback((text: string, replyAfterId: string | null) => {
+    setSession({ heard: text, replyAfterId, error: null });
+  }, []);
+  /** Nothing comes of it: `message` says why, null just ends it. */
+  const endVoiceCommand = useCallback((message: string | null) => {
+    setSession(message ? { ...NEW_SESSION, error: message } : null);
   }, []);
 
   // A voice error during a session (mic denied, transcription failed) ends it.
@@ -81,5 +83,5 @@ export function useNotchStatus(inputs: NotchInputs, opts: { voiceError: string |
     });
   }, []);
 
-  return { notchStatus: status, markVoiceCommand };
+  return { notchStatus: status, heard: session?.heard ?? "", markVoiceCommand, endVoiceCommand };
 }

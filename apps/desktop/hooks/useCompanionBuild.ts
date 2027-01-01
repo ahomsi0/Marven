@@ -36,7 +36,7 @@ import { speak } from "@/lib/speak";
 import { loadGlobalMemories } from "@/hooks/useCompanionBrain";
 import { appendThread, loadThread, type CompanionProject } from "@/lib/companion/project";
 import { editRequestText, takeNext, type Job, type QueuedJob } from "@/lib/companion/queue";
-import type { CompanionSettingsPage } from "@/lib/companion/bridge";
+import { DEFAULT_COMPANION_SETTINGS, type CompanionSettingsPage } from "@/lib/companion/bridge";
 
 export type BuildPhase = "preparing" | "running" | "done" | "failed" | "stopped" | "blocked";
 
@@ -195,6 +195,13 @@ export async function prepareProjectFolder(
   }
   setWorkspaceTrusted(folder.root, true);
   return { ok: true, root: folder.root, settings, profile };
+}
+
+/** The same for Marven's own window, where a new project was asked for by voice. */
+export async function makeProjectFolder(name: string): Promise<FolderPrep> {
+  const electron = (window as unknown as { marvenElectron?: { getSettings?: () => Promise<{ miniMeProjectsDir?: unknown }> } }).marvenElectron;
+  const dir = (await electron?.getSettings?.().catch(() => null))?.miniMeProjectsDir;
+  return prepareProjectFolder(name, typeof dir === "string" && dir.trim() ? dir.trim() : DEFAULT_COMPANION_SETTINGS.projectsDir);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

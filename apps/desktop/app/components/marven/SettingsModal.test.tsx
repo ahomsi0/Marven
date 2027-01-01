@@ -135,7 +135,24 @@ it("saves the ElevenLabs voice and the wake word when their fields are left", as
   expect(button("Save voice")).toBeUndefined();
   await type('input[class*="w-36"]', "computer");
   await leave();
-  expect(saveSettings).toHaveBeenLastCalledWith({ customWakeWord: "computer" });
+  expect(saveSettings).toHaveBeenLastCalledWith({ customWakeWords: ["computer"] });
+  expect(field('input[class*="w-36"]').value).toBe("");
+});
+
+it("keeps several wake words, and takes one away", async () => {
+  await go("voice");
+  await type('input[class*="w-36"]', "computer");
+  await press("Add");
+  await type('input[class*="w-36"]', "Jarvis, Computer");
+  await press("Add");
+  expect(saveSettings).toHaveBeenLastCalledWith({ customWakeWords: ["computer", "Jarvis"] });
+  await press('Remove "computer"');
+  expect(saveSettings).toHaveBeenLastCalledWith({ customWakeWords: ["Jarvis"] });
+  expect(named('Remove "computer"')).toBeUndefined();
+  saveSettings.mockClear();
+  await type('input[class*="w-36"]', "!");
+  await press("Add");
+  expect(saveSettings).not.toHaveBeenCalled();
 });
 
 const named = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === name || b.getAttribute("aria-label") === name)!;

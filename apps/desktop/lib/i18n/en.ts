@@ -810,6 +810,12 @@ const en = {
   whatsNew: {
     title: "What's new in v{{version}}",
   },
+  voiceRequests: {
+    agentAsks: "The agent is waiting for your answer. Press a button on its card.",
+    noFolder: "An agent needs a folder to work in. Choose one, then send your request: it's in the message box.",
+    noProject: "I couldn't make a folder for the new project.",
+    notSent: "Your request wasn't sent. It's waiting in the message box.",
+  },
   notch: {
     listening: "Listening",
     transcribing: "Got it…",

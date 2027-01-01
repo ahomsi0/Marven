@@ -98,12 +98,21 @@ beforeEach(async () => {
   });
   vi.stubGlobal("MediaRecorder", FakeRecorder);
   vi.stubGlobal("AudioContext", FakeContext);
+  await mount();
+});
+async function mount() {
   root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(() => {
     voice = useVoice(onCommand, onWake);
     return null;
   })));
-});
+}
+/** Started again with these settings. */
+async function withSettings(settings: Record<string, unknown>) {
+  await act(async () => root.unmount());
+  vi.stubGlobal("marvenElectron", { getSettings: async () => settings });
+  await mount();
+}
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.useRealTimers();
@@ -333,4 +342,27 @@ it("starts when a microphone is connected, also after Marven was interrupted wit
   act(() => deviceChange());
   await wait(500);
   expect(live()).toEqual(["system"]);
+});
+
+it("leaves alone what isn't said to him, and answers to his name and to each of the user's words", async () => {
+  await withSettings({ customWakeWords: ["Jarvis", "computer"] });
+  await act(async () => voice.toggleWakeWord());
+  for (const talk of ["What time is dinner?", "I bought a new computer", "Marvin went to the shops", "Thank you.", ""]) await say(talk);
+  await wait(6000);
+  expect(onWake).not.toHaveBeenCalled();
+  expect(onCommand).not.toHaveBeenCalled();
+  for (const word of ["Marven", "Hey Marven", "Jarvis", "Computer"]) {
+    await say(`${word}, open the door`);
+    await wait(6000);
+  }
+  expect(onCommand.mock.calls).toEqual(Array(4).fill(["open the door"]));
+});
+
+it("gives Groq no hint about his name: it would hear it in any noise", async () => {
+  const sent: FormData[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: FormData }) => { sent.push(init.body); return Response.json({ text: "" }); }));
+  await withSettings({ voiceSttProvider: "groq" });
+  await act(async () => voice.toggleWakeWord());
+  await say("anything");
+  expect(sent.map((form) => [...form.keys()])).toEqual([["audio", "language"]]);
 });

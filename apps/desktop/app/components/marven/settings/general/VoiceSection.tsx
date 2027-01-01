@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PUSH_TO_TALK_KEYS, parsePushToTalkKey, type PushToTalkKey } from "@/lib/voice/pushToTalk";
 import { parseVoiceLanguage, type VoiceLanguage } from "@/lib/voice/language";
 import { getLocalSttPipeline, setLocalSttModel, isNativeSttModel, parseLocalSttModel, DEFAULT_LOCAL_STT_MODEL, type LocalSttModel, type LocalSttProgress } from "@/lib/localStt";
 import { useT } from "@/lib/i18n";
+import { addWakeWords, storedWakeWords } from "@/lib/voice/wakeWords";
 import { useSavedFields } from "@/hooks/useSavedFields";
 import { Dropdown } from "../../Dropdown";
 import { Icon } from "../../Icons";
@@ -34,23 +35,35 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
   // without needing to plug in a Groq API key first.
   const [sttProvider, setSttProvider] = useState<SttProviderId>("local");
   const [ttsProvider, setTtsProvider] = useState<TtsProviderId>("system");
+  const [wakeWords, setWakeWords] = useState<string[]>([]);
+  // Also right away in a ref: saving needs the list as it is, not as last shown.
+  const wakeWordsRef = useRef(wakeWords);
+  const showWakeWords = (words: string[]) => {
+    wakeWordsRef.current = words;
+    setWakeWords(words);
+  };
   const typed = useSavedFields(
-    { elevenLabsVoiceId: DEFAULT_VOICE_ID, elevenLabsModel: DEFAULT_VOICE_MODEL, customWakeWord: "" },
+    { elevenLabsVoiceId: DEFAULT_VOICE_ID, elevenLabsModel: DEFAULT_VOICE_MODEL, newWakeWord: "" },
     {
       save: async (patch) => {
         if (!electron) return;
-        await electron.saveSettings({
+        const words = addWakeWords(wakeWordsRef.current, patch.newWakeWord ?? "");
+        const added = words.length > wakeWordsRef.current.length;
+        if (added) showWakeWords(words);
+        const settings = {
           ...(patch.elevenLabsVoiceId !== undefined && { elevenLabsVoiceId: patch.elevenLabsVoiceId.trim() || DEFAULT_VOICE_ID }),
           ...(patch.elevenLabsModel !== undefined && { elevenLabsModel: patch.elevenLabsModel.trim() || DEFAULT_VOICE_MODEL }),
-          ...(patch.customWakeWord !== undefined && { customWakeWord: patch.customWakeWord.trim() }),
-        });
+          ...(added && { customWakeWords: words }),
+        };
+        if (Object.keys(settings).length === 0) return;
+        await electron.saveSettings(settings);
         window.dispatchEvent(new CustomEvent("marven:settings-changed"));
       },
     },
   );
-  const { elevenLabsVoiceId, elevenLabsModel, customWakeWord } = typed.fields;
-  // Which group of fields was just saved, for its button to say so.
-  const [justSaved, setJustSaved] = useState<"voice" | "wakeWord" | null>(null);
+  const { elevenLabsVoiceId, elevenLabsModel, newWakeWord } = typed.fields;
+  // The voice fields were just saved, for their button to say so.
+  const [justSaved, setJustSaved] = useState(false);
   const [voiceTestStatus, setVoiceTestStatus] = useState<string | null>(null);
   const [pushToTalkKey, setPushToTalkKey] = useState<PushToTalkKey>("off");
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("en");
@@ -65,8 +78,8 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
     typed.load({
       elevenLabsVoiceId: s.elevenLabsVoiceId || DEFAULT_VOICE_ID,
       elevenLabsModel: s.elevenLabsModel || DEFAULT_VOICE_MODEL,
-      customWakeWord: s.customWakeWord ?? "",
     });
+    showWakeWords(storedWakeWords(s));
     setLocalModel(parseLocalSttModel(s.voiceLocalModel));
     setPushToTalkKey(parsePushToTalkKey(s.pushToTalkKey));
     setVoiceLanguage(parseVoiceLanguage(s.voiceLanguage));
@@ -92,11 +105,25 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
   }
 
   /** Saves the typed fields; `button` says "Saved" even when leaving the field had saved them already. */
-  async function saveTyped(group: "voice" | "wakeWord", button = false) {
+  async function saveTyped(button = false) {
     if (!electron) return;
     if (!(await typed.saveAll()) && !button) return;
-    setJustSaved(group);
-    setTimeout(() => setJustSaved((now) => (now === group ? null : now)), 2000);
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 2000);
+  }
+
+  /** Adds what was typed to the wake words. What can't be one stays in the field. */
+  async function addWakeWord() {
+    if (!electron || addWakeWords([], newWakeWord).length === 0) return;
+    await typed.saveAll();
+    typed.load({ newWakeWord: "" });
+  }
+
+  async function removeWakeWord(word: string) {
+    if (!electron) return;
+    showWakeWords(wakeWordsRef.current.filter((w) => w !== word));
+    await electron.saveSettings({ customWakeWords: wakeWordsRef.current });
+    window.dispatchEvent(new CustomEvent("marven:settings-changed"));
   }
 
   async function handleTestVoice() {
@@ -191,7 +218,10 @@ export function useVoiceSettings(electron: SettingsElectron | null) {
     elevenLabsModel,
     setTyped: typed.set,
     voiceTestStatus,
-    customWakeWord,
+    wakeWords,
+    newWakeWord,
+    addWakeWord,
+    removeWakeWord,
     justSaved,
     pushToTalkKey,
     voiceLanguage,
@@ -226,7 +256,10 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
     elevenLabsModel,
     setTyped,
     voiceTestStatus,
-    customWakeWord,
+    wakeWords,
+    newWakeWord,
+    addWakeWord,
+    removeWakeWord,
     justSaved,
     pushToTalkKey,
     voiceLanguage,
@@ -277,7 +310,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 type="text"
                 value={elevenLabsVoiceId}
                 onChange={(e) => setTyped("elevenLabsVoiceId", e.target.value)}
-                onBlur={() => void saveTyped("voice")}
+                onBlur={() => void saveTyped()}
                 placeholder="JBFqnCBsd6RMkjVDRZzb"
                 disabled={!hasElectron}
                 className={inputClass}
@@ -290,7 +323,7 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
                 type="text"
                 value={elevenLabsModel}
                 onChange={(e) => setTyped("elevenLabsModel", e.target.value)}
-                onBlur={() => void saveTyped("voice")}
+                onBlur={() => void saveTyped()}
                 placeholder="eleven_flash_v2_5"
                 disabled={!hasElectron}
                 className={inputClass}
@@ -302,8 +335,8 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
               <button type="button" onClick={handleTestVoice} disabled={!hasElectron} className={quietButton}>
                 {tr("settings.general.test")}
               </button>
-              <button type="button" onClick={() => void saveTyped("voice", true)} disabled={!hasElectron} className={mainButton}>
-                {justSaved === "voice" ? savedLabel : tr("settings.general.saveVoice")}
+              <button type="button" onClick={() => void saveTyped(true)} disabled={!hasElectron} className={mainButton}>
+                {justSaved ? savedLabel : tr("settings.general.saveVoice")}
               </button>
             </div>
           </div>
@@ -353,21 +386,40 @@ export function VoiceSection({ settings, voiceDiagnostics }: VoiceSectionProps) 
           <p className="mt-3 text-ui text-[var(--m-text-muted)]">{tr("settings.general.groqSttHint")}</p>
         )}
         <div className={`mt-7 ${rowsClass}`}>
-          <Row label={tr("settings.general.customWakeWord")} hint={tr("settings.general.customWakeWordHint")}>
-            <input
-              type="text"
-              aria-label={tr("settings.general.customWakeWord")}
-              value={customWakeWord}
-              onChange={(e) => setTyped("customWakeWord", e.target.value)}
-              onBlur={() => void saveTyped("wakeWord")}
-              onKeyDown={(e) => { if (e.key === "Enter") void saveTyped("wakeWord", true); }}
-              placeholder={tr("settings.general.customWakeWordPlaceholder")}
-              className={`w-36 ${fieldClass}`}
-            />
-            <button type="button" onClick={() => void saveTyped("wakeWord", true)} className={quietButton}>
-              {justSaved === "wakeWord" ? savedLabel : tr("settings.save")}
-            </button>
-          </Row>
+          <div>
+            <Row id="wake-words-label" label={tr("settings.general.customWakeWord")} hint={tr("settings.general.customWakeWordHint")}>
+              <input
+                type="text"
+                aria-labelledby="wake-words-label"
+                value={newWakeWord}
+                onChange={(e) => setTyped("newWakeWord", e.target.value)}
+                onBlur={() => void addWakeWord()}
+                onKeyDown={(e) => { if (e.key === "Enter") void addWakeWord(); }}
+                placeholder={tr("settings.general.customWakeWordPlaceholder")}
+                className={`w-36 ${fieldClass}`}
+              />
+              <button type="button" onClick={() => void addWakeWord()} className={quietButton}>
+                {tr("settings.general.addWakeWord")}
+              </button>
+            </Row>
+            {wakeWords.length > 0 && (
+              <ul aria-labelledby="wake-words-label" className="mt-3 flex flex-wrap gap-2">
+                {wakeWords.map((word) => (
+                  <li key={word} className="flex max-w-full items-center gap-1 rounded-lg bg-[var(--m-surface-2)] py-1 pl-2.5 pr-1 text-ui text-[var(--m-text)] rtl:pl-1 rtl:pr-2.5">
+                    <bdi className="truncate">{word}</bdi>
+                    <button
+                      type="button"
+                      aria-label={tr("settings.general.removeWakeWord", { word })}
+                      onClick={() => void removeWakeWord(word)}
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[var(--m-text-muted)] hover:bg-[var(--m-surface-3)] hover:text-[var(--m-text)]"
+                    >
+                      <Icon name="x" className="h-3 w-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <Row id="push-to-talk-label" label={tr("settings.general.pushToTalk")} hint={tr("settings.general.pushToTalkHint")}>
             <Dropdown<PushToTalkKey>
               aria-labelledby="push-to-talk-label"

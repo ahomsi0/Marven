@@ -13,7 +13,7 @@ import type { useMiniMeThreads } from "./useMiniMeThreads";
 import type { AgentWaiting } from "@/lib/companion/bridge";
 import { openSettingsPage } from "@/lib/settingsNav";
 import type { useAgentStream } from "@/hooks/useAgentStream";
-import { AUTOSTART_TIMEOUT_MS, createMessage, type Setter } from "./chatHelpers";
+import { AUTOSTART_TIMEOUT_MS, createMessage, rememberAgent, type Setter } from "./chatHelpers";
 
 interface MiniMeWakeHandoverArgs {
   wakeEnabledNowRef: MutableRefObject<boolean>;
@@ -182,17 +182,7 @@ export function useMiniMeHandoff({
           // abort it), and one auto-started hand-off at a time: Mini Me offers
           // to build it himself instead.
           if (agentRunningRef.current || pendingAutostartRef.current) return { ok: false, reason: "busy" };
-          // "Open in Marven" on a build request: a fresh Agent conversation on
-          // the new folder, and the request sent as if the user pressed Send
-          // once the switch has settled (see the autostart effect below).
-          setWorkspaceTrusted(root, true);
-          const agentConv: Conversation = { ...createConversationWithMode("New agent", "agent"), workspaceRoot: root };
-          agentMessagesByConvRef.current.set(agentConv.id, []);
-          queueAutostart({ convId: agentConv.id, root, prompt: request });
-          // ...and once that run has finished and left an index.html, show it.
-          queueSiteOpen({ convId: agentConv.id, root, gate: "run" });
-          setConversations((prev) => [...prev, agentConv]);
-          setActiveConversationId(agentConv.id);
+          startOnNewFolder(root, request);
           return { ok: true };
         }
         // Back to the Agent conversation already on that folder (one per
@@ -351,10 +341,30 @@ export function useMiniMeHandoff({
       updateDraft(pending.convId, (draft) => (draft.text ? draft : { ...draft, text: pending.prompt }));
     } else if (decision === "send") {
       autoRenameConversation(pending.convId, pending.prompt);
+      rememberAgent(pending.convId);
       void agentStreamSend(pending.prompt);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeConversationId, activeMode, workspaceRoot, agentAccess, agentSettingsLoaded, agentStreamIsRunning, agentStreamMessages.length, agentStreamSend, autostartCheck]);
 
-  return { queueSiteOpen };
+  /**
+   * A fresh Agent conversation on a folder just made for it (Mini Me's "Open in
+   * Marven", or asked by voice): the request is sent as if the user pressed
+   * Send once the switch has settled (the effect above), and once that run has
+   * finished and left an index.html, it's shown. Returns the conversation, or
+   * null while another one is still about to start.
+   */
+  function startOnNewFolder(root: string, request: string): string | null {
+    if (pendingAutostartRef.current) return null;
+    setWorkspaceTrusted(root, true);
+    const agentConv: Conversation = { ...createConversationWithMode("New agent", "agent"), workspaceRoot: root };
+    agentMessagesByConvRef.current.set(agentConv.id, []);
+    queueAutostart({ convId: agentConv.id, root, prompt: request });
+    queueSiteOpen({ convId: agentConv.id, root, gate: "run" });
+    setConversations((prev) => [...prev, agentConv]);
+    setActiveConversationId(agentConv.id);
+    return agentConv.id;
+  }
+
+  return { queueSiteOpen, startOnNewFolder };
 }

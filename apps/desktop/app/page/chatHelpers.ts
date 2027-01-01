@@ -173,3 +173,9 @@ export type WeatherInfo = { city: string; temp: number; description: string; uni
 
 /** A React state setter. */
 export type Setter<T> = Dispatch<SetStateAction<T>>;
+
+/** The agent conversation something was last sent in, kept over a restart. */
+export const LAST_AGENT_KEY = "marven-last-agent";
+export function rememberAgent(convId: string) {
+  try { localStorage.setItem(LAST_AGENT_KEY, convId); } catch { /* best effort */ }
+}
