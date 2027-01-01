@@ -4,6 +4,7 @@ import {
   loadConversations,
   loadCustomShortcuts,
   loadConversationFolders,
+  newestOwnConversation,
 } from "@/lib/storage";
 import { hydrateConversationsFromServer } from "@/lib/conversationSync";
 import { loadProfile, loadMemories, type UserProfile } from "@/lib/userProfile";
@@ -39,6 +40,9 @@ export function useStartupLoad({
   const [weather, setWeather] = useState<WeatherInfo | null>(null);
   const [battery, setBattery] = useState<number | null>(null);
 
+  /** Both copies of the conversations have been read (or the database couldn't be). */
+  const [conversationsReady, setConversationsReady] = useState(false);
+
   // ─── Greeting guard ─────────────────────────────────────────────────────────
   const hasGreetedRef = useRef(false);
 
@@ -46,9 +50,7 @@ export function useStartupLoad({
   useEffect(() => {
     const convs = loadConversations();
     setConversations(convs);
-    if (convs.length > 0) {
-      setActiveConversationId(convs[convs.length - 1].id);
-    }
+    setActiveConversationId(newestOwnConversation(convs)?.id ?? null);
     // SQLite hydration: merge the durable server copy into the CURRENT list
     // (not the snapshot loaded above), so chats created, messages sent or the
     // greeting added while the request was in flight survive. Per-conversation
@@ -60,10 +62,11 @@ export function useStartupLoad({
         setActiveConversationId((cur) => {
           const merged = apply(conversationsRef.current);
           if (cur && merged.some((c) => c.id === cur)) return cur;
-          return merged.length > 0 ? merged[merged.length - 1].id : cur;
+          return newestOwnConversation(merged)?.id ?? cur;
         });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setConversationsReady(true));
     setFolders(loadConversationFolders());
     setCustomShortcuts(loadCustomShortcuts());
 
@@ -95,7 +98,7 @@ export function useStartupLoad({
       const greetingText = greetingLine(tod, profile.name);
       setTimeout(() => {
         setConversations((prev) => {
-          const target = prev[prev.length - 1];
+          const target = newestOwnConversation(prev);
           if (!target?.messages.length) return prev;
           if (target.messages.some((message) => message.role === "assistant" && message.content === greetingText)) {
             return prev;
@@ -110,5 +113,5 @@ export function useStartupLoad({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { weather, battery, hasGreetedRef };
+  return { weather, battery, hasGreetedRef, conversationsReady };
 }

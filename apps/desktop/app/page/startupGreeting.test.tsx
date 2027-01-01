@@ -12,6 +12,7 @@ import { useStartupLoad } from "./useStartupLoad";
 
 let root: Root;
 let conversations: Conversation[];
+let active: string | null;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -33,7 +34,9 @@ function Page() {
   const conversationsRef = useRef(list);
   conversationsRef.current = list;
   const skip = () => {};
-  useStartupLoad({ conversationsRef, setConversations, setActiveConversationId: skip, setFolders: skip, setCustomShortcuts: skip, setUserProfile: skip, setMemories: skip });
+  const [activeId, setActiveConversationId] = useState<string | null>(null);
+  active = activeId;
+  useStartupLoad({ conversationsRef, setConversations, setActiveConversationId, setFolders: skip, setCustomShortcuts: skip, setUserProfile: skip, setMemories: skip });
   return null;
 }
 const start = async () => {
@@ -58,4 +61,12 @@ it("still greets in a chat that has messages", async () => {
   await start();
   expect(conversations[0].messages).toHaveLength(2);
   expect(conversations[0].messages[1].content).toContain("Sam");
+});
+
+it("opens the user's newest chat, not one Mini Me left, and greets there", async () => {
+  const chat = (name: string) => ({ ...createConversation(name), messages: [createMessage("user", "hello")] });
+  saveConversations([chat("Mine"), { ...chat("His"), origin: "mini-me" }]);
+  await start();
+  expect(active).toBe(conversations[0].id);
+  expect(conversations.map((c) => c.messages.length)).toEqual([2, 1]);
 });

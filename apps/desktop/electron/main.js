@@ -30,7 +30,7 @@ const { createUpdateStatus } = require('./updateStatus');
 const { createSettingsFile } = require('./settingsFile');
 const projectServer = require('./projectServer');
 const linuxDisplay = require('./linuxDisplay');
-const { sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
+const { projectFolderInside, sanitizeThreadMessages, sanitizeOpenMode, sanitizeOpenOptions, sanitizeHandOffAck, sanitizeSettingsPage } = require('./companionGuards');
 
 const isDev = !app.isPackaged;
 // Where Marven's own UI and API are served (next dev in development, the
@@ -703,6 +703,14 @@ ipc.handle('companion:open-in-marven', async (event, messages, mode, options) =>
     target.focus();
   }
   return result;
+});
+
+// Which of Mini Me's projects are still there: their real paths, null for the rest.
+ipc.handle('companion-project-folders', (event, roots) => {
+  if (!fromMainFrame(event) || !Array.isArray(roots)) return [];
+  const { miniMeProjectsDir } = loadSettings();
+  return roots.map((root) =>
+    projectFolderInside(root, miniMeProjectsDir, { home: os.homedir(), realpath: fs.realpathSync.native, lstat: fs.lstatSync }));
 });
 
 // The main window's answer to a hand-off (main frame of Marven's own window only).

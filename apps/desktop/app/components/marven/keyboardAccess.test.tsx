@@ -37,7 +37,7 @@ it("moves a chat to a folder and opens a folder without a mouse", () => {
   act(() => root.render(createElement(Sidebar, {
     conversations: [conv], activeConversationId: "c1", isOpen: true, folders: [{ id: "f1", name: "Work" }, { id: "f2", name: "Home" }],
     onMoveConversation, onNewChat: noop, onNewAgent: noop, onSelectConversation: noop, onDeleteConversation: noop, onPinConversation: noop,
-    onRenameConversation: noop, onOpenSettings: noop, onCreateFolder: noop, onRenameFolder: noop, onDeleteFolder: noop, onCloseSidebar: noop,
+    onRenameConversation: noop, onOpenSettings: noop, onCreateFolder: noop, onRenameFolder: noop, onDeleteFolder: noop,
     userName: "", userAvatar: null, appVersion: null,
   } as never)));
 

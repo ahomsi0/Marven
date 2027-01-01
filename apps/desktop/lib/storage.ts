@@ -187,6 +187,11 @@ export function nextConversationAfterDelete(conversations: Conversation[], delet
   return pool.reduce((best, c) => (time(c) > time(best) ? c : best)).id;
 }
 
+/** The newest conversation the user started here: one Mini Me left by himself never opens at launch. */
+export function newestOwnConversation(conversations: Conversation[]): Conversation | undefined {
+  return conversations.findLast((c) => c.origin !== "mini-me");
+}
+
 export function deleteConversation(
   conversations: Conversation[],
   id: string

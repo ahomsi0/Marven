@@ -81,6 +81,7 @@ const en = {
     },
   },
   sidebar: {
+    miniMe: "Mini Me",
     closeSidebar: "Close sidebar",
     openSidebar: "Open sidebar",
     resize: "Resize sidebar",

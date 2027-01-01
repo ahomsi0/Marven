@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMiniMeHandoff } from "@/app/page/useMiniMe";
 import type { AgentWaiting } from "@/lib/companion/bridge";
+import { HISTORY_KEY } from "@/lib/companion/brain";
+import { loadChats } from "@/lib/companion/handover";
 import { loadTimers, TIMERS_KEY } from "@/lib/companion/timers";
 import type { AgentEvent, AgentMessage } from "@/types";
 import CompanionPage from "./page";
@@ -123,7 +125,10 @@ describe("answers", () => {
 
     await click("Open in chat");
     expect(companion.openInMarven).toHaveBeenCalledWith(
-      [{ role: "user", content: "What does port in use mean?" }, { role: "assistant", content: "Another app has that address." }],
+      [
+        expect.objectContaining({ role: "user", content: "What does port in use mean?" }),
+        expect.objectContaining({ role: "assistant", content: "Another app has that address." }),
+      ],
       "chat",
     );
     expect(isOpen()).toBe(false);
@@ -149,6 +154,53 @@ describe("answers", () => {
     expect(signal!.aborted).toBe(false);
     await pressHim();
     expect(box.textContent).toContain("Once upon a time.");
+  });
+
+  it("are kept for Marven's Chats, one chat for each time the box was open", async () => {
+    await mount();
+    await pressHim();
+    await ask("set a timer for 5 minutes");
+    await click("Close");
+    await pressHim();
+    expect(loadChats(localStorage).flatMap((c) => c.messages)).toEqual([]);
+
+    await ask("set a timer for 6 minutes");
+    for (const [question, answer] of [["Is the moon far?", "Yes."], ["How far?", "384,400 km"]]) {
+      await ask(question);
+      reply.write(answer);
+      reply.end();
+      await wait();
+    }
+    await click("Close");
+    await pressHim();
+    await ask("Hi there");
+    reply.write("Hello.");
+    reply.end();
+    await wait();
+
+    const [first, second] = loadChats(localStorage);
+    expect(first.messages.map((m) => m.content).filter((_, i) => i % 2 === 0)).toEqual(["set a timer for 6 minutes", "Is the moon far?", "How far?"]);
+    expect(second.messages.map((m) => m.content)).toEqual(["Hi there", "Hello."]);
+    expect(new Set([...first.messages, ...second.messages].map((m) => m.id)).size).toBe(8);
+  });
+
+  it("from before Marven kept them come along as one chat, once", async () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([{ role: "user", content: "Old" }, { role: "assistant", content: "Answer" }]));
+    await mount();
+    act(() => root.unmount());
+    root = createRoot(box);
+    await mount();
+    expect(loadChats(localStorage).map((c) => c.messages.map((m) => m.content))).toEqual([["Old", "Answer"]]);
+  });
+
+  it("don't include timers from before a restart", async () => {
+    await mount();
+    await pressHim();
+    await ask("set a timer for 5 minutes");
+    act(() => root.unmount());
+    root = createRoot(box);
+    await mount();
+    expect(loadChats(localStorage).flatMap((c) => c.messages)).toEqual([]);
   });
 
   it("keep their buttons in the scrolling part when the box is short", async () => {

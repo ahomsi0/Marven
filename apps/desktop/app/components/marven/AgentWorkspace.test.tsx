@@ -17,7 +17,7 @@ let root: Root;
 const noop = () => {};
 function show(props: Record<string, unknown> = {}) {
   act(() => root.render(createElement(AgentWorkspace, {
-    sidebarOpen: true, messages: [], input: "", isRunning: false, error: null, provider: "groq", model: "m",
+    messages: [], input: "", isRunning: false, error: null, provider: "groq", model: "m",
     tokenUsage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, workspaceRoot: "/shop", files: [], recentWorkspaces: [],
     selectedFilePath: null, fileContent: "", openTabs: [], activeTabIndex: -1, fileBuffers: new Map(), checkpoints: [], shortcuts: [],
     promptTemplates: [], mcpServers: [], onSelectFile: noop, onOpenFolder: noop, ...props,

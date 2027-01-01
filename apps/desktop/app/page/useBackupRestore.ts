@@ -88,8 +88,12 @@ export function useBackupRestore({
       const current = backupStateRef.current;
 
       // Chats: dates come back as strings; turn them into Dates like a load does.
+      // Mini Me has one folder: what was in the backup's goes into the one here.
+      const his = (list: typeof d.folders) => list.find((f) => f.origin === "mini-me")?.id;
+      const hisHere = his(current.folders), hisThere = his(d.folders);
       const imported: Conversation[] = d.conversations.map((c) => ({
         ...c,
+        ...(hisHere && hisThere && c.folderId === hisThere ? { folderId: hisHere } : {}),
         mode: c.mode ?? "chat",
         messages: settleInterruptedMessages(
           (c.messages as unknown as Record<string, unknown>[]).map(hydrateMessage),
@@ -101,7 +105,7 @@ export function useBackupRestore({
       // the tombstone of a chat that had been deleted and is now restored).
       setConversations(merged.conversations);
 
-      const folderMerge = addMissing(current.folders, d.folders, (f) => f.id);
+      const folderMerge = addMissing(current.folders, d.folders, (f) => f.origin ?? f.id);
       if (folderMerge.added) {
         setFolders(folderMerge.items);
         saveConversationFolders(folderMerge.items);

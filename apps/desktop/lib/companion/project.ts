@@ -72,7 +72,8 @@ function isThreadMessage(value: unknown): value is ThreadMessage {
   return typeof m.id === "string" && (m.role === "user" || m.role === "assistant") && typeof m.content === "string";
 }
 
-function readThreads(storage: Pick<Storage, "getItem">): Record<string, StoredThread> {
+/** Every project's history, by project folder. */
+export function readThreads(storage: Pick<Storage, "getItem">): Record<string, StoredThread> {
   try {
     const raw = storage.getItem(THREADS_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
