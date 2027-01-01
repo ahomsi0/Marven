@@ -45,7 +45,6 @@ export function TitleBar({ sidebar }: { sidebar?: { open: boolean; toggle: () =>
           <IconButton
             icon="sidebar-simple"
             label={t(sidebar.open ? "sidebar.closeSidebar" : "sidebar.openSidebar")}
-            aria-expanded={sidebar.open}
             onClick={sidebar.toggle}
             iconClassName="rtl:-scale-x-100"
           />
