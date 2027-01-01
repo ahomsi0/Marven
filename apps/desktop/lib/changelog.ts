@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.40.0",
+    items: [
+      { tag: "new", label: "The voice pill shows what Marven is doing and which step he is on, and asks before running something: say \"approve\" or \"deny\"" },
+      { tag: "new", label: "Asking by voice, or asking Mini Me, lets you pick the model first. Turn it off in Settings → Voice" },
+      { tag: "fix", label: "Your own wake words work when they are heard a little differently, like \"Jovis\" for \"Jarvis\"" },
+      { tag: "imp", label: "Larger logo in the app icon, and a slightly lighter sidebar" },
+    ],
+  },
+  {
     version: "2.39.1",
     items: [
       { tag: "fix", label: "Marven answers only when you call him, not whenever somebody talks" },
