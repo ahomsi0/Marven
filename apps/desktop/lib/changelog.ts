@@ -12,6 +12,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.38.0",
+    items: [
+      { tag: "new", label: "On Windows, \"Hey Marven\" shows a small pill at the top of the screen while you're in another app: listening, thinking, then the answer" },
+      { tag: "fix", label: "Quitting Marven during a voice request always closes it" },
+    ],
+  },
+  {
     version: "2.37.0",
     items: [
       { tag: "new", label: "Sites Mini Me builds show up in Agents, and your chats with him in Chats, by themselves" },
