@@ -762,7 +762,7 @@ notch.registerIpc(ipcMain);
 ipc.on('notch:update', (event, status) => {
   if (!fromMainFrame(event)) return;
   notch.update(status);
-  if (companion) companion.setOtherSpeaking(!!status && status.state === 'speaking');
+  if (companion) companion.setOtherSpeaking(!!(status && status.speaking));
 });
 // The agent is waiting for an answer: Mini Me's box says so, and its Review button shows the conversation.
 ipc.on('companion-agent-waiting', (event, waiting) => {

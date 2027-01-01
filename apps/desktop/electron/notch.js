@@ -22,6 +22,7 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
   let status = { state: 'idle', text: '' };
   let layout = null;
   let hideTimer = null;
+  let disposed = false;
 
   const alive = () => !!win && !win.isDestroyed();
 
@@ -100,7 +101,7 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
   }
 
   function refresh() {
-    if (!enabled) return;
+    if (!enabled || disposed) return;
     const show = status.state !== 'idle' && !mainInView();
     if (show) {
       clearTimeout(hideTimer);
@@ -156,7 +157,12 @@ function createNotch({ appPort, getMainWindow, onOpen, onStop, platform = proces
     for (const evt of ['focus', 'blur', 'show', 'hide', 'minimize', 'restore']) mw.on(evt, refresh);
   }
 
+  /**
+   * For good: the main window still reports blur and status while it closes, and
+   * a new indicator window then would keep the app from quitting.
+   */
   function dispose() {
+    disposed = true;
     clearTimeout(hideTimer);
     if (alive()) win.destroy();
     win = null;

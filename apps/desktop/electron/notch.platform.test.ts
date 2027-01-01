@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 
 type Handler = (event: { sender: unknown }, arg?: unknown) => void;
 
-function load(platform: string, workArea = { x: 0, y: 0, width: 1920, height: 1032 }) {
+function load(platform: string, workArea = { x: 0, y: 0, width: 1920, height: 1032 }, internal = false) {
   const windows: FakeWindow[] = [];
   const handlers = new Map<string, Handler>();
   class FakeWindow {
@@ -39,7 +39,7 @@ function load(platform: string, workArea = { x: 0, y: 0, width: 1920, height: 10
     BrowserWindow: FakeWindow,
     screen: {
       getCursorScreenPoint: () => ({ x: 0, y: 0 }),
-      getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea, internal: false }),
+      getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea, internal }),
     },
   };
   const Module = require("module") as { _load: (request: string, ...rest: unknown[]) => unknown };
@@ -105,12 +105,23 @@ describe("the voice indicator", () => {
     }
   });
 
+  it("doesn't come back while Marven quits", () => {
+    const { notch, windows, page } = load("win32");
+    notch.update({ state: "listening", text: "" });
+    page("notch:ready");
+    notch.dispose();
+    notch.refresh();
+    notch.update({ state: "thinking", text: "Hello" });
+    expect(windows).toHaveLength(1);
+  });
+
   it("keeps hanging from the top on a Mac, and isn't shown on Linux", () => {
-    const mac = load("darwin");
+    const mac = load("darwin", { x: 0, y: 38, width: 1920, height: 1042 }, true);
     mac.notch.update({ state: "listening", text: "" });
     mac.page("notch:ready");
     expect(mac.windows[0].opts.type).toBe("panel");
-    expect(mac.windows[0].sent.at(-1)).toMatchObject({ floating: false });
+    expect(mac.windows[0].sent.at(-1)).toMatchObject({ topInset: 38, floating: false });
+    expect(mac.windows[0].bounds).toMatchObject({ y: 0, height: 114 });
     const linux = load("linux");
     linux.notch.update({ state: "listening", text: "" });
     expect(linux.windows).toEqual([]);
